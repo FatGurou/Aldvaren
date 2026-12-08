@@ -1,7 +1,7 @@
 // ===== Dominion: solo edition — static game data =====
 var SPEED = 3;          // economy speed (3x server)
 var TROOP_SPEED = 2;    // troop movement multiplier (3x servers run 2x troops)
-var MAP_R = 100;        // map is -100..100 on both axes (201 x 201)
+var MAP_R = 20;         // map is -20..20 on both axes
 var PROTECTION_HOURS = 72;
 var RES = ['wood', 'clay', 'iron', 'crop'];
 var RES_NAME = ['Lumber', 'Clay', 'Iron', 'Crop'];
@@ -35,7 +35,7 @@ var TRIBES = {
   },
   teutons: {
     name: 'Teutons', wall: 'earthWall', merchantCap: 1000, merchantSpeed: 12, heroPerPoint: 80, loyaltyHit: [20, 25],
-    blurb: 'Cheap, fast-training raiders with the best carry. Merchants carry 1,000. A hero riding with raiders ignores 20% of enemy crannies. Brewery mead festivals boost attack. Weak but sturdy Earth Wall.',
+    blurb: 'Cheap, fast-training raiders with the best carry. Merchants carry 1,000. A hero riding with raiders ignores 20% of enemy crannies. Brewery boosts attack. Weak but sturdy Earth Wall.',
     units: [
       U('t1', 'Clubswinger', 40, 20, 5, 7, 60, [95, 75, 40, 40], 1, 720, 'barracks', 'inf'),
       U('t2', 'Spearman', 10, 35, 60, 7, 40, [145, 70, 85, 40], 1, 1120, 'barracks', 'inf', { barracks: 3, academy: 1 }),
@@ -98,14 +98,14 @@ var UNIT = {};
 
 // oasis types: bonus = array of [resIndex, percent]; animals = spawn table ids with weights
 var OASIS_TYPES = {
-  w25: { name: 'Lumber +25%', bonus: [[0, 25]], animals: ['a5', 'a6', 'a7'] },
-  w25c: { name: 'Lumber +25%, Crop +25%', bonus: [[0, 25], [3, 25]], animals: ['a5', 'a6', 'a7'] },
-  c25: { name: 'Clay +25%', bonus: [[1, 25]], animals: ['a1', 'a2', 'a5'] },
-  c25c: { name: 'Clay +25%, Crop +25%', bonus: [[1, 25], [3, 25]], animals: ['a1', 'a2', 'a5'] },
-  i25: { name: 'Iron +25%', bonus: [[2, 25]], animals: ['a1', 'a2', 'a4'] },
-  i25c: { name: 'Iron +25%, Crop +25%', bonus: [[2, 25], [3, 25]], animals: ['a1', 'a2', 'a4'] },
-  k25: { name: 'Crop +25%', bonus: [[3, 25]], animals: ['a1', 'a3', 'a7', 'a9'] },
-  k50: { name: 'Crop +50%', bonus: [[3, 50]], animals: ['a1', 'a3', 'a9', 'a8'] }
+  w25: { name: 'Lumber +25%', bonus: [[0, 25]], animals: ['a1', 'a2', 'a5', 'a6', 'a7'] },
+  w25c: { name: 'Lumber +25%, Crop +25%', bonus: [[0, 25], [3, 25]], animals: ['a1', 'a2', 'a5', 'a6', 'a7', 'a8'] },
+  c25: { name: 'Clay +25%', bonus: [[1, 25]], animals: ['a1', 'a2', 'a3', 'a5', 'a6'] },
+  c25c: { name: 'Clay +25%, Crop +25%', bonus: [[1, 25], [3, 25]], animals: ['a1', 'a2', 'a3', 'a5', 'a8'] },
+  i25: { name: 'Iron +25%', bonus: [[2, 25]], animals: ['a1', 'a2', 'a3', 'a4', 'a9'] },
+  i25c: { name: 'Iron +25%, Crop +25%', bonus: [[2, 25], [3, 25]], animals: ['a1', 'a3', 'a4', 'a9', 'a8'] },
+  k25: { name: 'Crop +25%', bonus: [[3, 25]], animals: ['a1', 'a2', 'a3', 'a8', 'a9'] },
+  k50: { name: 'Crop +50%', bonus: [[3, 50]], animals: ['a1', 'a3', 'a8', 'a9', 'a10'] }
 };
 
 // buildings: cost at level 1, k = cost multiplier, t = seconds at 1x for level 1, tk = time multiplier
@@ -127,8 +127,8 @@ var BUILD = {
   smithy: B('smithy', 'Smithy', [180, 250, 500, 160], 20, 2000, 4, 2, { main: 3, academy: 1 }, 'Upgrades attack and defence of your troops.'),
   stable: B('stable', 'Stable', [260, 140, 220, 100], 20, 2200, 5, 2, { academy: 5, smithy: 3 }, 'Trains cavalry and scouts.'),
   workshop: B('workshop', 'Workshop', [460, 510, 600, 320], 20, 3000, 3, 4, { academy: 10, main: 5 }, 'Builds rams and catapults.'),
-  residence: B('residence', 'Residence', [580, 460, 350, 180], 20, 2000, 1, 2, { main: 5 }, 'Trains settlers and chiefs. Expansion slots at levels 10 and 20.', { excl: ['palace'] }),
-  palace: B('palace', 'Palace', [550, 800, 750, 250], 20, 3000, 1, 5, { main: 5, embassy: 1 }, 'Makes this village your capital (fields to 20). Expansion slots at 10, 15, 20.', { excl: ['residence'], unique: true }),
+  residence: B('residence', 'Residence', [580, 460, 350, 180], 20, 2000, 1, 2, { main: 5 }, 'Trains settlers and chiefs. Expansion slots at levels 10 and 20.', { excl: ['palace', 'brewery'] }),
+  palace: B('palace', 'Palace', [550, 800, 750, 250], 20, 3000, 1, 5, { main: 5, embassy: 1 }, 'Makes this village your capital (fields to 20). Expansion slots at 10, 15, 20.', { excl: ['residence', 'brewery'], unique: true }),
   townhall: B('townhall', 'Town Hall', [1250, 1110, 1260, 600], 20, 4000, 4, 5, { main: 10, academy: 10 }, 'Hold celebrations for culture points.'),
   heroMansion: B('heroMansion', "Hero's Mansion", [700, 670, 700, 240], 20, 2300, 2, 2, { main: 3, rally: 1 }, 'Revives your hero. Annex oases at levels 10, 15 and 20.'),
   sawmill: B('sawmill', 'Sawmill', [520, 380, 290, 90], 5, 3000, 4, 1, { main: 5, field0: 10 }, '+5% lumber per level.'),
@@ -148,7 +148,7 @@ var BUILD = {
   greatBarracks: B('greatBarracks', 'Great Barracks', [630, 420, 780, 360], 20, 2000, 4, 1, { barracks: 20 }, 'Trains infantry alongside the barracks, at 3x the cost.', { notCapital: true }),
   greatStable: B('greatStable', 'Great Stable', [780, 420, 660, 300], 20, 2200, 5, 2, { stable: 20 }, 'Trains cavalry alongside the stable, at 3x the cost.', { notCapital: true }),
   stonemason: B('stonemason', "Stonemason's Lodge", [155, 130, 125, 70], 20, 2200, 2, 1, { palace: 3, main: 5 }, 'Buildings in the capital are 10% sturdier against catapults per level.', { capitalOnly: true }),
-  brewery: B('brewery', 'Brewery', [1460, 930, 1250, 1740], 10, 8000, 6, 4, { granary: 20, rally: 10 }, 'Brews mead for festivals. While a mead festival runs, all your attacking troops get +1% attack per level, but chiefs persuade only half as well.', { capitalOnly: true, tribe: 'teutons' }),
+  brewery: B('brewery', 'Brewery', [1460, 930, 1250, 1740], 10, 8000, 6, 4, { granary: 20, rally: 10 }, 'Mead for the warriors: +1% attack per level for all your armies. Cannot share a village with a Residence or Palace.', { excl: ['residence', 'palace'], tribe: 'teutons' }),
   trapper: B('trapper', 'Trapper', [80, 120, 70, 90], 20, 2000, 4, 1, { rally: 1 }, 'Lays 10 traps per level that catch attackers before the battle.', { tribe: 'gauls' }),
   horseTrough: B('horseTrough', 'Horse Drinking Trough', [780, 420, 660, 540], 20, 5000, 5, 1, { rally: 10, stable: 20 }, 'Stable trains 1% faster per level; cavalry eat less at levels 10, 15 and 20.', { tribe: 'romans' }),
   wonder: B('wonder', 'Wonder of the World', [66700, 69050, 72200, 13200], 100, 18000, 1, 0, {}, 'Reach level 100 to win the game.', { fixed: 41, k: 1.0275, tk: 1.012, wwOnly: true })
@@ -161,8 +161,7 @@ var FIELD_BASE = [
 ];
 // valley distributions: counts of [wood, clay, iron, crop]
 var VALLEYS = [
-  { d: [4, 4, 4, 6], w: 45 }, { d: [3, 5, 4, 6], w: 5 }, { d: [4, 3, 5, 6], w: 5 }, { d: [5, 4, 3, 6], w: 5 },
-  { d: [3, 4, 5, 6], w: 5 }, { d: [4, 5, 3, 6], w: 5 }, { d: [5, 3, 4, 6], w: 5 },
+  { d: [4, 4, 4, 6], w: 60 }, { d: [3, 5, 4, 6], w: 5 }, { d: [4, 3, 5, 6], w: 5 }, { d: [5, 4, 3, 6], w: 5 },
   { d: [4, 4, 3, 7], w: 4 }, { d: [3, 4, 4, 7], w: 4 }, { d: [4, 3, 4, 7], w: 4 },
   { d: [3, 3, 3, 9], w: 9 }, { d: [1, 1, 1, 15], w: 4 }
 ];
@@ -214,5 +213,3 @@ var ART_TYPES = {
 };
 var ART_SIZE = { small: { name: 'Small', scope: 'this village', treasury: 10, def: 0.9, min: 400 }, large: { name: 'Large', scope: 'all your villages', treasury: 20, def: 2.2, min: 1200 }, unique: { name: 'Unique', scope: 'all your villages', treasury: 20, def: 4, min: 2500 } };
 var FOOL_FX = { architect: [4, 0.5], boots: [2, 0.5], eyes: [5, 0.2], diet: [0.5, 1.5], trainer: [0.5, 1.5], confusion: [3, 0.5] };
-
-var MEAD = { cost: [12000, 8000, 10000, 16000], hours: 72 };
