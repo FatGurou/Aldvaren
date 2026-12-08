@@ -527,7 +527,7 @@ function viewMap(v) {
   var colsLbl = '', rowsLbl = '';
   for (var cx = x0; cx < x0 + N; cx++) colsLbl += '<span>' + (inMap(cx, 0) ? cx : '') + '</span>';
   for (var ry = y1; ry > y1 - N; ry--) rowsLbl += '<span>' + (inMap(0, ry) ? ry : '') + '</span>';
-  var zoomBtns = [7, 11, 15, 21].map(function (z) { return '<button class="small' + (N === z ? '' : ' ghost') + '" data-act="zoom" data-z="' + z + '">' + z + '×' + z + '</button>'; }).join('');
+  var zoomBtns = [7, 11, 15, 21, 31, 51].map(function (z) { return '<button class="small' + (N === z ? '' : ' ghost') + '" data-act="zoom" data-z="' + z + '">' + z + '×' + z + '</button>'; }).join('');
   var filters = [['all', 'Everything'], ['farm', 'Farm targets'], ['oasis', 'Wild oases'], ['crop', 'Croppers'], ['natar', 'Natars'], ['mine', 'My villages']].map(function (f) { return '<button class="small' + (filt === f[0] ? '' : ' ghost') + '" data-act="mfilt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
   var nav = '<div class="mapbar"><div class="row">' + zoomBtns + '</div><div class="row"><button class="small" data-act="pan" data-dx="-' + half + '" data-dy="0" aria-label="West">◀</button><button class="small" data-act="pan" data-dx="0" data-dy="' + half + '" aria-label="North">▲</button><button class="small" data-act="pan" data-dx="0" data-dy="-' + half + '" aria-label="South">▼</button><button class="small" data-act="pan" data-dx="' + half + '" data-dy="0" aria-label="East">▶</button>' +
     '<input type="number" id="gx" value="' + UI.mx + '" aria-label="x" style="width:4.5em"><input type="number" id="gy" value="' + UI.my + '" aria-label="y" style="width:4.5em"><button class="small" data-act="jump">Go</button><button class="small ghost" data-act="home">Home</button></div><div class="row">' + filters + '</div></div>';
@@ -561,19 +561,35 @@ function nearestCroppers(v, type) {
     if (tileAt(x, y)) continue;
     var d = valleyDist(x, y), t = d.join('-');
     if (type ? t !== type : d[3] < 9) continue;
-    var bonus = 0;
-    for (var ox = -3; ox <= 3; ox++) for (var oy = -3; oy <= 3; oy++) { var tt = tileAt(x + ox, y + oy); if (tt && tt.t === 'oasis' && !tt.owner) OASIS_TYPES[tt.ot].bonus.forEach(function (b) { if (b[0] === 3) bonus = Math.max(bonus, b[1]); }); }
-    list.push({ x: x, y: y, c: d[3], t: t, d: dist(v.x, v.y, x, y), ob: bonus });
+    // free crop oases inside the 7x7 square (3 fields each way) that a hero mansion can annex: best 3 count
+    var oas = [];
+    for (var ox = -3; ox <= 3; ox++) for (var oy = -3; oy <= 3; oy++) {
+      var tt = tileAt(x + ox, y + oy);
+      if (tt && tt.t === 'oasis' && !tt.owner) OASIS_TYPES[tt.ot].bonus.forEach(function (b) { if (b[0] === 3) oas.push(b[1]); });
+    }
+    oas.sort(function (a, b) { return b - a; }); oas = oas.slice(0, 3);
+    var tot = oas.reduce(function (a, b) { return a + b; }, 0);
+    if (tot < (UI.vmin || 0)) continue;
+    list.push({ x: x, y: y, c: d[3], t: t, d: dist(v.x, v.y, x, y), oas: oas, tot: tot });
   }
-  if (type) return list.sort(function (a, b) { return a.d - b.d; }).slice(0, 10);
-  var c15 = list.filter(function (a) { return a.c === 15; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 5), c9 = list.filter(function (a) { return a.c === 9; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 5);
+  var byBest = UI.vsort !== 'near', cmp = function (a, b) { return byBest ? (b.tot - a.tot || b.c - a.c || a.d - b.d) : a.d - b.d; };
+  if (type) return list.sort(cmp).slice(0, 15);
+  if (byBest) return list.sort(cmp).slice(0, 15);
+  var c15 = list.filter(function (a) { return a.c === 15; }).sort(cmp).slice(0, 8), c9 = list.filter(function (a) { return a.c === 9; }).sort(cmp).slice(0, 7);
   return c15.concat(c9);
+}
+function oasCell(c) {
+  if (!c.oas.length) return '<small class="muted">no crop oasis</small>';
+  var cnt = {}; c.oas.forEach(function (p) { cnt[p] = (cnt[p] || 0) + 1; });
+  var parts = Object.keys(cnt).sort(function (a, b) { return b - a; }).map(function (p) { return (cnt[p] > 1 ? cnt[p] + '×' : '') + p + '%'; });
+  var cls = c.tot >= 150 ? 'ok' : c.tot >= 100 ? 'warnc' : '';
+  return '<b class="num ' + cls + '">+' + c.tot + '%</b> <small class="muted">' + parts.join(' + ') + '</small>';
 }
 function tileCard(v) {
   if (!UI.sel) {
     var cr = nearestCroppers(v, UI.vt);
     var types = VALLEYS.map(function (x) { return x.d.join('-'); }).sort(function (a, b) { return +b.split('-')[3] - +a.split('-')[3] || (a < b ? -1 : 1); });
-    return '<div class="card"><h2>Valley finder</h2><p class="muted">Every empty valley has a field layout (lumber-clay-iron-crop). Pick one to find the nearest free valleys of that type. A crop oasis within 3 fields can be annexed for extra crop.</p><div class="row" style="margin-bottom:8px"><label>Type <select data-chg="vtype"><option value="">15- and 9-croppers</option>' + types.map(function (t) { return '<option' + (UI.vt === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label></div><table>' + cr.map(function (c) { return '<tr><td><b>' + c.t + '</b></td><td class="num">(' + c.x + '|' + c.y + ')</td><td class="n num">' + c.d.toFixed(1) + '</td><td><small>' + (c.ob ? '+' + c.ob + '% oasis near' : '') + '</small></td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>'; }).join('') + '</table></div>';
+    return '<div class="card"><h2>Valley finder</h2><p class="muted">Every empty valley has a field layout (lumber-clay-iron-crop). Pick one to find the nearest free valleys of that type. Crop bonus = the best 3 free crop oases within 3 fields, which a level-20 Hero\'s Mansion can annex (1 slot at level 10, 2 at 15, 3 at 20).</p><div class="row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px"><label>Type <select data-chg="vtype"><option value="">15- and 9-croppers</option>' + types.map(function (t) { return '<option' + (UI.vt === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label><label>Sort <select data-chg="vsort"><option value="best"' + (UI.vsort !== 'near' ? ' selected' : '') + '>Best crop oases</option><option value="near"' + (UI.vsort === 'near' ? ' selected' : '') + '>Nearest</option></select></label><label>Min bonus <select data-chg="vmin">' + [0, 50, 75, 100, 125, 150].map(function (m) { return '<option value="' + m + '"' + ((UI.vmin || 0) === m ? ' selected' : '') + '>' + (m ? '+' + m + '%' : 'Any') + '</option>'; }).join('') + '</select></label></div>' + (cr.length ? '' : '<p class="muted">No free valley matches. Try a lower minimum.</p>') + '<table><tr><th>Type</th><th>Valley</th><th class="n">Dist</th><th>Crop oases</th><th></th></tr>' + cr.map(function (c) { return '<tr><td><b>' + c.t + '</b></td><td class="num">(' + c.x + '|' + c.y + ')</td><td class="n num">' + c.d.toFixed(1) + '</td><td>' + oasCell(c) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>'; }).join('') + '</table></div>';
   }
   var x = UI.sel.x, y = UI.sel.y, t = tileAt(x, y), d = dist(v.x, v.y, x, y);
   var h = '<div class="card"><h2>' + esc(tileLabel(t, x, y)) + '</h2><p class="muted">' + d.toFixed(1) + ' fields from ' + esc(v.name) + '</p>';
@@ -1212,6 +1228,8 @@ var CHG = {
   restype: function (el) { S.hero.resType = el.value === 'all' ? 'all' : +el.value; done(); },
   endpop: function (el) { S.settings.endgamePop = Math.max(200, +el.value || 2000); done(null, 'Saved'); },
   vtype: function (el) { UI.vt = el.value || null; render(); },
+  vsort: function (el) { UI.vsort = el.value; render(); },
+  vmin: function (el) { UI.vmin = +el.value || 0; render(); },
   goldmode: function (el) { S.settings.goldMode = el.value === 'inf' ? 'inf' : +el.value; done(null, 'Saved'); },
   artpop: function (el) { S.settings.artPop = Math.max(100, +el.value || 800); done(null, 'Saved'); },
   artdays: function (el) { S.settings.artDays = Math.max(1, +el.value || 10); done(null, 'Saved'); },
@@ -1296,7 +1314,7 @@ setInterval(function () {
 }, 1000);
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-08-5";
+var BUILD_V = "2026-12-08-7";
 function checkVersion() {
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
