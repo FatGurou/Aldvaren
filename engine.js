@@ -156,7 +156,8 @@ function eqItem(slot) { var h = S.hero; return h && h.eq ? h.eq[slot] || null : 
 function heq(k) { var h = S.hero; if (!h || !h.eq) return 0; for (var s in h.eq) { var it = h.eq[s]; if (it && it.k === k) return ITEMS[k].v[it.tier - 1]; } return 0; }
 function heroStrength() { return 100 + S.hero.pts.str * tribe().heroPerPoint + S.hero.level * 10 + heq('bodyPlate') + heq('leftShield'); }
 function heroSpeed() { var h = heq('horse'); return h ? h + heq('shoeSpurs') + (S.tribe === 'gauls' ? 5 : 0) : 7; }
-function heroRegen() { return 10 + S.hero.level * 0.5 + heq('helmRegen') + heq('bodyRegen') + heq('shoeRegen'); }
+// Legends: fixed base heal (10%/day x speed = 30% on 3x); only regeneration items add to it
+function heroRegen() { return 10 + heq('helmRegen') + heq('bodyRegen') + heq('shoeRegen'); }
 function heroWeapon() { var it = eqItem('right'); return it && it.k === 'weapon' ? { uid: it.uid, b: ITEMS.weapon.v[it.tier - 1] } : null; }
 function heroUpkeep(vid) { return S.hero && S.hero.alive && S.hero.vid === vid ? 6 : 0; }
 function upkeepOf(units) { var c = 0; for (var k in units) c += (units[k] || 0) * UNIT[k].up; return c; }
@@ -202,7 +203,7 @@ function production(v) {
 function cpRate(v) {
   var c = 0;
   for (var s in v.b) { var b = v.b[s], d = BUILD[b.id]; if (b.lvl > 0) c += Math.round(d.cp * Math.pow(1.2, b.lvl)); }
-  return c * SPEED;
+  return c * SPEED * ebMul('phil');
 }
 function totalCpRate() { var c = 0; S.villages.forEach(function (v) { c += cpRate(v); }); return c; }
 function villagesAllowed() { var n = 1; while (n + 1 < CP_NEEDED.length && S.cp >= CP_NEEDED[n + 1]) n++; return n; }
@@ -432,7 +433,7 @@ function trainTime(v, u, great) {
   var f = 1;
   if (heroAt(v.id)) { if (u.b === 'barracks') f -= heq('helmMerc') / 100; if (u.b === 'stable') f -= heq('helmKnight') / 100; }
   if (u.b === 'stable') f -= bLevel(v, 'horseTrough') / 100;
-  return Math.max(1000, Math.round(u.t / SPEED * Math.pow(0.9, trainBuildingLevel(v, u, great) - 1) * f * artVal('trainer', v) * 1000));
+  return Math.max(1000, Math.round(u.t / SPEED * Math.pow(0.9, trainBuildingLevel(v, u, great) - 1) * f * artVal('trainer', v) / ebMul('rec') * 1000));
 }
 function train(v, uid, n, great) {
   n = Math.floor(n); if (!(n > 0)) return 'Enter an amount';
@@ -447,7 +448,7 @@ function train(v, uid, n, great) {
 }
 
 // ---------- combat ----------
-function smithMul(smith, id) { return Math.pow(1.015, (smith && smith[id]) || 0); }
+function smithMul(smith, id) { return Math.pow(1.015, (smith && smith[id]) || 0) * (smith ? ebMul('met') : 1); } // smith is only set for your own troops
 // side: {units, smith, hero: {str, bonus} }
 function battle(att, defs, opt) {
   var Ai = 0, Ac = 0, N = 0;
@@ -561,6 +562,7 @@ function sendTroops(v, x, y, units, type, opt) {
     if (!t) return 'Nothing to attack there';
     if (t.t === 'village') return 'That is your own village';
     if (t.t === 'oasis' && t.owner) return 'That oasis is already yours';
+    var pb = attackBlocked(t); if (pb) return pb;
     if (type === 'scout') { for (var s in units) if (UNIT[s].k !== 'scout') return 'Scouting uses scouts only'; if (withHero) return 'Scouting uses scouts only'; }
   }
   for (var id3 in units) { v.units[id3] -= units[id3]; }
@@ -781,9 +783,12 @@ function attackArrive(m, v, t) {
   sendReturn(m, survivors, extra);
 }
 function markFarm(feId, color, loot, full, wiped) {
+  S.farmStat = S.farmStat || { sent: 0, loot: 0 };
+  if (loot) S.farmStat.loot += loot.reduce(function (a, b) { return a + b; }, 0);
   S.farmLists.forEach(function (fl) { fl.entries.forEach(function (en) {
     if (en.id !== feId) return;
     en.last = { t: S.now, c: color, loot: loot ? loot.reduce(function (a, b) { return a + b; }, 0) : 0, full: !!full };
+    en.tot = (en.tot || 0) + en.last.loot; en.n = (en.n || 0) + 1; fl.tot = (fl.tot || 0) + en.last.loot;
     // stop sending to a target that wiped out the whole raid (can be switched off per list)
     if (wiped && fl.stopOnLoss !== false && !en.off) { en.off = true; en.lost = S.now; report({ kind: 'info', color: 'r', title: 'Farm list "' + fl.name + '": a target was paused', notes: ['Every unit in the last raid on (' + en.x + '|' + en.y + ') died, so the list will skip it until you enable it again.'] }); }
   }); });
@@ -862,7 +867,7 @@ function recallSupport(host, fromVid) {
 
 // ---------- marketplace ----------
 function merchantsTotal(v) { return bLevel(v, 'marketplace'); }
-function merchantCap(v) { return Math.round(tribe().merchantCap * (1 + bLevel(v, 'tradeOffice') * 0.1)); }
+function merchantCap(v) { return Math.round(tribe().merchantCap * (1 + bLevel(v, 'tradeOffice') * 0.1) * ebMul('com')); }
 function merchantsBusy(v) { var n = 0; S.moves.forEach(function (m) { if ((m.type === 'trade' || m.type === 'tradeback') && m.from === v.id) n += m.merchants; }); return n; }
 function sendResources(v, target, amounts) {
   amounts = amounts.map(function (a) { return Math.max(0, Math.floor(a || 0)); });
@@ -922,19 +927,48 @@ function npcFor(v, cost, mult) {
   return npcTrade(v, npcTargetFor(v, cost.map(function (c) { return c * (mult || 1); })));
 }
 
+// ---------- empire bonuses (stand-in for alliance bonuses): you fund them yourself ----------
+var EBONUS = {
+  rec: { name: 'Recruitment', per: 2, d: function (l) { return 'Troops train ' + l * 2 + '% faster'; } },
+  phil: { name: 'Philosophy', per: 2, d: function (l) { return 'Culture points +' + l * 2 + '%'; } },
+  met: { name: 'Metallurgy', per: 1, d: function (l) { return 'Troop attack and defence +' + l + '%, on top of the Smithy'; } },
+  com: { name: 'Commerce', per: 20, d: function (l) { return 'Merchants carry ' + l * 20 + '% more'; } }
+};
+var EB_COST = [30000, 90000, 240000, 600000, 1400000]; // total donated for levels 1..5
+function ebState() { if (!S.eb) S.eb = { rec: 0, phil: 0, met: 0, com: 0 }; return S.eb; }
+function ebLevel(k) { var d = ebState()[k] || 0, l = 0; while (l < 5 && d >= EB_COST[l]) l++; return l; }
+function ebMul(k) { if (!S) return 1; var l = ebLevel(k); return 1 + l * EBONUS[k].per / 100; }
+function ebDonate(v, k, res) {
+  if (!EBONUS[k]) return 'Unknown bonus';
+  var need = EB_COST[4] - (ebState()[k] || 0); if (need <= 0) return 'Already at level 5';
+  updateVillage(v, S.now);
+  res = res.map(function (x, r) { return Math.max(0, Math.min(Math.floor(+x || 0), Math.floor(v.res[r]))); });
+  var tot = res.reduce(function (a, b) { return a + b; }, 0); if (!tot) return 'Enter what to donate';
+  if (tot > need) { var f = need / tot; res = res.map(function (x) { return Math.floor(x * f); }); tot = res.reduce(function (a, b) { return a + b; }, 0); }
+  var before = ebLevel(k);
+  for (var r = 0; r < 4; r++) v.res[r] -= res[r];
+  S.eb[k] += tot;
+  var after = ebLevel(k);
+  if (after > before) report({ kind: 'info', color: 'g', title: EBONUS[k].name + ' bonus reached level ' + after, notes: [EBONUS[k].d(after) + '.'] });
+  return null;
+}
+
 // ---------- hero ----------
 function heroRevive(v) {
   var h = S.hero;
-  if (h.alive || h.reviveEnd) return 'Not possible';
-  var cost = reviveCost();
+  if (!v) return 'Choose a village';
+  if (h.alive) return 'Your hero is alive';
+  if (h.reviveEnd) return 'Your hero is already being revived';
+  var cost = reviveCost(v);
   if (!canAfford(v, cost)) return 'Not enough resources';
   pay(v, cost);
   h.vid = v.id; h.reviveEnd = S.now + reviveTime();
   addEvent({ t: h.reviveEnd, type: 'revive' });
   return null;
 }
-function reviveCost() { var l = S.hero.level + 1; return [130, 115, 180, 75].map(function (c) { return r5(c * l * 1.6); }); }
-function reviveTime() { return Math.min(24 * HOUR, (S.hero.level + 1) * HOUR) / SPEED; }
+// grows with level but never above 90% of the village's storage, so a revive is always reachable
+function reviveCost(v) { var l = S.hero.level + 1, cap = v ? capacity(v) : null; return [130, 115, 180, 75].map(function (c, r) { var x = r5(c * (1 + l * 0.6)); return cap ? Math.min(x, r5(cap[r] * 0.9)) : x; }); }
+function reviveTime() { return Math.round(Math.min(24 * HOUR, HOUR + S.hero.level * 0.5 * HOUR) / SPEED); }
 function rollItem(hard) {
   var kinds = Object.keys(ITEMS), k = kinds[rint(0, kinds.length - 1)];
   var r = Math.random(), tier = hard ? (r < 0.55 ? 2 : 3) : (r < 0.8 ? 1 : 2);
@@ -957,10 +991,11 @@ function equip(itemId) {
   h.eq[slot] = it; return null;
 }
 function unequip(slot) { var h = S.hero; if (h.status !== 'home' && h.alive) return 'The hero must be at home to change equipment'; if (h.eq[slot]) { h.bag.push(h.eq[slot]); h.eq[slot] = null; } return null; }
+function itemGold(it) { return [0, 4, 10, 25][it.tier] || 4; }
 function sellItem(itemId) {
   var h = S.hero, i = h.bag.findIndex(function (x) { return x.id === itemId; }); if (i < 0) return 'Item not found';
-  var it = h.bag[i], val = Math.round(it.tier * 400 * SPEED / 3);
-  stashAdd([val, val, val, val]);
+  var it = h.bag[i], g = itemGold(it);
+  earnGold(g);
   h.bag.splice(i, 1); return null;
 }
 // hero resource stash: quest rewards, chests, sold items and animal bounty land here
@@ -1046,6 +1081,9 @@ function adventureArrive(m) {
     else if (fx === 'cages') { var fcg = sc(5); h.items.cage += fcg; notes.push('Found ' + fcg + ' cages.'); }
     else { xp *= 3; notes.push('No loot this time, only a lot of experience.'); }
     h.fixedAdv = done + 1;
+  } else if (Math.random() < (hard ? 0.5 : 0.35)) {
+    // no auction house in a solo world, so adventures hand out items much more often
+    var it = rollItem(hard); h.bag.push(it); notes.push('Found an item: ' + itemName(it) + '.');
   } else if (roll < 0.4) {
     loot = [0, 0, 0, 0].map(function () { return sc(rnd(150, 600) * (hard ? 2.5 : 1)); });
   } else if (roll < 0.55) { var o = sc(rint(5, 15) * (hard ? 2 : 1)); h.items.ointment += o; notes.push('Found ' + o + ' ointments.'); }
@@ -1084,6 +1122,12 @@ function launchNatar(v, units, raid, note) {
   S.moves.push(m); addEvent({ t: m.arrive, type: 'arrive', mid: m.id });
 }
 function isProtected() { return S.now < S.protectionEnd; }
+function extendProtection() {
+  if (!isProtected()) return 'Beginner protection has already ended';
+  if (S.protExtended) return 'Protection can only be extended once';
+  S.protExtended = true; S.protectionEnd += 3 * DAY; return null;
+}
+function attackBlocked(t) { return isProtected() && t && /^(inactive|natar|ww|plan|art)$/.test(t.t) ? 'Not during beginner protection: you can only raid oases until it ends' : null; }
 function natarArrive(m) {
   var v = vById(m.target); if (!v) return;
   var raid = m.type === 'raid', notes = [];
@@ -1141,7 +1185,7 @@ function pickAnimal(ot, rng) {
 }
 // animals come back one by one after beginner protection: fast when the oasis is empty, slow when nearly full
 function regenAnimals(t, minutes) {
-  if (isProtected()) return;
+  if (S.now < S.created + 3 * DAY) return; // killed animals start coming back on day 3 of the game
   var cap = animalCap(t), have = sumUnits(t.an);
   if (have >= cap) return;
   var spawned = 0, left = minutes;
@@ -1172,9 +1216,11 @@ function spawnAdventure() {
 function onTick() {
   var now = S.now;
   ensureDaily();
+  S.tickN = (S.tickN || 0) + 1;
+  var regen = S.tickN % 4 === 0; // animals are topped up once an hour (keeps catch-up fast on the big map)
   for (var k in S.tiles) {
     var t = S.tiles[k];
-    if (t.t === 'oasis' && !t.owner) regenAnimals(t, TICK / MIN);
+    if (regen && t.t === 'oasis' && !t.owner) regenAnimals(t, 4 * TICK / MIN);
     if ((t.t === 'natar' || t.t === 'ww' || t.t === 'plan' || t.t === 'art') && t.units) { for (var id in t.units) t.units[id] = t.units[id] * 1.0003 + 0.1; }
   }
   // adventures: about 6 on day one, tapering to 1-2 a day (3x world); they do not expire
@@ -1248,6 +1294,7 @@ function sendFarmList(fl) {
     if (why) skipped++; else sent++;
   });
   fl.lastSent = S.now;
+  S.farmStat = S.farmStat || { sent: 0, loot: 0 }; S.farmStat.sent += sent;
   return { sent: sent, skipped: skipped };
 }
 function farmSecs(fl) { return Math.max(10, fl.secs || (fl.every || 15) * 60); }
@@ -1416,6 +1463,7 @@ function newGame(tribeId, playerName, villageName, now) {
   var sx = Math.floor(rng() * 7) - 3, sy = Math.floor(rng() * 7) - 3;
   var vill = makeVillage(sx, sy, villageName || (playerName ? playerName + "'s village" : 'Capital'), fieldTypes([4, 4, 4, 6], sx, sy));
   vill.last = now; vill.founded = now;
+  vill.b[39] = { id: 'rally', lvl: 1 };
   S.hero = { vid: vill.id, alive: true, status: 'home', health: 100, xp: 0, level: 0, free: 0, pts: { str: 0, off: 0, def: 0, res: 4, regen: 0 }, resType: 'all', items: { ointment: 5, cage: 0, scroll: 0, bucket: 0, book: 0 }, bag: [], eq: {}, last: now, reviveEnd: null };
   populateWorld(rng, sx, sy, -1, now);
   S.mapR = MAP_R;

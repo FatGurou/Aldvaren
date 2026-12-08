@@ -1,7 +1,7 @@
 // ===== Dominion: solo edition — static game data =====
 var SPEED = 3;          // economy speed (3x server)
 var TROOP_SPEED = 2;    // troop movement multiplier (3x servers run 2x troops)
-var MAP_R = 50;         // map is -50..50 on both axes (101 x 101)
+var MAP_R = 100;        // map is -100..100 on both axes (201 x 201)
 var PROTECTION_HOURS = 72;
 var RES = ['wood', 'clay', 'iron', 'crop'];
 var RES_NAME = ['Lumber', 'Clay', 'Iron', 'Crop'];

@@ -12,7 +12,13 @@ function dur(ms) {
   var p = function (x) { return (x < 10 ? '0' : '') + x; };
   return (d ? d + 'd ' : '') + h + ':' + p(m) + ':' + p(s);
 }
-function clock(t) { var d = new Date(t); return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+function clock(t) {
+  var d = new Date(t), n = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; }, hm = p(d.getHours()) + ':' + p(d.getMinutes());
+  var day = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), dd = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (dd === day) return 'today, ' + hm;
+  if (dd === day - DAY) return 'yesterday, ' + hm;
+  return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + String(d.getFullYear()).slice(2) + ', ' + hm;
+}
 function ago(t) { var s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; return Math.floor(s / 86400) + ' d ago'; }
 function ic(r) { return '<svg class="ic"><use href="#i-' + RES[r] + '"/></svg>'; }
 function sym(id, cls) { return '<svg class="' + (cls || 'ic') + '"><use href="#i-' + id + '"/></svg>'; }
@@ -96,13 +102,16 @@ async function connectCloud() {
 }
 function afterLoad() {
   UI.booting = true;
-  var before = S.reports.length ? S.reports[0].id : 0;
+  var before = S.reports.length ? S.reports[0].id : 0, away = Date.now() - (S.now || Date.now());
   migrate();
+  var fs0 = S.farmStat ? { sent: S.farmStat.sent, loot: S.farmStat.loot } : { sent: 0, loot: 0 };
   advance(Date.now());
   var fresh = S.reports.filter(function (r) { return r.id > before; });
   UI.booting = false;
   UI.vid = S.villages[0].id;
-  if (fresh.length > 1) toast({ color: 'b', title: 'While you were away: ' + fresh.length + ' new reports', kind: 'info' });
+  var fs1 = S.farmStat || fs0, rs = fs1.sent - fs0.sent, lt = fs1.loot - fs0.loot;
+  if (away > 5 * MIN && (rs > 0 || fresh.length > 1)) toast({ color: 'b', kind: 'info', title: 'While you were away (' + dur(away) + '): ' + (rs ? rs + ' farm raids sent, ' + fmt(lt) + ' resources looted' : '') + (rs && fresh.length ? ', ' : '') + (fresh.length ? fresh.length + ' new reports' : '') });
+  saveLocal(); if (cloud.db) saveCloud();
 }
 
 // ---------- toasts ----------
@@ -178,7 +187,7 @@ function updateTop() {
   $('cpp').innerHTML = sym('cp') + ' ' + fmt(S.cp);
   var al = '';
   if (S.won) al += '<span class="pill gold">Victory</span>';
-  if (isProtected()) al += '<span class="pill blue">Protection ' + tm(S.protectionEnd) + '</span>';
+  if (isProtected()) al += '<span class="pill blue" role="button" tabindex="0" data-act="tab" data-tab="empire" style="cursor:pointer" title="Open protection settings">Protection ' + tm(S.protectionEnd) + '</span>';
   var inc = S.moves.filter(function (m) { return m.owner === 'n'; }).sort(function (a, b) { return a.arrive - b.arrive; });
   if (inc.length) al += '<button class="pill red" data-act="incoming" data-vid="' + inc[0].target + '">' + inc.length + ' incoming ' + tm(inc[0].arrive) + '</button>';
   if (S.endgame && !S.won) al += '<span class="pill red">Natars awake</span>';
@@ -585,11 +594,47 @@ function oasCell(c) {
   var cls = c.tot >= 150 ? 'ok' : c.tot >= 100 ? 'warnc' : '';
   return '<b class="num ' + cls + '">+' + c.tot + '%</b> <small class="muted">' + parts.join(' + ') + '</small>';
 }
+function cropOases(x, y) {
+  // free crop oases a Hero's Mansion could annex from (x|y): within 3 fields, best 3 count
+  var oas = [];
+  for (var ox = -3; ox <= 3; ox++) for (var oy = -3; oy <= 3; oy++) {
+    var tt = tileAt(x + ox, y + oy);
+    if (tt && tt.t === 'oasis' && !tt.owner) OASIS_TYPES[tt.ot].bonus.forEach(function (b) { if (b[0] === 3) oas.push(b[1]); });
+  }
+  oas.sort(function (a, b) { return b - a; }); oas = oas.slice(0, 3);
+  return { oas: oas, tot: oas.reduce(function (a, b) { return a + b; }, 0) };
+}
+function findCroppers(o) {
+  var out = [];
+  for (var x = -MAP_R; x <= MAP_R; x++) for (var y = -MAP_R; y <= MAP_R; y++) {
+    if (o.quad === 'nw' && !(x < 0 && y > 0) || o.quad === 'ne' && !(x > 0 && y > 0) || o.quad === 'sw' && !(x < 0 && y < 0) || o.quad === 'se' && !(x > 0 && y < 0)) continue;
+    var t = tileAt(x, y);
+    if (t && (o.unocc || !/^(inactive|natar)$/.test(t.t))) continue;
+    var c = valleyDist(x, y)[3];
+    if (!(c === 15 && o.type !== '9' || c === 9 && o.type !== '15')) continue;
+    var co = cropOases(x, y);
+    if (co.tot < o.min) continue;
+    out.push({ x: x, y: y, c: c, t: valleyDist(x, y).join('-'), d: dist(o.x, o.y, x, y), oas: co.oas, tot: co.tot, occ: t ? (t.t === 'natar' ? 'Natars' : 'abandoned village') : '' });
+  }
+  return out.sort(function (a, b) { return a.d - b.d; }).slice(0, 60);
+}
 function tileCard(v) {
   if (!UI.sel) {
-    var cr = nearestCroppers(v, UI.vt);
-    var types = VALLEYS.map(function (x) { return x.d.join('-'); }).sort(function (a, b) { return +b.split('-')[3] - +a.split('-')[3] || (a < b ? -1 : 1); });
-    return '<div class="card"><h2>Valley finder</h2><p class="muted">Every empty valley has a field layout (lumber-clay-iron-crop). Pick one to find the nearest free valleys of that type. Crop bonus = the best 3 free crop oases within 3 fields, which a level-20 Hero\'s Mansion can annex (1 slot at level 10, 2 at 15, 3 at 20).</p><div class="row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px"><label>Type <select data-chg="vtype"><option value="">15- and 9-croppers</option>' + types.map(function (t) { return '<option' + (UI.vt === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label><label>Sort <select data-chg="vsort"><option value="best"' + (UI.vsort !== 'near' ? ' selected' : '') + '>Best crop oases</option><option value="near"' + (UI.vsort === 'near' ? ' selected' : '') + '>Nearest</option></select></label><label>Min bonus <select data-chg="vmin">' + [0, 50, 75, 100, 125, 150].map(function (m) { return '<option value="' + m + '"' + ((UI.vmin || 0) === m ? ' selected' : '') + '>' + (m ? '+' + m + '%' : 'Any') + '</option>'; }).join('') + '</select></label></div>' + (cr.length ? '' : '<p class="muted">No free valley matches. Try a lower minimum.</p>') + '<table><tr><th>Type</th><th>Valley</th><th class="n">Dist</th><th>Crop oases</th><th></th></tr>' + cr.map(function (c) { return '<tr><td><b>' + c.t + '</b></td><td class="num">(' + c.x + '|' + c.y + ')</td><td class="n num">' + c.d.toFixed(1) + '</td><td>' + oasCell(c) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>'; }).join('') + '</table></div>';
+    var o = UI.cf || (UI.cf = { x: v.x, y: v.y, type: 'both', quad: 'all', min: 0, unocc: true });
+    var radio = function (name, val, label, cur) { return '<label class="row" style="gap:4px"><input type="radio" name="' + name + '" value="' + val + '" data-chg="cf" data-f="' + name + '"' + (cur === val ? ' checked' : '') + ' style="min-height:0;width:18px;height:18px">' + label + '</label>'; };
+    var h = '<div class="card cfcard"><h2>9/15 cropper finder</h2><div class="box cfbox">' +
+      '<div class="row"><span class="cfl">Start position:</span><label>X: <input type="number" id="cfx" value="' + o.x + '" style="width:5.5em"></label><label>Y: <input type="number" id="cfy" value="' + o.y + '" style="width:5.5em"></label></div>' +
+      '<div class="row"><span class="cfl">Type:</span>' + radio('type', '15', '15 cropper', o.type) + radio('type', '9', '9 cropper', o.type) + radio('type', 'both', 'both', o.type) + '</div>' +
+      '<div class="row" style="align-items:flex-start"><span class="cfl">Quadrant:</span><div class="cfq">' + radio('quad', 'nw', 'North West', o.quad) + radio('quad', 'ne', 'North East', o.quad) + radio('quad', 'sw', 'South West', o.quad) + radio('quad', 'se', 'South East', o.quad) + radio('quad', 'all', 'all', o.quad) + '</div></div>' +
+      '<div class="row"><span class="cfl">Oasis crop bonus (at least):</span><select data-chg="cf" data-f="min">' + [0, 25, 50, 75, 100, 125, 150].map(function (m) { return '<option value="' + m + '"' + (o.min === m ? ' selected' : '') + '>' + (m ? '+' + m + '%' : 'any') + '</option>'; }).join('') + '</select></div>' +
+      '<label class="row" style="gap:6px"><input type="checkbox" data-chg="cf" data-f="unocc"' + (o.unocc ? ' checked' : '') + ' style="min-height:0;width:18px;height:18px"> only show unoccupied</label></div>' +
+      '<button data-act="cfsearch">Search</button> <small class="muted">The oasis bonus counts only free crop oases within 3 fields, the ones a Hero\'s Mansion can annex (best 3, the level-20 limit).</small>';
+    if (UI.cfres) {
+      h += UI.cfres.length ? '<div class="scroll" style="margin-top:10px"><table><tr><th class="n">Dist.</th><th>Valley</th><th>Oasis crop bonus</th><th></th></tr>' + UI.cfres.map(function (c) {
+        return '<tr><td class="n num">' + c.d.toFixed(1) + '</td><td><b class="num">(' + c.x + '|' + c.y + ')</b><br><small class="muted">' + c.c + 'c · ' + c.t + (c.occ ? ' · ' + c.occ : '') + '</small></td><td>' + oasCell(c) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>';
+      }).join('') + '</table></div>' + (UI.cfres.length >= 60 ? '<p class="muted"><small>Showing the nearest 60.</small></p>' : '') : '<p class="muted" style="margin-top:10px">No croppers match. Try a lower oasis bonus or another quadrant.</p>';
+    }
+    return h + '</div>';
   }
   var x = UI.sel.x, y = UI.sel.y, t = tileAt(x, y), d = dist(v.x, v.y, x, y);
   var h = '<div class="card"><h2>' + esc(tileLabel(t, x, y)) + '</h2><p class="muted">' + d.toFixed(1) + ' fields from ' + esc(v.name) + '</p>';
@@ -685,10 +730,10 @@ function viewFarm(v) {
     var pu = plannerUnit(v, fl.pu);
     var rows = fl.entries.map(function (en) {
       var t = tileAt(en.x, en.y), busy = farmEntryBusy(en), last = en.last;
-      return '<tr' + (en.off ? ' style="opacity:.5"' : '') + '><td>' + esc(tileLabel(t, en.x, en.y)) + '</td><td class="n num">' + dist(v.x, v.y, en.x, en.y).toFixed(1) + '</td><td>' + unitList(en.u) + '</td><td>' + planCell(v, en.x, en.y, pu, fl.id, en.id) + '</td><td>' + (last ? '<span class="dot ' + last.c + '"></span> ' + fmt(last.loot) + (last.full ? ' <span class="pill gold" style="font-size:11px;padding:0 6px">full</span>' : '') + '<br><small class="muted">' + ago(last.t) + '</small>' : '<small class="muted">never</small>') + (busy ? '<br><small>on the road</small>' : '') + '</td>' + (en.off && en.lost ? '<td><small class="err">Paused: last raid wiped out ' + ago(en.lost) + '</small></td>' : '<td></td>') + '<td class="n" style="white-space:nowrap"><button class="small ghost" data-act="simfarm" data-fl="' + fl.id + '" data-e="' + en.id + '" title="Simulate this raid">Sim</button> <button class="small ghost" style="color:var(--ink)" data-act="fetoggle" data-fl="' + fl.id + '" data-e="' + en.id + '">' + (en.off ? 'Enable' : 'Pause') + '</button> <button class="small ghost" style="color:var(--ink)" data-act="fedel" data-fl="' + fl.id + '" data-e="' + en.id + '" aria-label="Remove">✕</button></td></tr>';
+      return '<tr' + (en.off ? ' style="opacity:.5"' : '') + '><td>' + esc(tileLabel(t, en.x, en.y)) + '</td><td class="n num">' + dist(v.x, v.y, en.x, en.y).toFixed(1) + '</td><td>' + unitList(en.u) + '</td><td>' + planCell(v, en.x, en.y, pu, fl.id, en.id) + '</td><td>' + (last ? '<span class="dot ' + last.c + '"></span> ' + fmt(last.loot) + (last.full ? ' <span class="pill gold" style="font-size:11px;padding:0 6px">full</span>' : '') + '<br><small class="muted">' + ago(last.t) + '</small>' : '<small class="muted">never</small>') + (en.n ? '<br><small>Total <b class="num">' + fmt(en.tot) + '</b> · ' + en.n + ' raid' + (en.n === 1 ? '' : 's') + '</small>' : '') + (busy ? '<br><small>on the road</small>' : '') + '</td>' + (en.off && en.lost ? '<td><small class="err">Paused: last raid wiped out ' + ago(en.lost) + '</small></td>' : '<td></td>') + '<td class="n" style="white-space:nowrap"><button class="small ghost" data-act="simfarm" data-fl="' + fl.id + '" data-e="' + en.id + '" title="Simulate this raid">Sim</button> <button class="small ghost" style="color:var(--ink)" data-act="fetoggle" data-fl="' + fl.id + '" data-e="' + en.id + '">' + (en.off ? 'Enable' : 'Pause') + '</button> <button class="small ghost" style="color:var(--ink)" data-act="fedel" data-fl="' + fl.id + '" data-e="' + en.id + '" aria-label="Remove">✕</button></td></tr>';
     }).join('');
     var fa = UI.fadd[fl.id] || {}, secs = farmSecs(fl);
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2>' + esc(fl.name) + ' <small class="muted">(' + fl.entries.length + ')</small></h2><div class="row"><button data-act="fsend" data-fl="' + fl.id + '">Send all</button><button class="small ghost" style="color:var(--ink)" data-act="fdel" data-fl="' + fl.id + '">Delete list</button></div></div>' +
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2>' + esc(fl.name) + ' <small class="muted">(' + fl.entries.length + ')</small>' + (fl.tot ? ' <small class="pill gold" style="font-size:13px">' + ic(0) + ' ' + fmt(fl.tot) + ' looted</small>' : '') + '</h2><div class="row"><button data-act="fsend" data-fl="' + fl.id + '">Send all</button><button class="small ghost" style="color:var(--ink)" data-act="fdel" data-fl="' + fl.id + '">Delete list</button></div></div>' +
       '<div class="box"><label class="row" style="margin-bottom:6px"><input type="checkbox" data-act="fstop" data-fl="' + fl.id + '"' + (fl.stopOnLoss !== false ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Pause a target automatically when a raid on it is wiped out</label><div class="row"><label class="row"><input type="checkbox" data-act="fauto" data-fl="' + fl.id + '"' + (fl.auto ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Auto-send every</label><input type="number" min="10" step="5" data-chg="fsecs" data-fl="' + fl.id + '" value="' + secs + '" aria-label="Seconds between sends" style="width:6.5em"> seconds <small class="muted">(' + secsText(secs) + ')</small>' + (fl.auto && fl.next ? '<span class="pill gold">next send ' + tm(fl.next) + '</span>' : '') + '</div>' +
       '<div class="row" style="margin-top:6px">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']].map(function (o) { return '<button class="small ghost' + (secs === o[0] ? ' on' : '') + '" style="color:var(--ink)" data-act="fpreset" data-fl="' + fl.id + '" data-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="row" style="margin:6px 0">Work out <b>Needed</b> using ' + unitSelect(pu, 'data-chg="fpu" data-fl="' + fl.id + '" aria-label="Unit for the calculation"') + (fl.entries.length ? '<button class="small ghost" style="color:var(--ink)" data-act="feuseall" data-fl="' + fl.id + '" data-u="' + pu + '">Use Needed for every target</button>' : '') + '</div>' +
@@ -741,20 +786,22 @@ function viewHero() {
   var h = S.hero, hv = vById(h.vid) || S.villages[0];
   var nextXp = xpFor(h.level + 1), prevXp = xpFor(h.level);
   var status = !h.alive ? (h.reviveEnd ? 'Reviving in ' + tm(h.reviveEnd) : 'Dead') : h.status === 'home' ? 'At home in ' + esc(hv.name) : 'On the move';
-  var attr = function (k, label, note) { return '<tr><td><b>' + label + '</b><br><small class="muted">' + note + '</small></td><td class="n num">' + h.pts[k] + '</td><td class="n"><button class="small" data-act="pt" data-k="' + k + '"' + (h.free > 0 ? '' : ' disabled') + ' aria-label="Add a point to ' + label + '">+</button></td></tr>'; };
+  var pend = UI.pend || (UI.pend = { str: 0, off: 0, def: 0, res: 0 }), pendSum = pend.str + pend.off + pend.def + pend.res, left = h.free - pendSum;
+  var attr = function (k, label, note) { var p = pend[k] || 0, val = h.pts[k] + p; return '<tr><td><b>' + label + '</b><br><small class="muted">' + note + '</small></td><td class="n"><button class="small ghost" style="color:var(--ink);min-width:34px" data-act="ptm" data-k="' + k + '"' + (p > 0 ? '' : ' disabled') + ' aria-label="Take a point back from ' + label + '">−</button></td><td class="n num" style="min-width:64px"><div class="attrbar"><i style="width:' + Math.min(100, val) + '%"></i><b>' + val + (p ? ' <small class="ok">+' + p + '</small>' : '') + '</b></div></td><td class="n"><button class="small" style="min-width:34px" data-act="ptp" data-k="' + k + '"' + (left > 0 && val < 100 ? '' : ' disabled') + ' aria-label="Add a point to ' + label + '">+</button></td></tr>'; };
   var resNote = h.resType === 'all' ? '+' + fmt(h.pts.res * 3 * SPEED) + ' of each per hour' : '+' + fmt(h.pts.res * 10 * SPEED) + ' ' + RES_NAME[h.resType] + ' per hour';
   var stat = function (l, v) { return '<div class="stat"><small>' + l + '</small><b class="num">' + v + '</b></div>'; };
   var top = '<div class="card herohead"><div class="row" style="align-items:flex-start;gap:18px">' + heroSvg() + '<div style="flex:1;min-width:220px"><h2>Your hero <small class="muted">level ' + h.level + '</small></h2><p style="margin:2px 0">' + status + '</p>' +
     '<p style="margin:6px 0 2px">Health ' + Math.floor(h.health) + '%</p><div class="hpbar"><i style="width:' + h.health + '%"></i></div>' +
     '<p style="margin:6px 0 2px">Experience ' + fmt(h.xp) + ' / ' + fmt(nextXp) + '</p><div class="hpbar xpbar"><i style="width:' + Math.max(0, Math.min(100, (h.xp - prevXp) / (nextXp - prevXp) * 100)) + '%"></i></div></div>' +
     '<div class="stats">' + stat('Fighting strength', fmt(heroStrength())) + stat('Speed', heroSpeed() * TROOP_SPEED + ' f/h') + stat('Regeneration', Math.round(heroRegen() * SPEED) + '%/day') + stat('Experience bonus', '+' + heq('helmXp') + '%') + stat('Reward bonus', '+' + Math.round((heroRewardMul() - 1) * 100) + '%') + '</div></div>';
-  if (!h.alive && !h.reviveEnd) top += '<div class="box"><b>Revive your hero</b> in ' + esc(cur().name) + ': ' + costHtml(reviveCost(), cur()) + ' <span class="num">' + dur(reviveTime()) + '</span> <button class="small" data-act="revive">Revive</button>' + (h.items.bucket ? ' <button class="small" data-act="cons" data-k="bucket">Use a Bucket of Water</button>' : '') + '</div>';
+  if (!h.alive && !h.reviveEnd) { var rvv = vById(UI.rvid) || cur(), rc = reviveCost(rvv); top += '<div class="box"><b>Revive your hero</b> in <select data-chg="rvid">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === rvv.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select> ' + costHtml(rc, rvv) + ' <span class="num">' + dur(reviveTime()) + '</span> <button class="small" data-act="revive">Revive</button>' + (canAfford(rvv, rc) ? '' : npcBtn(rvv, rc, 'reviveNpc', '', 'Exchange and revive')) + '<br><small class="muted">He comes back in the village you pick. Experience is not gained while he is dead.</small>' + (h.items.bucket ? ' <button class="small" data-act="cons" data-k="bucket">Use a Bucket of Water</button>' : '') + '</div>'; }
   top += msgHtml() + '</div>';
   var attrs = '<div class="card"><h2>Attributes <small class="muted">' + (h.level >= HERO_MAX_LEVEL ? 'all at maximum' : h.free + ' free points') + '</small></h2><p class="muted" style="margin:0 0 6px"><small>Each level gives 4 points and full health. At level ' + HERO_MAX_LEVEL + ' every attribute becomes 100; after that the hero keeps levelling for health and bigger rewards.</small></p><table>' +
     attr('str', 'Fighting strength', fmt(heroStrength()) + ' attack and defence (items included)') +
     attr('off', 'Offence bonus', '+' + (h.pts.off * 0.2).toFixed(1) + '% for the army he leads') +
     attr('def', 'Defence bonus', '+' + (h.pts.def * 0.2).toFixed(1) + '% for troops he defends with') +
     attr('res', 'Resources', resNote + ' in his home village') + '</table>' +
+    (h.level < HERO_MAX_LEVEL ? '<div class="row" style="margin-top:8px;justify-content:flex-end"><small class="muted" style="margin-right:auto">Points available: <b>' + left + '</b>' + (pendSum ? ' · not saved yet' : '') + '</small><button class="small ghost" style="color:var(--ink)" data-act="ptreset"' + (pendSum ? '' : ' disabled') + '>Undo</button><button class="small" data-act="ptsave"' + (pendSum ? '' : ' disabled') + '>Save changes</button></div>' : '') +
     '<div class="row" style="margin-top:8px"><label>Produce <select data-chg="restype"><option value="all"' + (h.resType === 'all' ? ' selected' : '') + '>all resources</option>' + [0, 1, 2, 3].map(function (r) { return '<option value="' + r + '"' + (h.resType === r ? ' selected' : '') + '>' + RES_NAME[r] + ' only</option>'; }).join('') + '</select></label></div></div>';
   var stash = stashCard(cur());
   var eq = '<div class="card"><h2>Equipment</h2><div class="eqgrid">' + SLOTS.map(function (sl) {
@@ -762,7 +809,7 @@ function viewHero() {
     return '<div class="eqslot' + (it ? ' full' : '') + '"><small class="muted">' + sl[1] + '</small>' + (it ? itemIcon(it) + '<b>' + esc(itemName(it)) + '</b><small>' + esc(itemDesc(it)) + '</small><button class="small ghost" style="color:var(--ink)" data-act="uneq" data-s="' + sl[0] + '">Take off</button>' : '<span class="muted" style="font-size:13px">empty</span>') + '</div>';
   }).join('') + '</div><p class="muted"><small>Items come from adventures. Equipment can only be changed while the hero is at home.</small></p></div>';
   var bag = '<div class="card"><h2>Inventory</h2>' + (h.bag.length ? '<table>' + h.bag.map(function (it) {
-    return '<tr><td>' + itemIcon(it) + '</td><td><b>' + esc(itemName(it)) + '</b><br><small class="muted">' + esc(itemDesc(it)) + ' · ' + SLOTS.find(function (x) { return x[0] === ITEMS[it.k].slot; })[1] + '</small></td><td class="n" style="white-space:nowrap"><button class="small" data-act="eq" data-id="' + it.id + '">Equip</button> <button class="small ghost" style="color:var(--ink)" data-act="sell" data-id="' + it.id + '" title="Melt down for resources">Sell</button></td></tr>';
+    return '<tr><td>' + itemIcon(it) + '</td><td><b>' + esc(itemName(it)) + '</b><br><small class="muted">' + esc(itemDesc(it)) + ' · ' + SLOTS.find(function (x) { return x[0] === ITEMS[it.k].slot; })[1] + '</small></td><td class="n" style="white-space:nowrap"><button class="small" data-act="eq" data-id="' + it.id + '">Equip</button> <button class="small ghost" style="color:var(--ink)" data-act="sell" data-id="' + it.id + '" title="Sell for gold">Sell ' + coin() + itemGold(it) + '</button></td></tr>';
   }).join('') + '</table>' : '<p class="muted">No items yet. Adventures bring helmets, armour, weapons, horses and more.</p>') +
     '<h3>Consumables</h3><table>' + Object.keys(CONSUMABLES).map(function (k) {
       var c = CONSUMABLES[k], n = h.items[k] || 0, usable = k !== 'cage';
@@ -770,8 +817,8 @@ function viewHero() {
     }).join('') + '</table></div>';
   var advs = S.adventures.slice().sort(function (a, b) { return dist(hv.x, hv.y, a.x, a.y) - dist(hv.x, hv.y, b.x, b.y); });
   var adv = '<div class="card"><h2>Adventures</h2><p class="muted">The hero travels alone, takes some damage and brings back experience and loot. Hard adventures hurt more and drop better items.</p>' +
-    (advs.length ? '<div class="scroll"><table><tr><th>Where</th><th>Kind</th><th class="n">Trip</th><th class="n">Expires</th><th></th></tr>' + advs.map(function (a) {
-      return '<tr><td>(' + a.x + '|' + a.y + ')</td><td>' + (a.hard ? '<b style="color:var(--red)">Hard</b>' : 'Normal') + '</td><td class="n num">' + dur(travelMs(hv.x, hv.y, a.x, a.y, heroSpeed())) + '</td><td class="n">' + tm(a.expires) + '</td><td class="n"><button class="small" data-act="adv" data-id="' + a.id + '"' + (heroAt(h.vid) ? '' : ' disabled') + '>Go</button></td></tr>';
+    (advs.length ? '<div class="scroll"><table><tr><th>Where</th><th>Kind</th><th class="n">Trip</th><th></th></tr>' + advs.map(function (a) {
+      return '<tr><td>(' + a.x + '|' + a.y + ')</td><td>' + (a.hard ? '<b style="color:var(--red)">Hard</b>' : 'Normal') + '</td><td class="n num">' + dur(travelMs(hv.x, hv.y, a.x, a.y, heroSpeed())) + '</td><td class="n"><button class="small" data-act="adv" data-id="' + a.id + '"' + (heroAt(h.vid) ? '' : ' disabled') + '>Go</button></td></tr>';
     }).join('') + '</table></div>' : '<p>No adventures right now; new ones appear every few hours.</p>') + '</div>';
   return top + stash + '<div class="grid"><div>' + eq + attrs + '</div><div>' + bag + adv + '</div></div>';
 }
@@ -895,7 +942,8 @@ function viewCulture() {
 function reportSide(role, side, cls) {
   var units = side.units || {}, lost = side.lost || {};
   var ids = Object.keys(units).filter(function (k) { return units[k] >= 1; });
-  var head = '<div class="rhead ' + cls + '"><span class="role">' + role + '</span><b>' + esc(side.name || '') + '</b></div>';
+  var rk = /^(Attacker|You)$/.test(role) ? 'r-att' : 'r-def';
+  var head = '<div class="rhead ' + cls + ' ' + rk + '"><span class="role">' + role + '</span><b>' + esc(side.name || '') + '</b></div>';
   if (!ids.length && !side.hero) return '<div class="rside">' + head + '<p class="muted" style="margin:8px 10px">No troops.</p></div>';
   var cols = ids.map(function (k) { return '<th title="' + esc(UNIT[k].name) + '">' + uIcon(k, 'ui rt') + '</th>'; }).join('') + (side.hero ? '<th title="Hero">' + '<svg class="ui rt" viewBox="0 0 64 64"><use href="#n-hero"/></svg></th>' : '');
   var row = function (label, f, c) { return '<tr class="' + (c || '') + '"><td>' + label + '</td>' + ids.map(function (k) { var n = f(k); return '<td class="num' + (n ? '' : ' z') + '">' + fmt(n) + '</td>'; }).join('') + (side.hero ? '<td class="num">' + (label === 'Troops' ? 1 : '') + '</td>' : '') + '</tr>'; };
@@ -927,8 +975,8 @@ function reportDetail(r) {
 function viewReports() {
   var f = UI.rep;
   var list = S.reports.filter(function (r) { if (f === 'all') return r.kind !== 'farm'; if (f === 'farm') return r.kind === 'farm'; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) >= 0; return ['info', 'adventure'].indexOf(r.kind) >= 0; });
-  var btn = function (k, l) { return '<button class="small' + (f === k ? '' : ' ghost') + '" data-act="rf" data-f="' + k + '">' + l + '</button>'; };
-  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Reports</h2><div class="row">' + btn('all', 'All') + btn('battle', 'Battles') + btn('farm', 'Farm raids') + btn('other', 'Other') + '<button class="small ghost" data-act="readall">Mark all read</button><button class="small ghost" data-act="clearrep">Delete these</button></div></div>';
+  var btn = function (k, l) { return '<button class="ttab' + (f === k ? ' on' : '') + '" data-act="rf" data-f="' + k + '">' + l + '</button>'; };
+  var h = '<div class="card repcard"><h2>Reports</h2><div class="ttabs">' + btn('all', 'All') + btn('battle', 'Offensive') + btn('farm', 'Farm raids') + btn('other', 'Other') + '</div><div class="row repacts"><button class="small" data-act="readall">Mark all as read</button><button class="small" data-act="clearrep" style="margin-left:auto">Delete these reports</button></div><div class="rlhead"><span>Subject:</span><span>Received</span></div>';
   if (!list.length) h += '<p class="muted">No reports.</p>';
   list.slice(0, 150).forEach(function (r) {
     var open = UI.openRep === r.id, tot = r.loot ? r.loot.reduce(function (a, b) { return a + b; }, 0) : 0;
@@ -985,6 +1033,23 @@ function modalSim() {
 }
 
 // ---------- empire ----------
+function empireBonusCard() {
+  var v = cur(), sel = UI.ebk || 'rec', st = ebState();
+  var rows = Object.keys(EBONUS).map(function (k) {
+    var b = EBONUS[k], l = ebLevel(k), d = st[k] || 0, lo = l ? EB_COST[l - 1] : 0, hi = EB_COST[Math.min(4, l)], pct = l >= 5 ? 100 : (d - lo) / (hi - lo) * 100;
+    return '<tr><td><b>' + b.name + '</b><br><small class="muted">' + (l ? b.d(l) : 'Not unlocked') + (l < 5 ? ' · next: ' + b.d(l + 1).replace(/^[^0-9+]*/, '') : '') + '</small></td><td class="n"><span class="pill' + (l ? ' gold' : '') + '">' + l + ' / 5</span></td><td style="min-width:150px"><div class="cbar" style="width:100%"><i style="width:' + pct + '%"></i></div><small class="muted num">' + fmt(d) + ' / ' + fmt(l >= 5 ? EB_COST[4] : hi) + '</small></td></tr>';
+  }).join('');
+  var fa = UI.ebres || [0, 0, 0, 0];
+  return '<div class="card"><h2>Empire bonuses</h2><p class="muted">Your own version of the alliance bonuses. Donate resources from any village to unlock up to 5 levels of each. Levels need ' + EB_COST.map(function (c) { return fmt(c); }).join(' / ') + ' resources in total.</p><div class="scroll"><table>' + rows + '</table></div>' +
+    '<h3>Donate from ' + esc(v.name) + '</h3><div class="row"><label>To <select data-chg="ebk">' + Object.keys(EBONUS).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + EBONUS[k].name + '</option>'; }).join('') + '</select></label></div>' +
+    '<div class="row" style="margin-top:6px">' + [0, 1, 2, 3].map(function (r) { return '<label class="row" style="gap:4px">' + ic(r) + '<input type="number" min="0" class="ebin" data-r="' + r + '" value="' + (fa[r] || '') + '" placeholder="' + fmt(v.res[r]) + '" style="width:7em"></label>'; }).join('') + '</div>' +
+    '<div class="row" style="margin-top:8px"><button data-act="ebdon">Donate</button><button class="small ghost" style="color:var(--ink)" data-act="ebmax">Fill in everything</button></div></div>';
+}
+function protCard() {
+  if (!isProtected()) return '<div class="card" id="protcard"><h2>Beginner protection</h2><p class="muted">Protection has ended. Villages and Natars can be attacked now.</p></div>';
+  return '<div class="card" id="protcard"><h2>Beginner protection</h2><p>Protected for ' + tm(S.protectionEnd) + '. Until then you can raid oases and go on adventures, but not attack villages or Natars.</p>' +
+    (S.protExtended ? '<p class="muted">Already extended once.</p>' : '<button data-act="extprot">Extend by 3 days</button> <small class="muted">One time only.</small>') + msgHtml() + '</div>';
+}
 function viewEmpire() {
   var rows = S.villages.map(function (v) {
     var p = production(v);
@@ -995,6 +1060,7 @@ function viewEmpire() {
   var st = S.settings;
   var h = '<div class="card"><h2>' + esc(S.player) + ' of the ' + tribe().name + '</h2><div class="scroll"><table><tr><th>Village</th><th></th><th class="n">Pop.</th><th class="n">' + ic(0) + '</th><th class="n">' + ic(1) + '</th><th class="n">' + ic(2) + '</th><th class="n">' + ic(3) + '</th><th class="n">Troops</th></tr>' + rows + '</table></div>' +
     '<p>Total population <b>' + fmt(totalPop()) + '</b>. Culture points <b>' + fmt(S.cp) + '</b> (+' + fmt(totalCpRate()) + ' per day)' + (next ? '; village ' + (S.villages.length + 1) + ' needs <b>' + fmt(next) + '</b>' : '') + '.</p></div>';
+  h += protCard() + empireBonusCard();
   h += '<div class="card"><h2>The Natars</h2>' + (S.won ? '<p class="ok">You completed the Wonder of the World on ' + clock(S.won) + '. The realm is yours. You can keep playing.</p>' : '') +
     (S.endgame ? '<p>The Natars woke on ' + clock(S.endgame.started) + '. Construction plans held: <b>' + S.plans + '</b>. ' + (ww ? 'Wonder: ' + ww + '.' : 'Conquer a Wonder site with a chief to start building.') + '</p>' :
       '<p>The Natars sleep until your empire reaches <b>' + fmt(st.endgamePop) + '</b> population or day <b>' + st.endgameDays + '</b> of the game (now day ' + Math.floor((Date.now() - S.created) / DAY + 1) + '). Then Wonder sites appear and they start attacking.</p><button class="small red" data-act="askend">Wake them now</button>') + '</div>';
@@ -1055,7 +1121,9 @@ document.addEventListener('focusout', function () { setTimeout(function () { if 
 
 // ---------- actions ----------
 function num(id) { var el = $(id); return el ? Math.max(0, Math.floor(+el.value || 0)) : 0; }
-function done(why, okMsg) { if (why) flash(why); else flash(okMsg || null, true); if (!why && !okMsg) UI.msg = null; saveLocal(); render(); }
+function done(why, okMsg) { if (why) flash(why); else flash(okMsg || null, true); if (!why && !okMsg) UI.msg = null; saveLocal(); render(); soonCloud(); }
+var cloudTimer = null;
+function soonCloud() { if (!cloud.db) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(function () { saveCloud(); }, 3000); }
 var A = {
   tab: function (d) { UI.tab = d.tab; UI.modal = null; UI.msg = null; UI.more = false; render(); window.scrollTo(0, 0); },
   more: function () { UI.more = !UI.more; renderMore(); },
@@ -1147,12 +1215,15 @@ var A = {
   },
   fetoggle: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); en.off = !en.off; if (!en.off) en.lost = null; done(); },
   fedel: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.entries = fl.entries.filter(function (e) { return e.id !== +d.e; }); done(); },
-  pt: function (d) { done(spendPoint(d.k)); },
+  ptp: function (d) { var p = UI.pend || (UI.pend = { str: 0, off: 0, def: 0, res: 0 }), sum = p.str + p.off + p.def + p.res; if (sum < S.hero.free && S.hero.pts[d.k] + p[d.k] < 100) p[d.k]++; render(); },
+  ptm: function (d) { var p = UI.pend; if (p && p[d.k] > 0) p[d.k]--; render(); },
+  ptreset: function () { UI.pend = null; render(); },
+  ptsave: function () { var p = UI.pend || {}, why = null; ['str', 'off', 'def', 'res'].forEach(function (k) { for (var i = 0; i < (p[k] || 0) && !why; i++) why = spendPoint(k); }); UI.pend = null; done(why, 'Attributes saved'); },
   oint: function () { done(useOintment(num('oint')), 'Healed'); },
   cons: function (d) { done(useConsumable(d.k, num('cn-' + d.k) || 1), 'Used ' + CONSUMABLES[d.k].name); },
   eq: function (d) { done(equip(+d.id), 'Equipped'); },
   uneq: function (d) { done(unequip(d.s)); },
-  sell: function (d) { done(sellItem(+d.id), 'Sold; resources added to the hero\'s resources'); },
+  sell: function (d) { var it = S.hero.bag.find(function (x) { return x.id === +d.id; }), g = it ? itemGold(it) : 0; done(sellItem(+d.id), 'Sold for ' + g + ' gold'); },
   swfill: function () { var m = stashWithdraw(cur(), null), n = m[0] + m[1] + m[2] + m[3]; done(n ? null : 'No room in ' + cur().name, n ? 'Moved ' + fmt(n) + ' into ' + cur().name + (stashTotal() ? '; the rest stays with the hero (storage full)' : '') : null); },
   swmove: function () { var m = stashWithdraw(cur(), [0, 1, 2, 3].map(function (r) { return num('sw-' + r); })), n = m[0] + m[1] + m[2] + m[3]; done(n ? null : 'Nothing moved (enter amounts, or storage is full)', n ? 'Moved ' + fmt(n) + ' into ' + cur().name : null); },
   fpreset: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.secs = +d.s; if (fl.auto) scheduleFarm(fl); done(); },
@@ -1167,7 +1238,12 @@ var A = {
   oempty: function (d, el) { UI.oempty = el.checked; render(); },
   oadd: function (d) { var r = addOases([[+d.x, +d.y]], d.u); done(r.why, r.why ? null : 'Added to ' + r.name); },
   oaddall: function (d) { var r = addOases(UI.oshown || [], d.u); done(r.why, r.why ? null : 'Added ' + r.n + ' oases to ' + r.name); },
-  revive: function () { done(heroRevive(cur()), 'Your hero is being revived'); },
+  ebdon: function () { var res = [0, 1, 2, 3].map(function (r) { var el = document.querySelector('.ebin[data-r="' + r + '"]'); return el ? +el.value || 0 : 0; }); var why = ebDonate(cur(), UI.ebk || 'rec', res); if (!why) UI.ebres = null; done(why, 'Donated to ' + EBONUS[UI.ebk || 'rec'].name); },
+  ebmax: function () { var v = cur(); UI.ebres = v.res.map(function (x) { return Math.floor(x); }); render(); },
+  cfsearch: function () { var o = UI.cf; o.x = Math.round(+$('cfx').value || 0); o.y = Math.round(+$('cfy').value || 0); UI.cfres = findCroppers(o); render(); },
+  extprot: function () { done(extendProtection(), 'Beginner protection extended by 3 days'); },
+  revive: function () { done(heroRevive(vById(UI.rvid) || cur()), 'Your hero is being revived'); },
+  reviveNpc: function () { var v = vById(UI.rvid) || cur(), why = npcFor(v, reviveCost(v)); done(why || heroRevive(v), 'Resources exchanged; your hero is being revived'); },
   adv: function (d) { var a = S.adventures.find(function (x) { return x.id === d.id; }); done(a ? startAdventure(a) : 'That adventure has expired', 'Your hero set out'); },
   rf: function (d) { UI.rep = d.f; UI.openRep = null; render(); },
   openrep: function (d) { var id = +d.id, r = S.reports.find(function (x) { return x.id === id; }); if (r) r.read = true; UI.openRep = UI.openRep === id ? null : id; render(); },
@@ -1227,6 +1303,9 @@ var CHG = {
   ofr: function (el) { UI.ofr = +el.value; render(); },
   restype: function (el) { S.hero.resType = el.value === 'all' ? 'all' : +el.value; done(); },
   endpop: function (el) { S.settings.endgamePop = Math.max(200, +el.value || 2000); done(null, 'Saved'); },
+  ebk: function (el) { UI.ebk = el.value; render(); },
+  cf: function (el) { var o = UI.cf, f = el.dataset.f; if (f === 'min') o.min = +el.value; else if (f === 'unocc') o.unocc = el.checked; else o[f] = el.value; },
+  rvid: function (el) { UI.rvid = +el.value; render(); },
   vtype: function (el) { UI.vt = el.value || null; render(); },
   vsort: function (el) { UI.vsort = el.value; render(); },
   vmin: function (el) { UI.vmin = +el.value || 0; render(); },
@@ -1312,9 +1391,10 @@ setInterval(function () {
   if (now - lastLocal > 10000) { lastLocal = now; saveLocal(); }
   if (cloud.db && now - cloud.last > 60000) saveCloud();
 }, 1000);
+window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-08-7";
+var BUILD_V = "2026-12-08-13";
 function checkVersion() {
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
