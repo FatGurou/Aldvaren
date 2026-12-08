@@ -974,11 +974,15 @@ function startAdventure(adv) {
   S.adventures = S.adventures.filter(function (a) { return a.id !== adv.id; });
   return null;
 }
+var FIXED_ADV = ['horse', 'res', 'units', 'gold', 'ointment', 'book', 'res', 'gold', 'cages', 'xp'];
 function adventureArrive(m) {
   var h = S.hero, notes = [], hard = false;
   hard = !!(m.adv && String(m.adv).indexOf('h') >= 0);
   var mit = Math.max(0.35, 1 - heroStrength() / 4000);
-  var dmg = Math.max(1, Math.round((hard ? rnd(25, 55) : rnd(6, 22)) * mit) - heq('bodyScale'));
+  var done = st('adventures'), early = done < FIXED_ADV.length;
+  // the first ten adventures are gentle, as in Travian (about 1-3 health on the first, rising slowly)
+  var dmg = early ? Math.max(1, Math.round(rnd(1 + done * 0.6, 3 + done * 1.3) * (hard ? 1.8 : 1)))
+    : Math.max(1, Math.round((hard ? rnd(25, 55) : rnd(6, 22)) * mit) - heq('bodyScale'));
   h.health -= dmg;
   if (h.health <= 0) {
     h.health = 0; h.alive = false; h.status = 'dead';
@@ -988,7 +992,26 @@ function adventureArrive(m) {
   notes.push('Lost ' + dmg + ' health.');
   var xp = hard ? rint(40, 90) : rint(10, 35);
   var roll = Math.random(), loot = null;
-  if (roll < 0.4) {
+  if (early) {
+    var fx = FIXED_ADV[done], hv0 = vById(m.from);
+    notes.push('Adventure ' + (done + 1) + ' of the first ' + FIXED_ADV.length + ' (fixed reward).');
+    if (fx === 'horse') {
+      var horse = { id: nid(), k: 'horse', tier: 1 };
+      if (!h.eq.horse) { h.eq.horse = horse; notes.push('Found a Gelding. Your hero rides home on it: he now travels at ' + (heroSpeed() * TROOP_SPEED) + ' fields per hour.'); }
+      else { h.bag.push(horse); notes.push('Found a Gelding (in the inventory).'); }
+    } else if (fx === 'res') {
+      loot = [0, 0, 0, 0].map(function () { return Math.round(heroRewardMul() * rnd(300, 600)); });
+      notes.push('Found ' + loot.join(' / ') + ' resources.');
+    } else if (fx === 'units') {
+      var fu = myUnits()[0], fn = rint(4, 8);
+      if (hv0) hv0.units[fu.id] = (hv0.units[fu.id] || 0) + fn;
+      notes.push(fn + ' scattered ' + fu.name + ' joined your army.');
+    } else if (fx === 'gold') { var fg = earnGold(20); notes.push('Found ' + fg + ' gold.'); }
+    else if (fx === 'ointment') { h.items.ointment += 15; notes.push('Found 15 ointments.'); }
+    else if (fx === 'book') { h.items.book += 1; notes.push('Found a Book of Wisdom.'); }
+    else if (fx === 'cages') { h.items.cage += 5; notes.push('Found 5 cages.'); }
+    else { xp *= 3; notes.push('No loot this time, only a lot of experience.'); }
+  } else if (roll < 0.4) {
     loot = [0, 0, 0, 0].map(function () { return Math.round(heroRewardMul() * rnd(150, 600) * (hard ? 2.5 : 1)); });
     notes.push('Found ' + loot.join(' / ') + ' resources.');
   } else if (roll < 0.55) { var o = rint(5, 15) * (hard ? 2 : 1); h.items.ointment += o; notes.push('Found ' + o + ' ointments.'); }
