@@ -1081,7 +1081,12 @@ var A = {
   askend: function () { UI.modal = { kind: 'confirm', title: 'Wake the Natars?', text: 'Wonder sites appear right away and the Natars start attacking your villages every 8 to 16 hours. This cannot be undone.', yes: 'Wake them', act: 'doend' }; renderModal(); },
   doend: function () { UI.modal = null; if (!S.endgame) startEndgame(); done(null, 'The Natars are awake'); },
   asknew: function () { UI.modal = { kind: 'confirm', title: 'Start a new game?', text: 'Your current realm will be deleted from this browser and your account. Copy the save code first if you want to keep it.', yes: 'Delete and start over', act: 'donew' }; renderModal(); },
-  donew: function () { UI.modal = null; S = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) { } wipeCloud(); render(); },
+  donew: function () {
+    UI.modal = null; S = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) { }
+    render();
+    // wipe the account save, then reload so the new game always starts on the latest version
+    Promise.race([wipeCloud(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { try { location.reload(); } catch (e) { } });
+  },
   finb: function (d) { done(finishBuild(cur(), +d.q)); },
   finall: function () { done(finishAllBuilds(cur()), 'All constructions finished'); },
   finr: function () { done(finishResearch(cur())); },
@@ -1205,7 +1210,21 @@ setInterval(function () {
   if (now - lastLocal > 10000) { lastLocal = now; saveLocal(); }
   if (cloud.db && now - cloud.last > 60000) saveCloud();
 }, 1000);
-document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } });
+document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
+// ---------- update check: compare the running build with the published one ----------
+var BUILD_V = '2026-12-08-2';
+function checkVersion() {
+  try {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.v || j.v === BUILD_V || $('updbar')) return;
+      var b = document.createElement('div'); b.id = 'updbar'; b.className = 'updbar';
+      b.innerHTML = '<span><b>New version available.</b> Reload to get the latest changes; your game is saved.</span>';
+      var btn = document.createElement('button'); btn.textContent = 'Reload'; btn.onclick = function () { saveLocal(); var done = function () { try { location.reload(); } catch (e) { } }; Promise.race([saveCloud(), new Promise(function (r) { setTimeout(r, 3000); })]).then(done); };
+      b.appendChild(btn); document.body.appendChild(b);
+    }).catch(function () { });
+  } catch (e) { }
+}
+setTimeout(checkVersion, 15000); setInterval(checkVersion, 5 * 60000);
 
 // ---------- boot ----------
 S = loadLocal();

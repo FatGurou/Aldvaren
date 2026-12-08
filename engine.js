@@ -979,7 +979,7 @@ function adventureArrive(m) {
   var h = S.hero, notes = [], hard = false;
   hard = !!(m.adv && String(m.adv).indexOf('h') >= 0);
   var mit = Math.max(0.35, 1 - heroStrength() / 4000);
-  var done = st('adventures'), early = done < FIXED_ADV.length;
+  var done = h.fixedAdv || 0, early = done < FIXED_ADV.length;
   // the first ten adventures are gentle, as in Travian (about 1-3 health on the first, rising slowly)
   var dmg = early ? Math.max(1, Math.round(rnd(1 + done * 0.6, 3 + done * 1.3) * (hard ? 1.8 : 1)))
     : Math.max(1, Math.round((hard ? rnd(25, 55) : rnd(6, 22)) * mit) - heq('bodyScale'));
@@ -1011,6 +1011,7 @@ function adventureArrive(m) {
     else if (fx === 'book') { h.items.book += 1; notes.push('Found a Book of Wisdom.'); }
     else if (fx === 'cages') { h.items.cage += 5; notes.push('Found 5 cages.'); }
     else { xp *= 3; notes.push('No loot this time, only a lot of experience.'); }
+    h.fixedAdv = done + 1;
   } else if (roll < 0.4) {
     loot = [0, 0, 0, 0].map(function () { return Math.round(heroRewardMul() * rnd(150, 600) * (hard ? 2.5 : 1)); });
     notes.push('Found ' + loot.join(' / ') + ' resources.');
