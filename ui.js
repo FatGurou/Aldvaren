@@ -1394,15 +1394,28 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-08-13";
+var BUILD_V = "2026-12-08-14";
 function checkVersion() {
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j || !j.v || j.v === BUILD_V || $('updbar')) return;
+      // show the banner at most once per new version: if a reload did not pick it up, or it was closed, stay quiet
+      var seen = null; try { seen = localStorage.getItem('dominion-upd-seen'); } catch (e) { }
+      if (seen === j.v) return;
       var b = document.createElement('div'); b.id = 'updbar'; b.className = 'updbar';
       b.innerHTML = '<span><b>New version available.</b> Reload to get the latest changes; your game is saved.</span>';
-      var btn = document.createElement('button'); btn.textContent = 'Reload'; btn.onclick = function () { saveLocal(); var done = function () { try { location.reload(); } catch (e) { } }; Promise.race([saveCloud(), new Promise(function (r) { setTimeout(r, 3000); })]).then(done); };
-      b.appendChild(btn); document.body.appendChild(b);
+      var mark = function () { try { localStorage.setItem('dominion-upd-seen', j.v); } catch (e) { } };
+      var btn = document.createElement('button'); btn.textContent = 'Reload';
+      btn.onclick = function () {
+        mark(); saveLocal(); btn.disabled = true; btn.textContent = 'Loading…';
+        // refresh the cached game files first, so the reload really gets the new code
+        var files = ['index.html', 'data.js', 'engine.js', 'art.js', 'ui.js'].map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () { }); });
+        var go = function () { try { location.reload(); } catch (e) { } };
+        Promise.race([Promise.all(files.concat([saveCloud()])), new Promise(function (r) { setTimeout(r, 4000); })]).then(go);
+      };
+      var x = document.createElement('button'); x.className = 'ghost'; x.textContent = '×'; x.setAttribute('aria-label', 'Close'); x.style.cssText = 'color:var(--ink);min-width:40px';
+      x.onclick = function () { mark(); b.remove(); };
+      b.appendChild(btn); b.appendChild(x); document.body.appendChild(b);
     }).catch(function () { });
   } catch (e) { }
 }
