@@ -1,7 +1,7 @@
 // ===== Dominion: solo edition — static game data =====
 var SPEED = 3;          // economy speed (3x server)
 var TROOP_SPEED = 2;    // troop movement multiplier (3x servers run 2x troops)
-var MAP_R = 20;         // map is -20..20 on both axes
+var MAP_R = 50;         // map is -50..50 on both axes (101 x 101)
 var PROTECTION_HOURS = 72;
 var RES = ['wood', 'clay', 'iron', 'crop'];
 var RES_NAME = ['Lumber', 'Clay', 'Iron', 'Crop'];
@@ -98,14 +98,14 @@ var UNIT = {};
 
 // oasis types: bonus = array of [resIndex, percent]; animals = spawn table ids with weights
 var OASIS_TYPES = {
-  w25: { name: 'Lumber +25%', bonus: [[0, 25]], animals: ['a1', 'a2', 'a5', 'a6', 'a7'] },
-  w25c: { name: 'Lumber +25%, Crop +25%', bonus: [[0, 25], [3, 25]], animals: ['a1', 'a2', 'a5', 'a6', 'a7', 'a8'] },
-  c25: { name: 'Clay +25%', bonus: [[1, 25]], animals: ['a1', 'a2', 'a3', 'a5', 'a6'] },
-  c25c: { name: 'Clay +25%, Crop +25%', bonus: [[1, 25], [3, 25]], animals: ['a1', 'a2', 'a3', 'a5', 'a8'] },
-  i25: { name: 'Iron +25%', bonus: [[2, 25]], animals: ['a1', 'a2', 'a3', 'a4', 'a9'] },
-  i25c: { name: 'Iron +25%, Crop +25%', bonus: [[2, 25], [3, 25]], animals: ['a1', 'a3', 'a4', 'a9', 'a8'] },
-  k25: { name: 'Crop +25%', bonus: [[3, 25]], animals: ['a1', 'a2', 'a3', 'a8', 'a9'] },
-  k50: { name: 'Crop +50%', bonus: [[3, 50]], animals: ['a1', 'a3', 'a8', 'a9', 'a10'] }
+  w25: { name: 'Lumber +25%', bonus: [[0, 25]], animals: ['a5', 'a6', 'a7'] },
+  w25c: { name: 'Lumber +25%, Crop +25%', bonus: [[0, 25], [3, 25]], animals: ['a5', 'a6', 'a7'] },
+  c25: { name: 'Clay +25%', bonus: [[1, 25]], animals: ['a1', 'a2', 'a5'] },
+  c25c: { name: 'Clay +25%, Crop +25%', bonus: [[1, 25], [3, 25]], animals: ['a1', 'a2', 'a5'] },
+  i25: { name: 'Iron +25%', bonus: [[2, 25]], animals: ['a1', 'a2', 'a4'] },
+  i25c: { name: 'Iron +25%, Crop +25%', bonus: [[2, 25], [3, 25]], animals: ['a1', 'a2', 'a4'] },
+  k25: { name: 'Crop +25%', bonus: [[3, 25]], animals: ['a1', 'a3', 'a7', 'a9'] },
+  k50: { name: 'Crop +50%', bonus: [[3, 50]], animals: ['a1', 'a3', 'a9', 'a8'] }
 };
 
 // buildings: cost at level 1, k = cost multiplier, t = seconds at 1x for level 1, tk = time multiplier

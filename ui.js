@@ -316,11 +316,15 @@ function viewVillage(v) {
 }
 
 // ---------- modals ----------
+function npcBtn(v, cost, act, attrs, label) {
+  if (!npcCovers(v, cost)) return '';
+  return '<button class="small goldb" data-act="' + act + '" ' + attrs + ' title="Swap your resources with the NPC merchant so this is covered, then go ahead">' + coin() + (unlimitedGold() ? '' : GOLD_NPC + ' ') + (label || 'Exchange and build') + '</button>';
+}
 function upgradeBox(v, kind, slot) {
   var info = upgradeInfo(v, kind, slot);
   if (!info.cost) return '<div class="box"><b>' + esc(info.why) + '</b></div>';
   return '<div class="box"><h3 style="margin-top:0">Upgrade to level ' + info.lvl + '</h3><p>' + costHtml(info.cost, v) + ' &nbsp; <span class="num">' + dur(info.time) + '</span></p>' +
-    '<div class="row"><button data-act="up" data-k="' + kind + '" data-s="' + slot + '"' + (info.ok ? '' : ' disabled') + '>Upgrade to level ' + info.lvl + '</button>' + (info.ok ? '' : '<span class="err">' + esc(info.why) + '</span>') + '</div></div>';
+    '<div class="row"><button data-act="up" data-k="' + kind + '" data-s="' + slot + '"' + (info.ok ? '' : ' disabled') + '>Upgrade to level ' + info.lvl + '</button>' + (!info.ok && info.why === 'Not enough resources' ? npcBtn(v, info.cost, 'npcup', 'data-k="' + kind + '" data-s="' + slot + '"') : '') + (info.ok ? '' : '<span class="err">' + esc(info.why) + '</span>') + '</div></div>';
 }
 function modalField(v, i) {
   var t = v.ft[i], l = v.f[i];
@@ -338,7 +342,7 @@ function modalNew(v, slot) {
     if (miss.indexOf('already built') >= 0) return;
     var c = buildCost('b', id, 1), ok = !miss.length && canAfford(v, c) && v.queue.length < maxQueue();
     var card = '<div class="bcard' + (miss.length ? ' locked' : '') + '">' + bldArt(id) + '<div><h3>' + esc(d.name) + '</h3><p class="muted">' + esc(d.desc) + '</p>' +
-      (miss.length ? '<p class="req">Needs ' + esc(miss.join(', ')) + '</p>' : '<div class="row">' + costHtml(c, v) + '<span class="num">' + dur(buildTime(v, 'b', id, 1)) + '</span><button class="small" data-act="newb" data-s="' + slot + '" data-id="' + id + '"' + (ok ? '' : ' disabled') + '>Build</button></div>') + '</div></div>';
+      (miss.length ? '<p class="req">Needs ' + esc(miss.join(', ')) + '</p>' : '<div class="row">' + costHtml(c, v) + '<span class="num">' + dur(buildTime(v, 'b', id, 1)) + '</span><button class="small" data-act="newb" data-s="' + slot + '" data-id="' + id + '"' + (ok ? '' : ' disabled') + '>Build</button>' + (v.queue.length < maxQueue() ? npcBtn(v, c, 'npcnewb', 'data-s="' + slot + '" data-id="' + id + '"') : '') + '</div>') + '</div></div>';
     (miss.length ? later : ready).push(card);
   });
   return '<h2>Construct a building</h2>' + msgHtml() + (ready.length ? '<h3>Ready to build</h3>' + ready.join('') : '<p class="muted">Nothing new can be built yet. The locked buildings below show what they need.</p>') +
@@ -400,7 +404,7 @@ function researchPanel(v) {
     var st;
     if (researched(v, u.id)) st = '<span class="ok">Researched</span>';
     else if (v.researching && v.researching.uid === u.id) st = tm(v.researching.end);
-    else { var miss = reqMissing(v, u.id); st = miss.length ? '<small class="muted">Needs ' + esc(miss.join(', ')) + '</small>' : costHtml(researchCost(u.id), v) + ' <span class="num">' + dur(researchTime(v, u.id)) + '</span> <button class="small" data-act="research" data-u="' + u.id + '"' + (v.researching ? ' disabled' : '') + '>Research</button>'; }
+    else { var miss = reqMissing(v, u.id); st = miss.length ? '<small class="muted">Needs ' + esc(miss.join(', ')) + '</small>' : costHtml(researchCost(u.id), v) + ' <span class="num">' + dur(researchTime(v, u.id)) + '</span> <button class="small" data-act="research" data-u="' + u.id + '"' + (v.researching ? ' disabled' : '') + '>Research</button>' + (v.researching ? '' : ' ' + npcBtn(v, researchCost(u.id), 'npcres', 'data-u="' + u.id + '"', 'Exchange and research')); }
     h += '<tr><td><span class="uport">' + uIcon(u.id, 'ubig') + '</span><b>' + esc(u.name) + '</b><br>' + unitStats(u) + '</td><td>' + st + '</td></tr>';
   });
   return h + '</table></div>';
@@ -412,7 +416,7 @@ function smithPanel(v) {
   myUnits().forEach(function (u) {
     if (u.k === 'settler' || u.k === 'chief' || !researched(v, u.id)) return;
     var l = v.smith[u.id] || 0, c = smithCost(u.id, l);
-    h += '<tr><td><b>' + esc(u.name) + '</b> level ' + l + ' <small class="muted">(+' + Math.round((Math.pow(1.015, l) - 1) * 100) + '%)</small></td><td>' + (l >= bLevel(v, 'smithy') ? '<small class="muted">Raise the smithy to go higher</small>' : costHtml(c, v) + ' <span class="num">' + dur(smithTime(v, u.id, l)) + '</span> <button class="small" data-act="smith" data-u="' + u.id + '"' + (v.smithing ? ' disabled' : '') + '>Upgrade</button>') + '</td></tr>';
+    h += '<tr><td><b>' + esc(u.name) + '</b> level ' + l + ' <small class="muted">(+' + Math.round((Math.pow(1.015, l) - 1) * 100) + '%)</small></td><td>' + (l >= bLevel(v, 'smithy') ? '<small class="muted">Raise the smithy to go higher</small>' : costHtml(c, v) + ' <span class="num">' + dur(smithTime(v, u.id, l)) + '</span> <button class="small" data-act="smith" data-u="' + u.id + '"' + (v.smithing ? ' disabled' : '') + '>Upgrade</button>' + (v.smithing ? '' : ' ' + npcBtn(v, c, 'npcsmith', 'data-u="' + u.id + '"', 'Exchange and upgrade'))) + '</td></tr>';
   });
   return h + '</table></div>';
 }
@@ -456,6 +460,7 @@ function renderModal() {
   var v = cur(), m = UI.modal, body;
   if (m.kind === 'field') body = modalField(v, m.i);
   else if (m.kind === 'slot') body = v.b[m.s] ? modalBuilding(v, m.s) : modalNew(v, m.s);
+  else if (m.kind === 'sim') body = modalSim();
   else if (m.kind === 'confirm') body = '<h2>' + esc(m.title) + '</h2><p>' + esc(m.text) + '</p><div class="row"><button class="red" data-act="' + m.act + '">' + esc(m.yes) + '</button><button class="ghost" style="color:var(--ink)" data-act="close">Cancel</button></div>';
   var scroll = box.querySelector('.modalwrap') ? box.querySelector('.modalwrap').scrollTop : 0;
   box.innerHTML = '<div class="modalwrap" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true"><button class="x" data-act="close" aria-label="Close">×</button>' + body + '</div></div>';
@@ -591,14 +596,14 @@ function tileCard(v) {
     h += '<p>Empty valley: ' + dd.map(function (n, r) { return ic(r) + n; }).join(' ') + '</p>' + acts([['settle', 'Settle here']]);
   } else if (t.t === 'oasis') {
     h += '<div class="oasishead"><div class="oart">' + ART.oasis(t.ot, sumUnits(t.an), !!t.owner) + '</div><div><b>' + OASIS_TYPES[t.ot].name + '</b><br>' + ART.oasisBadge(t.ot) + '<br><small class="muted">Annexed with your hero, this bonus applies to the village that owns it.</small>' + (t.owner ? '<br>Annexed by ' + esc((vById(t.owner) || {}).name) : '') + '</div></div>';
-    if (!t.owner) h += '<p>Animals: ' + unitList(t.an) + '</p>' + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + farmBtn;
+    if (!t.owner) h += '<h3>Animals</h3>' + animalPower(t.an) + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + '<div class="row" style="margin-top:8px"><button class="small goldb" data-act="simopen" data-x="' + x + '" data-y="' + y + '">Simulate the fight</button></div>' + farmBtn;
   } else if (t.t === 'village') {
     var tv = vById(t.vid);
     h += '<p>Your village, population ' + fmt(population(tv)) + '.</p><div class="row"><button class="small" data-act="switch" data-vid="' + tv.id + '">Open village</button>' + (tv !== v ? '<button class="small" data-act="prep" data-type="reinforce" data-x="' + x + '" data-y="' + y + '">Reinforce</button>' : '') + '</div>';
   } else {
     var desc = { inactive: 'Abandoned ' + (TRIBES[t.tribe] ? TRIBES[t.tribe].name + ' ' : '') + 'village, population ' + fmt(t.pop) + '. Its fields still produce, so its stores refill. Scout it to see defenders.', natar: 'A Natar stronghold. Well defended and rich. The Natars stay quiet until the endgame.', ww: 'A Natar Wonder of the World site. Conquer it with a chief to build the Wonder.', plan: t.plan ? 'This fortress guards a construction plan. Win a normal attack with your hero alive to take it.' : 'The plan here has been taken.', art: '' }[t.t];
     if (t.t === 'art') { var ar = S.artifacts.find(function (a) { return a.id === t.aid; }); desc = ar ? 'This Natar treasury holds the ' + artName(ar) + ': ' + artEffectText(ar) + ' (' + ART_SIZE[ar.size].scope + '). Win a normal attack with your hero alive, sent from a village with an empty Treasury at level ' + ART_SIZE[ar.size].treasury + '.' + (function () { var b = artCaptureBlock(v, ar); return b ? ' Right now ' + b + '.' : ' ' + v.name + ' can take it.'; })() : 'The artefact here has been taken. Its defenders and stores remain.'; }
-    h += '<p>' + esc(desc) + '</p>' + (t.loyalty != null && t.loyalty < 100 ? '<p>Loyalty ' + Math.round(t.loyalty) + '</p>' : '') + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + (t.t === 'inactive' || t.t === 'natar' ? farmBtn : '');
+    h += '<p>' + esc(desc) + '</p>' + (t.loyalty != null && t.loyalty < 100 ? '<p>Loyalty ' + Math.round(t.loyalty) + '</p>' : '') + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + '<div class="row" style="margin-top:8px"><button class="small goldb" data-act="simopen" data-x="' + x + '" data-y="' + y + '">Simulate the fight</button></div>' + (t.t === 'inactive' || t.t === 'natar' ? farmBtn : '');
   }
   return h + msgHtml() + '</div>';
 }
@@ -617,7 +622,7 @@ function viewRally(v) {
       return '<tr><td>' + uIcon(u.id) + ' ' + esc(u.name) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="sall" data-u="' + u.id + '">' + fmt(have) + '</button></td><td class="n"><input type="number" min="0" class="sf su" data-u="' + u.id + '" value="' + (f.u[u.id] || '') + '" aria-label="' + esc(u.name) + ' to send"></td></tr>';
     }).join('') + '</table></div>';
   if (heroAt(v.id)) form += '<label class="row" style="margin-top:8px"><input type="checkbox" id="shero" class="sf"' + (f.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Send the hero (' + Math.floor(S.hero.health) + '% health)</label>' + (S.hero.items.cage ? '<label class="row">Cages to use (catch oasis animals instead of fighting) <input type="number" min="0" max="' + S.hero.items.cage + '" id="scages" class="sf" value="' + (f.cages || '') + '"></label>' : '');
-  form += '<p id="spreview" class="muted">' + sendPreview(v) + '</p><div class="row"><button data-act="send"' + (hasRally ? '' : ' disabled') + '>Send</button>' + msgHtml() + '</div></div>';
+  form += '<p id="spreview" class="muted">' + sendPreview(v) + '</p><div class="row"><button data-act="send"' + (hasRally ? '' : ' disabled') + '>Send</button><button class="small goldb" data-act="simrally">Simulate first</button>' + msgHtml() + '</div></div>';
   var sup = '';
   var mine = Object.keys(v.support || {});
   if (mine.length) sup += '<h3>Reinforcements in this village</h3><table>' + mine.map(function (s) { var o = vById(+s); return '<tr><td>From ' + esc(o ? o.name : '?') + '</td><td>' + unitList(v.support[s]) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="recall" data-host="' + v.id + '" data-from="' + s + '">Send back</button></td></tr>'; }).join('') + '</table>';
@@ -664,14 +669,14 @@ function viewFarm(v) {
     var pu = plannerUnit(v, fl.pu);
     var rows = fl.entries.map(function (en) {
       var t = tileAt(en.x, en.y), busy = farmEntryBusy(en), last = en.last;
-      return '<tr' + (en.off ? ' style="opacity:.5"' : '') + '><td>' + esc(tileLabel(t, en.x, en.y)) + '</td><td class="n num">' + dist(v.x, v.y, en.x, en.y).toFixed(1) + '</td><td>' + unitList(en.u) + '</td><td>' + planCell(v, en.x, en.y, pu, fl.id, en.id) + '</td><td>' + (last ? '<span class="dot ' + last.c + '"></span> ' + fmt(last.loot) + (last.full ? ' <span class="pill gold" style="font-size:11px;padding:0 6px">full</span>' : '') + '<br><small class="muted">' + ago(last.t) + '</small>' : '<small class="muted">never</small>') + (busy ? '<br><small>on the road</small>' : '') + '</td><td class="n" style="white-space:nowrap"><button class="small ghost" style="color:var(--ink)" data-act="fetoggle" data-fl="' + fl.id + '" data-e="' + en.id + '">' + (en.off ? 'Enable' : 'Pause') + '</button> <button class="small ghost" style="color:var(--ink)" data-act="fedel" data-fl="' + fl.id + '" data-e="' + en.id + '" aria-label="Remove">✕</button></td></tr>';
+      return '<tr' + (en.off ? ' style="opacity:.5"' : '') + '><td>' + esc(tileLabel(t, en.x, en.y)) + '</td><td class="n num">' + dist(v.x, v.y, en.x, en.y).toFixed(1) + '</td><td>' + unitList(en.u) + '</td><td>' + planCell(v, en.x, en.y, pu, fl.id, en.id) + '</td><td>' + (last ? '<span class="dot ' + last.c + '"></span> ' + fmt(last.loot) + (last.full ? ' <span class="pill gold" style="font-size:11px;padding:0 6px">full</span>' : '') + '<br><small class="muted">' + ago(last.t) + '</small>' : '<small class="muted">never</small>') + (busy ? '<br><small>on the road</small>' : '') + '</td>' + (en.off && en.lost ? '<td><small class="err">Paused: last raid wiped out ' + ago(en.lost) + '</small></td>' : '<td></td>') + '<td class="n" style="white-space:nowrap"><button class="small ghost" data-act="simfarm" data-fl="' + fl.id + '" data-e="' + en.id + '" title="Simulate this raid">Sim</button> <button class="small ghost" style="color:var(--ink)" data-act="fetoggle" data-fl="' + fl.id + '" data-e="' + en.id + '">' + (en.off ? 'Enable' : 'Pause') + '</button> <button class="small ghost" style="color:var(--ink)" data-act="fedel" data-fl="' + fl.id + '" data-e="' + en.id + '" aria-label="Remove">✕</button></td></tr>';
     }).join('');
     var fa = UI.fadd[fl.id] || {}, secs = farmSecs(fl);
     h += '<div class="card"><div class="row" style="justify-content:space-between"><h2>' + esc(fl.name) + ' <small class="muted">(' + fl.entries.length + ')</small></h2><div class="row"><button data-act="fsend" data-fl="' + fl.id + '">Send all</button><button class="small ghost" style="color:var(--ink)" data-act="fdel" data-fl="' + fl.id + '">Delete list</button></div></div>' +
-      '<div class="box"><div class="row"><label class="row"><input type="checkbox" data-act="fauto" data-fl="' + fl.id + '"' + (fl.auto ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Auto-send every</label><input type="number" min="10" step="5" data-chg="fsecs" data-fl="' + fl.id + '" value="' + secs + '" aria-label="Seconds between sends" style="width:6.5em"> seconds <small class="muted">(' + secsText(secs) + ')</small>' + (fl.auto && fl.next ? '<span class="pill gold">next send ' + tm(fl.next) + '</span>' : '') + '</div>' +
+      '<div class="box"><label class="row" style="margin-bottom:6px"><input type="checkbox" data-act="fstop" data-fl="' + fl.id + '"' + (fl.stopOnLoss !== false ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Pause a target automatically when a raid on it is wiped out</label><div class="row"><label class="row"><input type="checkbox" data-act="fauto" data-fl="' + fl.id + '"' + (fl.auto ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Auto-send every</label><input type="number" min="10" step="5" data-chg="fsecs" data-fl="' + fl.id + '" value="' + secs + '" aria-label="Seconds between sends" style="width:6.5em"> seconds <small class="muted">(' + secsText(secs) + ')</small>' + (fl.auto && fl.next ? '<span class="pill gold">next send ' + tm(fl.next) + '</span>' : '') + '</div>' +
       '<div class="row" style="margin-top:6px">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']].map(function (o) { return '<button class="small ghost' + (secs === o[0] ? ' on' : '') + '" style="color:var(--ink)" data-act="fpreset" data-fl="' + fl.id + '" data-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="row" style="margin:6px 0">Work out <b>Needed</b> using ' + unitSelect(pu, 'data-chg="fpu" data-fl="' + fl.id + '" aria-label="Unit for the calculation"') + (fl.entries.length ? '<button class="small ghost" style="color:var(--ink)" data-act="feuseall" data-fl="' + fl.id + '" data-u="' + pu + '">Use Needed for every target</button>' : '') + '</div>' +
-      (rows ? '<div class="scroll"><table><tr><th>Target</th><th class="n">Dist.</th><th>Troops sent</th><th>Needed</th><th>Last raid</th><th></th></tr>' + rows + '</table></div>' : '<p class="muted">No targets yet. Use the oasis finder below, add coordinates, or add from the map.</p>') +
+      (rows ? '<div class="scroll"><table><tr><th>Target</th><th class="n">Dist.</th><th>Troops sent</th><th>Needed</th><th>Last raid</th><th></th><th></th></tr>' + rows + '</table></div>' : '<p class="muted">No targets yet. Use the oasis finder below, add coordinates, or add from the map.</p>') +
       '<h3>Add target</h3><div class="row"><label>x <input type="number" class="fa" data-fl="' + fl.id + '" data-f="x" value="' + esc(fa.x == null ? '' : fa.x) + '" style="width:5em"></label><label>y <input type="number" class="fa" data-fl="' + fl.id + '" data-f="y" value="' + esc(fa.y == null ? '' : fa.y) + '" style="width:5em"></label></div>' +
       '<div class="row" style="margin-top:6px">' + ru.map(function (u) { return '<label class="row" style="gap:4px" title="' + esc(u.name) + '">' + uIcon(u.id) + '<small>' + esc(u.name) + '</small><input type="number" min="0" class="fa" data-fl="' + fl.id + '" data-f="' + u.id + '" value="' + esc(fa[u.id] || '') + '" style="width:5em"></label>'; }).join('') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="small" data-act="feadd" data-fl="' + fl.id + '">Add target</button><button class="small ghost" style="color:var(--ink)" data-act="fquick" data-fl="' + fl.id + '" data-what="inactive">Add 10 nearest abandoned villages</button></div><p class="muted" style="margin:4px 0 0"><small>Quick-add uses the troop numbers typed above for every target.</small></p></div>';
@@ -871,31 +876,96 @@ function viewCulture() {
 }
 
 // ---------- reports ----------
-function unitTable(side) {
-  var ids = Object.keys(side.units || {}).filter(function (k) { return side.units[k] >= 1; });
-  if (!ids.length && !side.hero) return '<p class="muted">' + esc(side.name || 'Defenders') + ': no troops.</p>';
-  return '<div class="scroll"><table><tr><th>' + esc(side.name || '') + '</th><th class="n">Troops</th><th class="n">Lost</th></tr>' + ids.map(function (k) { return '<tr><td>' + uIcon(k) + ' ' + esc(UNIT[k].name) + '</td><td class="n num">' + fmt(side.units[k]) + '</td><td class="n num">' + fmt((side.lost || {})[k] || 0) + '</td></tr>'; }).join('') + (side.hero ? '<tr><td>Hero</td><td class="n">1</td><td></td></tr>' : '') + '</table></div>';
+function reportSide(role, side, cls) {
+  var units = side.units || {}, lost = side.lost || {};
+  var ids = Object.keys(units).filter(function (k) { return units[k] >= 1; });
+  var head = '<div class="rhead ' + cls + '"><span class="role">' + role + '</span><b>' + esc(side.name || '') + '</b></div>';
+  if (!ids.length && !side.hero) return '<div class="rside">' + head + '<p class="muted" style="margin:8px 10px">No troops.</p></div>';
+  var cols = ids.map(function (k) { return '<th title="' + esc(UNIT[k].name) + '">' + uIcon(k, 'ui rt') + '</th>'; }).join('') + (side.hero ? '<th title="Hero">' + '<svg class="ui rt" viewBox="0 0 64 64"><use href="#n-hero"/></svg></th>' : '');
+  var row = function (label, f, c) { return '<tr class="' + (c || '') + '"><td>' + label + '</td>' + ids.map(function (k) { var n = f(k); return '<td class="num' + (n ? '' : ' z') + '">' + fmt(n) + '</td>'; }).join('') + (side.hero ? '<td class="num">' + (label === 'Troops' ? 1 : '') + '</td>' : '') + '</tr>'; };
+  return '<div class="rside">' + head + '<div class="scroll"><table class="rtab"><tr><th></th>' + cols + '</tr>' +
+    row('Troops', function (k) { return units[k]; }) + row('Casualties', function (k) { return lost[k] || 0; }, 'cas') + row('Survivors', function (k) { return Math.max(0, units[k] - (lost[k] || 0)); }, 'sur') + '</table></div></div>';
+}
+var REP_ICON = { attack: 'e-sword', raid: 'e-sword', farm: 'e-sword', defense: 'e-shield', scout: 'u-scout', adventure: 'e-star', info: 'e-scroll', trade: 'e-coin' };
+function repIcon(r) { return '<svg class="repico k-' + r.kind + '" viewBox="0 0 24 24"><use href="#' + (REP_ICON[r.kind] || 'e-scroll') + '"/></svg>'; }
+function resultLabel(r) {
+  if (['attack', 'raid', 'farm'].indexOf(r.kind) >= 0) return r.color === 'g' ? 'Victory' : r.color === 'y' ? 'Victory with losses' : 'Defeat';
+  if (r.kind === 'defense') return r.color === 'g' ? 'Defended, no losses' : r.color === 'y' ? 'Defended with losses' : 'Village was raided';
+  if (r.kind === 'scout') return r.color === 'r' ? 'Scouts caught' : 'Scouting successful';
+  if (r.kind === 'adventure') return r.color === 'r' ? 'Hero lost' : 'Adventure complete';
+  return 'Notice';
+}
+function reportDetail(r) {
+  var h = '<div class="rbody"><div class="rres c-' + r.color + '">' + repIcon(r) + '<b>' + resultLabel(r) + '</b><small class="muted">' + clock(r.t) + '</small></div>';
+  if (r.att) h += reportSide(r.kind === 'defense' ? 'Attacker' : 'Attacker', { name: r.att.name, units: r.att.units, lost: r.att.lost, hero: r.att.hero }, r.kind === 'defense' ? 'enemy' : 'mine');
+  (r.def || []).forEach(function (d, i) { h += reportSide(i ? 'Reinforcement' : 'Defender', d, r.kind === 'defense' ? 'mine' : 'enemy'); });
+  if (r.loot) {
+    var tot = r.loot.reduce(function (a, b) { return a + b; }, 0);
+    h += '<div class="rloot"><span class="role">' + (r.kind === 'adventure' ? 'Found' : r.kind === 'defense' ? 'Stolen' : 'Bounty') + '</span>' + r.loot.map(function (x, i) { return '<span>' + ic(i) + '<b class="num">' + fmt(x) + '</b></span>'; }).join('') +
+      (r.cap ? '<span class="cbar" title="Carry capacity used"><i style="width:' + Math.min(100, tot / r.cap * 100) + '%"></i></span><small class="num">' + fmt(tot) + ' / ' + fmt(r.cap) + '</small>' : '') + '</div>';
+  }
+  if (r.xp) h += '<div class="rloot"><span class="role">Experience</span><b class="num">+' + fmt(r.xp) + '</b></div>';
+  if ((r.notes || []).length) h += '<ul class="rnotes">' + r.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+  return h + '</div>';
 }
 function viewReports() {
   var f = UI.rep;
   var list = S.reports.filter(function (r) { if (f === 'all') return r.kind !== 'farm'; if (f === 'farm') return r.kind === 'farm'; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) >= 0; return ['info', 'adventure'].indexOf(r.kind) >= 0; });
-  var btn = function (k, l) { return '<button class="small' + (f === k ? '' : ' ghost') + '" ' + (f === k ? '' : 'style="color:var(--ink)"') + ' data-act="rf" data-f="' + k + '">' + l + '</button>'; };
-  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Reports</h2><div class="row">' + btn('all', 'All') + btn('battle', 'Battles') + btn('farm', 'Farm raids') + btn('other', 'Other') + '<button class="small ghost" style="color:var(--ink)" data-act="readall">Mark all read</button><button class="small ghost" style="color:var(--ink)" data-act="clearrep">Delete these</button></div></div>';
+  var btn = function (k, l) { return '<button class="small' + (f === k ? '' : ' ghost') + '" data-act="rf" data-f="' + k + '">' + l + '</button>'; };
+  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Reports</h2><div class="row">' + btn('all', 'All') + btn('battle', 'Battles') + btn('farm', 'Farm raids') + btn('other', 'Other') + '<button class="small ghost" data-act="readall">Mark all read</button><button class="small ghost" data-act="clearrep">Delete these</button></div></div>';
   if (!list.length) h += '<p class="muted">No reports.</p>';
   list.slice(0, 150).forEach(function (r) {
-    var open = UI.openRep === r.id;
-    h += '<div style="border-bottom:1px solid var(--line);padding:8px 0"><button class="ghost" style="color:var(--ink);border:0;width:100%;text-align:left;font-weight:' + (r.read ? 400 : 700) + ';display:flex;gap:8px;align-items:center;padding:4px" data-act="openrep" data-id="' + r.id + '"><span class="dot ' + r.color + '"></span><span style="flex:1">' + esc(r.title) + '</span><small class="muted num">' + clock(r.t) + '</small></button>';
-    if (open) {
-      h += '<div class="box">';
-      if (r.att) h += unitTable({ name: 'Attacker: ' + (r.att.name || ''), units: r.att.units, lost: r.att.lost, hero: r.att.hero });
-      (r.def || []).forEach(function (d) { h += unitTable(d); });
-      if (r.loot) h += '<p>Bounty: ' + r.loot.map(function (x, i) { return ic(i) + fmt(x); }).join(' ') + (r.cap ? ' <span class="muted">(' + fmt(r.loot.reduce(function (a, b) { return a + b; }, 0)) + ' of ' + fmt(r.cap) + ' capacity)</span>' : '') + '</p>';
-      (r.notes || []).forEach(function (n) { h += '<p style="margin:4px 0">' + esc(n) + '</p>'; });
-      h += '</div>';
-    }
+    var open = UI.openRep === r.id, tot = r.loot ? r.loot.reduce(function (a, b) { return a + b; }, 0) : 0;
+    h += '<div class="rrow' + (open ? ' open' : '') + '"><button class="rline' + (r.read ? '' : ' unread') + '" data-act="openrep" data-id="' + r.id + '"><span class="rstripe c-' + r.color + '"></span>' + repIcon(r) + '<span class="rt-title">' + esc(r.title) + '</span>' + (tot ? '<span class="rt-loot num">' + ic(0) + fmt(tot) + '</span>' : '') + '<small class="muted num">' + clock(r.t) + '</small></button>';
+    if (open) h += reportDetail(r);
     h += '</div>';
   });
   return '<div style="max-width:980px;margin:0 auto">' + h + '</div></div>';
+}
+function unitTable(side) { return reportSide('', side, 'enemy'); }
+
+// ---------- animal strength and combat simulator ----------
+function animalPower(an) {
+  var ids = Object.keys(an || {}).filter(function (k) { return an[k] >= 1; });
+  if (!ids.length) return '<p class="ok">No animals: safe to raid.</p>';
+  var A = 0, DI = 0, DC = 0;
+  var rows = ids.map(function (k) { var u = UNIT[k], n = Math.floor(an[k]); A += u.a * n; DI += u.di * n; DC += u.dc * n; return '<tr><td>' + uIcon(k) + ' ' + esc(u.name) + '</td><td class="n num">' + fmt(n) + '</td><td class="n num">' + u.a + '</td><td class="n num">' + u.di + '</td><td class="n num">' + u.dc + '</td></tr>'; }).join('');
+  return '<div class="scroll"><table class="ptab"><tr><th>Animal</th><th class="n">Count</th><th class="n" title="Attack">' + sym('sword') + '</th><th class="n" title="Defence against infantry">' + sym('shield') + ' inf</th><th class="n" title="Defence against cavalry">' + sym('shield') + ' cav</th></tr>' + rows +
+    '<tr class="tot"><td>Total strength</td><td class="n num">' + fmt(sumUnits(an)) + '</td><td class="n num">' + fmt(A) + '</td><td class="n num">' + fmt(DI) + '</td><td class="n num">' + fmt(DC) + '</td></tr></table></div><p class="muted" style="margin:4px 0 0"><small>Attack with infantry against the infantry defence, cavalry against the cavalry defence. Use the simulator to see your losses.</small></p>';
+}
+function simUnits() { return myUnits().filter(function (u) { return u.k !== 'settler'; }); }
+function openSim(x, y, units, mode, hero) {
+  var v = cur(), u = {};
+  if (units && sumUnits(units)) u = copy(units);
+  else { var pu = plannerUnit(v, UI.opu), p = raidPlan(v, x, y, pu); u[pu] = p.need && p.need !== Infinity ? p.need : Math.max(1, Math.floor(v.units[pu] || 10)); }
+  UI.sim = { x: x, y: y, mode: mode || 'raid', u: u, hero: !!hero };
+  UI.modal = { kind: 'sim' }; renderModal();
+}
+function simResultHtml() {
+  var v = cur(), st = UI.sim, units = {};
+  for (var k in st.u) if (+st.u[k] > 0) units[k] = Math.floor(+st.u[k]);
+  if (!sumUnits(units) && !st.hero) return '<p class="muted">Enter some troops.</p>';
+  var r = simulate(v, st.x, st.y, units, { mode: st.mode, hero: st.hero, wall: st.wall != null && st.wall !== '' ? +st.wall : null });
+  var lostN = sumUnits(r.attLost), sentN = sumUnits(r.att), pct = sentN ? Math.round(lostN / sentN * 100) : 0;
+  var verdict = !r.win ? '<div class="simv bad">You lose' + (r.raid ? ': about ' + pct + '% of your troops die' : ': every unit dies') + '</div>' : lostN ? '<div class="simv mid">You win, losing ' + fmt(lostN) + ' of ' + fmt(sentN) + ' (' + pct + '%)</div>' : '<div class="simv good">You win without losses</div>';
+  var h = verdict + (r.known ? '' : '<p class="err">Defenders unknown: scout this target first, the result assumes it is empty.</p>');
+  if (st.hero) h += '<p>' + (r.heroDies ? '<b class="err">Your hero would die</b> (needs ' + r.heroDmg + ' health, has ' + Math.floor(S.hero.health) + ').' : 'Your hero loses about <b>' + r.heroDmg + '</b> health (has ' + Math.floor(S.hero.health) + ').') + '</p>';
+  h += '<div class="simsides">' + reportSide('You', { name: v.name, units: r.att, lost: r.attLost, hero: st.hero }, 'mine') + reportSide('Defender', { name: tileLabel(tileAt(st.x, st.y), st.x, st.y), units: r.def, lost: r.defLost }, 'enemy') + '</div>';
+  h += '<p class="muted"><small>Attack strength ' + fmt(r.A) + ' against defence ' + fmt(r.D) + (r.wall ? ' (wall level ' + r.wall + ')' : '') + '. Survivors can carry ' + fmt(r.carry) + '. ' + (r.raid ? 'A raid never wipes out the loser completely; a normal attack is all or nothing for the side that loses.' : 'In a normal attack the losing side loses everything.') + '</small></p>';
+  var pu = Object.keys(units)[0];
+  if (pu && UNIT[pu].a > 0 && r.known) { var need = unitsToWin(v, pu, r.def, r.wall, tileAt(st.x, st.y) && tileAt(st.x, st.y).t === 'oasis' ? 0 : 10, 0.05); if (need && need !== Infinity) h += '<p><small>To win a raid with at most 5% losses you need about <b>' + fmt(need) + ' ' + esc(UNIT[pu].name) + '</b>.</small></p>'; }
+  return h;
+}
+function modalSim() {
+  var v = cur(), st = UI.sim, t = tileAt(st.x, st.y);
+  var h = '<h2>Combat simulator</h2><p class="muted">Target: <b>' + esc(tileLabel(t, st.x, st.y)) + '</b> · ' + dist(v.x, v.y, st.x, st.y).toFixed(1) + ' fields from ' + esc(v.name) + '. Nothing is sent; this only predicts the fight.</p>';
+  h += '<div class="row" style="margin-bottom:8px"><button class="small' + (st.mode === 'raid' ? '' : ' ghost') + '" data-act="simmode" data-m="raid">Raid</button><button class="small' + (st.mode === 'attack' ? '' : ' ghost') + '" data-act="simmode" data-m="attack">Normal attack</button>' +
+    (t && t.t !== 'oasis' ? '<label class="row" style="gap:4px;margin-left:auto">Wall level <input type="number" min="0" max="20" class="simf" data-f="wall" value="' + (st.wall != null ? st.wall : (t.wall || 0)) + '" style="width:4.5em"></label>' : '') + '</div>';
+  if (t && t.t === 'oasis' && !t.owner) h += '<details><summary>Animal strength</summary>' + animalPower(t.an) + '</details>';
+  h += '<div class="simgrid">' + simUnits().map(function (u) { return '<label class="siminp" title="' + esc(u.name) + '">' + uIcon(u.id, 'ui rt') + '<span>' + esc(u.name) + '<small class="muted"> (' + fmt(Math.floor(v.units[u.id] || 0)) + ' home)</small></span><input type="number" min="0" class="simf" data-u="' + u.id + '" value="' + (st.u[u.id] || '') + '"></label>'; }).join('') + '</div>';
+  h += '<label class="row" style="margin:8px 0"><input type="checkbox" class="simf" data-f="hero"' + (st.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Include the hero (strength ' + fmt(heroStrength()) + ', ' + Math.floor(S.hero.health) + '% health)</label>';
+  h += '<div id="simout">' + simResultHtml() + '</div><div class="row" style="margin-top:8px"><button data-act="simsend">Use these troops in the rally point</button></div>';
+  return h;
 }
 
 // ---------- empire ----------
@@ -984,6 +1054,16 @@ var A = {
   trmax: function (d) { var el = $('tr-' + d.u + (d.g ? '-g' : '')); if (el) el.value = d.max; },
   train: function (d) { var g = !!d.g, n = num('tr-' + d.u + (g ? '-g' : '')); done(train(cur(), d.u, n, g), n ? 'Training ' + n + ' ' + UNIT[d.u].name : null); },
   research: function (d) { done(startResearch(cur(), d.u)); },
+  simopen: function (d) { openSim(+d.x, +d.y); },
+  simrally: function () { var f = UI.send, x = parseInt(f.x, 10), y = parseInt(f.y, 10); if (isNaN(x) || isNaN(y)) return done('Enter coordinates first'); var u = {}; for (var k in f.u) if (+f.u[k] > 0) u[k] = +f.u[k]; openSim(x, y, u, f.type === 'attack' ? 'attack' : 'raid', f.hero); },
+  simfarm: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); openSim(en.x, en.y, en.u, 'raid'); },
+  simmode: function (d) { UI.sim.mode = d.m; renderModal(); },
+  simsend: function () { var st = UI.sim; UI.send = { x: String(st.x), y: String(st.y), type: st.mode === 'attack' ? 'attack' : 'raid', u: copy(st.u), hero: st.hero && heroAt(cur().id), cages: 0 }; UI.modal = null; UI.tab = 'rally'; UI.msg = null; render(); window.scrollTo(0, 0); },
+  fstop: function (d, el) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.stopOnLoss = el.checked; done(); },
+  npcup: function (d) { var v = cur(), info = upgradeInfo(v, d.k, +d.s); var e = npcFor(v, info.cost); if (e) return done(e); done(enqueue(v, d.k, +d.s), 'Resources exchanged, construction started'); },
+  npcnewb: function (d) { var v = cur(), e = npcFor(v, buildCost('b', d.id, 1)); if (e) return done(e); var why = enqueue(v, 'b', +d.s, d.id); if (!why) UI.modal = { kind: 'slot', s: +d.s }; done(why, 'Resources exchanged, construction started'); },
+  npcres: function (d) { var v = cur(), e = npcFor(v, researchCost(d.u)); if (e) return done(e); done(startResearch(v, d.u), 'Resources exchanged, research started'); },
+  npcsmith: function (d) { var v = cur(), e = npcFor(v, smithCost(d.u, v.smith[d.u] || 0)); if (e) return done(e); done(startSmith(v, d.u), 'Resources exchanged, upgrade started'); },
   smith: function (d) { done(startSmith(cur(), d.u)); },
   celebrate: function (d) { done(startCelebration(d.vid ? vById(+d.vid) : cur(), d.k), 'Celebration started'); },
   market: function () { var v = cur(), to = vById(+$('mk-to').value); done(sendResources(v, to, [0, 1, 2, 3].map(function (r) { return num('mk-' + r); })), 'Merchants are on their way'); },
@@ -1049,7 +1129,7 @@ var A = {
     c.slice(0, 10).forEach(function (t) { fl.entries.push({ id: nid(), x: t.x, y: t.y, u: copy(u) }); });
     done(null, 'Added ' + Math.min(10, c.length) + ' targets');
   },
-  fetoggle: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); en.off = !en.off; done(); },
+  fetoggle: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); en.off = !en.off; if (!en.off) en.lost = null; done(); },
   fedel: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.entries = fl.entries.filter(function (e) { return e.id !== +d.e; }); done(); },
   pt: function (d) { done(spendPoint(d.k)); },
   oint: function () { done(useOintment(num('oint')), 'Healed'); },
@@ -1165,6 +1245,10 @@ document.addEventListener('input', function (ev) {
     else if (el.dataset.u) f.u[el.dataset.u] = el.value;
     var p = $('spreview'); if (p) p.innerHTML = sendPreview(cur());
   }
+  if (el.classList.contains('simf') && UI.sim) {
+    if (el.dataset.u) UI.sim.u[el.dataset.u] = el.value; else if (el.dataset.f === 'hero') UI.sim.hero = el.checked; else if (el.dataset.f === 'wall') UI.sim.wall = el.value;
+    var so = $('simout'); if (so) so.innerHTML = simResultHtml();
+  }
   if (el.classList.contains('fa')) { var fl = el.dataset.fl; UI.fadd[fl] = UI.fadd[fl] || {}; UI.fadd[fl][el.dataset.f] = el.value; }
 });
 document.addEventListener('change', function (ev) { var el = ev.target; if (el.id === 'shero' || el.id === 'stype') { var e2 = new Event('input', { bubbles: true }); el.dispatchEvent(e2); } });
@@ -1212,7 +1296,7 @@ setInterval(function () {
 }, 1000);
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = '2026-12-08-2';
+var BUILD_V = "2026-12-08-5";
 function checkVersion() {
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

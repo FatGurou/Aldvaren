@@ -775,13 +775,18 @@ function attackArrive(m, v, t) {
   report({
     kind: m.fe ? 'farm' : (raid ? 'raid' : 'attack'), color: color, title: (v ? v.name : 'Your troops') + (raid ? ' raids ' : ' attacks ') + label,
     att: { name: v ? v.name : '', units: attBefore, lost: attLost, hero: m.hero },
-    def: [{ name: t.name || 'Defenders', units: defBefore, lost: defLost }], loot: loot, cap: carryCap, notes: notes
+    def: [{ name: t.t === 'oasis' ? 'Oasis animals' : (t.name || 'Defenders'), units: defBefore, lost: defLost }], loot: loot, cap: carryCap, notes: notes
   });
-  if (m.fe) markFarm(m.fe, color, loot, full);
+  if (m.fe) markFarm(m.fe, color, loot, full, !sumUnits(survivors) && !(m.hero && heroAlive));
   sendReturn(m, survivors, extra);
 }
-function markFarm(feId, color, loot, full) {
-  S.farmLists.forEach(function (fl) { fl.entries.forEach(function (en) { if (en.id === feId) en.last = { t: S.now, c: color, loot: loot ? loot.reduce(function (a, b) { return a + b; }, 0) : 0, full: !!full }; }); });
+function markFarm(feId, color, loot, full, wiped) {
+  S.farmLists.forEach(function (fl) { fl.entries.forEach(function (en) {
+    if (en.id !== feId) return;
+    en.last = { t: S.now, c: color, loot: loot ? loot.reduce(function (a, b) { return a + b; }, 0) : 0, full: !!full };
+    // stop sending to a target that wiped out the whole raid (can be switched off per list)
+    if (wiped && fl.stopOnLoss !== false && !en.off) { en.off = true; en.lost = S.now; report({ kind: 'info', color: 'r', title: 'Farm list "' + fl.name + '": a target was paused', notes: ['Every unit in the last raid on (' + en.x + '|' + en.y + ') died, so the list will skip it until you enable it again.'] }); }
+  }); });
 }
 function scoutArrive(m, v, t) {
   var label = tileLabel(t, m.x, m.y);
@@ -889,6 +894,34 @@ function npcTrade(v, target) {
   return null;
 }
 
+// NPC merchant for one purchase: rearrange resources so the cost is covered, spreading the rest evenly
+function npcCovers(v, cost, mult) {
+  mult = mult || 1;
+  var need = cost.map(function (c) { return c * mult; }), cap = capacity(v);
+  if (canAfford(v, need)) return false;
+  for (var r = 0; r < 4; r++) if (need[r] > cap[r]) return false;
+  var have = v.res.reduce(function (a, b) { return a + Math.floor(b); }, 0), want = need.reduce(function (a, b) { return a + b; }, 0);
+  return have >= want;
+}
+function npcTargetFor(v, need) {
+  var cap = capacity(v), have = Math.floor(v.res.reduce(function (a, b) { return a + b; }, 0));
+  var t = need.slice(), left = have - need.reduce(function (a, b) { return a + b; }, 0), open = [0, 1, 2, 3];
+  while (left > 0 && open.length) {
+    var share = Math.max(1, Math.floor(left / open.length)), next = [];
+    open.forEach(function (r) { var add = Math.min(share, cap[r] - t[r], left); t[r] += add; left -= add; if (cap[r] - t[r] > 0) next.push(r); });
+    if (next.length === open.length && share === 1 && left > 0 && left < open.length) { t[next[0]] += left; left = 0; }
+    open = next;
+  }
+  // put any rounding difference on the first resource with room so the totals match exactly
+  var diff = v.res.reduce(function (a, b) { return a + b; }, 0) - t.reduce(function (a, b) { return a + b; }, 0);
+  for (var r = 0; r < 4 && Math.abs(diff) > 0.001; r++) { var room = diff > 0 ? cap[r] - t[r] : t[r] - need[r]; var d = diff > 0 ? Math.min(diff, room) : -Math.min(-diff, room); t[r] += d; diff -= d; }
+  return t;
+}
+function npcFor(v, cost, mult) {
+  if (!npcCovers(v, cost, mult)) return 'Not possible: you need more resources in total';
+  return npcTrade(v, npcTargetFor(v, cost.map(function (c) { return c * (mult || 1); })));
+}
+
 // ---------- hero ----------
 function heroRevive(v) {
   var h = S.hero;
@@ -974,6 +1007,8 @@ function startAdventure(adv) {
   S.adventures = S.adventures.filter(function (a) { return a.id !== adv.id; });
   return null;
 }
+// adventure experience: 8 (normal) or 16 (hard) at level 0, growing with hero level (80 / 160 at level 120)
+function advXp(hard) { return Math.round((hard ? 16 : 8) * (1 + 0.075 * ((S.hero && S.hero.level) || 0))); }
 var FIXED_ADV = ['horse', 'res', 'units', 'gold', 'ointment', 'book', 'res', 'gold', 'cages', 'xp'];
 function adventureArrive(m) {
   var h = S.hero, notes = [], hard = false;
@@ -990,7 +1025,7 @@ function adventureArrive(m) {
     return;
   }
   notes.push('Lost ' + dmg + ' health.');
-  var xp = hard ? rint(40, 90) : rint(10, 35);
+  var xp = advXp(hard), mul = heroRewardMul(), sc = function (n) { return Math.max(1, Math.round(n * mul)); };
   var roll = Math.random(), loot = null;
   if (early) {
     var fx = FIXED_ADV[done], hv0 = vById(m.from);
@@ -1000,37 +1035,37 @@ function adventureArrive(m) {
       if (!h.eq.horse) { h.eq.horse = horse; notes.push('Found a Gelding. Your hero rides home on it: he now travels at ' + (heroSpeed() * TROOP_SPEED) + ' fields per hour.'); }
       else { h.bag.push(horse); notes.push('Found a Gelding (in the inventory).'); }
     } else if (fx === 'res') {
-      loot = [0, 0, 0, 0].map(function () { return Math.round(heroRewardMul() * rnd(300, 600)); });
-      notes.push('Found ' + loot.join(' / ') + ' resources.');
+      loot = [0, 0, 0, 0].map(function () { return sc(rnd(300, 600)); });
     } else if (fx === 'units') {
-      var fu = myUnits()[0], fn = rint(4, 8);
+      var fu = myUnits()[0], fn = sc(rint(4, 8));
       if (hv0) hv0.units[fu.id] = (hv0.units[fu.id] || 0) + fn;
       notes.push(fn + ' scattered ' + fu.name + ' joined your army.');
-    } else if (fx === 'gold') { var fg = earnGold(20); notes.push('Found ' + fg + ' gold.'); }
-    else if (fx === 'ointment') { h.items.ointment += 15; notes.push('Found 15 ointments.'); }
+    } else if (fx === 'gold') { var fg = earnGold(sc(20)); notes.push('Found ' + fg + ' gold.'); }
+    else if (fx === 'ointment') { var fo = sc(15); h.items.ointment += fo; notes.push('Found ' + fo + ' ointments.'); }
     else if (fx === 'book') { h.items.book += 1; notes.push('Found a Book of Wisdom.'); }
-    else if (fx === 'cages') { h.items.cage += 5; notes.push('Found 5 cages.'); }
+    else if (fx === 'cages') { var fcg = sc(5); h.items.cage += fcg; notes.push('Found ' + fcg + ' cages.'); }
     else { xp *= 3; notes.push('No loot this time, only a lot of experience.'); }
     h.fixedAdv = done + 1;
   } else if (roll < 0.4) {
-    loot = [0, 0, 0, 0].map(function () { return Math.round(heroRewardMul() * rnd(150, 600) * (hard ? 2.5 : 1)); });
-    notes.push('Found ' + loot.join(' / ') + ' resources.');
-  } else if (roll < 0.55) { var o = rint(5, 15) * (hard ? 2 : 1); h.items.ointment += o; notes.push('Found ' + o + ' ointments.'); }
-  else if (roll < 0.67) { var c = rint(1, 5) * (hard ? 3 : 1); h.items.cage += c; notes.push('Found ' + c + ' cages.'); }
+    loot = [0, 0, 0, 0].map(function () { return sc(rnd(150, 600) * (hard ? 2.5 : 1)); });
+  } else if (roll < 0.55) { var o = sc(rint(5, 15) * (hard ? 2 : 1)); h.items.ointment += o; notes.push('Found ' + o + ' ointments.'); }
+  else if (roll < 0.67) { var c = sc(rint(1, 5) * (hard ? 3 : 1)); h.items.cage += c; notes.push('Found ' + c + ' cages.'); }
   else if (roll < 0.8) {
-    var u = myUnits()[rint(0, 2)], n = rint(3, 10) * (hard ? 3 : 1);
+    var u = myUnits()[rint(0, 2)], n = sc(rint(3, 10) * (hard ? 3 : 1));
     var hv = vById(m.from); if (hv) hv.units[u.id] = (hv.units[u.id] || 0) + n;
     notes.push(n + ' ' + u.name + ' joined your army.');
   } else if (roll < 0.86) {
-    var ag = earnGold(rint(3, 10) * (hard ? 2 : 1)); notes.push('Found ' + ag + ' gold.');
+    var ag = earnGold(sc(rint(3, 10) * (hard ? 2 : 1))); notes.push('Found ' + ag + ' gold.');
   } else if (roll < 0.94) {
     var it = rollItem(hard); h.bag.push(it); notes.push('Found an item: ' + itemName(it) + '.');
   } else { var cons = ['scroll', 'scroll', 'bucket', 'book'][rint(0, 3)], cn = cons === 'scroll' ? rint(2, 6) * (hard ? 2 : 1) : 1; h.items[cons] += cn; notes.push('Found ' + cn + ' ' + CONSUMABLES[cons].name + (cn > 1 ? 's' : '') + '.'); }
+  // adventure resources go straight into the hero's pouch
+  if (loot) { stashAdd(loot); notes.push('Found ' + loot.map(function (x) { return x.toLocaleString('en-US'); }).join(' / ') + ' resources. They are in the hero\'s resources.'); }
   notes.push('+' + xp + ' experience.');
-  report({ kind: 'adventure', color: 'g', title: 'Your hero returns from ' + (hard ? 'a hard' : 'an') + ' adventure', notes: notes });
+  report({ kind: 'adventure', color: 'g', title: 'Your hero returns from ' + (hard ? 'a hard' : 'an') + ' adventure', notes: notes, xp: xp, loot: loot });
   heroXp(xp);
   stat('adventures', 1);
-  sendReturn(m, {}, { hero: true, loot: loot, carry: !!loot });
+  sendReturn(m, {}, { hero: true });
 }
 
 // ---------- NPCs: Natars, oases, abandoned villages ----------
@@ -1097,14 +1132,31 @@ function animalCap(t) {
   var days = (S.now - S.created) / DAY;
   return Math.round(Math.min(220, 18 + days * 6) * (t.ot === 'k50' ? 1.4 : 1));
 }
-function regenAnimals(t) {
+// pick one animal for an oasis: weaker kinds are more common; any oasis can rarely get an elephant
+function pickAnimal(ot, rng) {
+  rng = rng || Math.random;
+  if (rng() < 0.01) return 'a10';
+  var tbl = OASIS_TYPES[ot].animals;
+  return tbl[Math.min(tbl.length - 1, Math.floor(Math.pow(rng(), 1.7) * tbl.length))];
+}
+// animals come back one by one after beginner protection: fast when the oasis is empty, slow when nearly full
+function regenAnimals(t, minutes) {
+  if (isProtected()) return;
   var cap = animalCap(t), have = sumUnits(t.an);
   if (have >= cap) return;
-  var add = Math.max(1, Math.round(cap * 0.03)), tbl = OASIS_TYPES[t.ot].animals;
-  for (var i = 0; i < add && have < cap; i++) {
-    var idx = Math.min(tbl.length - 1, Math.floor(Math.pow(Math.random(), 1.6) * tbl.length));
-    t.an[tbl[idx]] = (t.an[tbl[idx]] || 0) + 1; have++;
+  var spawned = 0, left = minutes;
+  while (left > 0 && have < cap) {
+    var fill = have / cap, every = (8 / SPEED) * (1 + 12 * fill * fill); // minutes between spawns
+    var wait = -Math.log(1 - Math.random()) * every;
+    if (wait > left) break;
+    left -= wait;
+    var a = pickAnimal(t.ot);
+    t.an[a] = (t.an[a] || 0) + 1; have++; spawned++;
   }
+}
+function advGap(now) {
+  var day = (now - S.created) / DAY, perDay = Math.max(1.3, 6 * Math.exp(-day / 6));
+  return Math.round(DAY / perDay * rnd(0.7, 1.3));
 }
 function spawnAdventure() {
   var home = vById(S.hero.vid) || S.villages[0];
@@ -1113,7 +1165,7 @@ function spawnAdventure() {
     if (!inMap(x, y) || tileAt(x, y) || (x === home.x && y === home.y)) continue;
     if (S.adventures.some(function (a) { return a.x === x && a.y === y; })) continue;
     var hard = Math.random() < 0.3;
-    S.adventures.push({ id: (hard ? 'h' : 'n') + nid(), x: x, y: y, hard: hard, expires: S.now + rint(24, 72) * HOUR });
+    S.adventures.push({ id: (hard ? 'h' : 'n') + nid(), x: x, y: y, hard: hard, expires: S.now + 3650 * DAY });
     return;
   }
 }
@@ -1122,11 +1174,12 @@ function onTick() {
   ensureDaily();
   for (var k in S.tiles) {
     var t = S.tiles[k];
-    if (t.t === 'oasis' && !t.owner) regenAnimals(t);
+    if (t.t === 'oasis' && !t.owner) regenAnimals(t, TICK / MIN);
     if ((t.t === 'natar' || t.t === 'ww' || t.t === 'plan' || t.t === 'art') && t.units) { for (var id in t.units) t.units[id] = t.units[id] * 1.0003 + 0.1; }
   }
-  S.adventures = S.adventures.filter(function (a) { return a.expires > now; });
-  if (S.adventures.length < 5 && Math.random() < 0.25) spawnAdventure();
+  // adventures: about 6 on day one, tapering to 1-2 a day (3x world); they do not expire
+  if (!S.advNext) S.advNext = now + advGap(now);
+  if (now >= S.advNext) { if (S.adventures.length < 15) spawnAdventure(); S.advNext = now + advGap(now); }
   var pop = totalPop();
   if (!S.artReleased && (pop >= S.settings.artPop || now - S.created >= S.settings.artDays * DAY)) spawnArtifacts();
   S.artifacts.forEach(function (a) { if (a.type === 'fool' && a.vid && a.nextRoll && now >= a.nextRoll) rollFool(a); });
@@ -1211,6 +1264,23 @@ function onFarm(e) {
   scheduleFarm(fl);
 }
 
+// ---------- battle simulator (no side effects) ----------
+function simulate(v, x, y, units, opts) {
+  opts = opts || {};
+  var t = tileAt(x, y), raid = opts.mode !== 'attack';
+  var def = opts.defUnits ? copy(opts.defUnits) : (function () { var kd = knownDefenders(x, y); return kd ? copy(kd.units) : {}; })();
+  var wall = opts.wall != null ? opts.wall : (t && t.wall) || 0;
+  var natarT = t && (t.t === 'natar' || t.t === 'ww' || t.t === 'plan' || t.t === 'art');
+  var att = cleanUnits(copy(units)), before = copy(att), defBefore = copy(def);
+  var hero = opts.hero ? heroSide() : null;
+  var res = battle({ units: att, smith: v.smith, hero: hero }, [{ units: def }],
+    { raid: raid, wall: wall, wallBonus: t && t.tribe ? BUILD[TRIBES[t.tribe].wall].wallBonus : 1.025, baseDef: t && t.t === 'oasis' ? 0 : 10, attMul: attackMul() * (natarT && hero ? 1 + heq('leftHorn') / 100 : 1) });
+  var attLost = applyLoss(att, res.attLoss), defLost = applyLoss(def, res.defLoss);
+  var heroDmg = hero ? (res.attLoss >= 0.9 ? 100 : Math.max(0, Math.round(res.attLoss * 100) - heq('bodyScale'))) : 0;
+  return { win: res.win, A: res.A, D: res.D, attLossPct: res.attLoss, defLossPct: res.defLoss, att: before, attLost: attLost, def: defBefore, defLost: defLost,
+    survivors: att, carry: carryOf(att), heroDmg: heroDmg, heroDies: hero ? heroDmg >= S.hero.health : false, known: !!(opts.defUnits || knownDefenders(x, y)), raid: raid, wall: wall };
+}
+
 // ---------- raid planner ----------
 // what a target holds as far as you know: oases are visible, villages need a scout or an earlier battle
 function knownDefenders(x, y) {
@@ -1289,6 +1359,53 @@ function startCelebration(v, kind) {
 
 // ---------- new game ----------
 var INACTIVE_NAMES = ['Grey Hollow', 'Old Mill', 'Ashford', 'Dunmere', 'Stonebridge', 'Wychwood', 'Fallow End', 'Briarstead', 'Low Marsh', 'Coldharbour', 'Ravensby', 'Thornwick', 'Elmstead', 'Saltcote', 'Kettle Ford', 'Barrow Hill', 'Mossgate', 'Holloway', 'Fernlea', 'Gorsemoor'];
+// fill the map with oases, abandoned villages and Natar strongholds.
+// minR: only tiles outside the square of that radius (used to grow an older, smaller map)
+function populateWorld(rng, sx, sy, minR, now) {
+  var outside = function (x, y) { return Math.max(Math.abs(x), Math.abs(y)) > minR; };
+  for (var x = -MAP_R; x <= MAP_R; x++) for (var y = -MAP_R; y <= MAP_R; y++) {
+    if (!outside(x, y) || S.tiles[key(x, y)]) continue;
+    if (Math.abs(x - sx) <= 1 && Math.abs(y - sy) <= 1) continue;
+    if (rng() < 0.12) {
+      var types = Object.keys(OASIS_TYPES), ot = types[Math.floor(rng() * types.length)];
+      var t = { t: 'oasis', ot: ot, an: {}, res: [400, 400, 400, 400], last: now, owner: null };
+      S.tiles[key(x, y)] = t;
+      var startN = 6 + Math.floor(rng() * 16);
+      for (var i = 0; i < startN; i++) { var an0 = pickAnimal(ot, rng); t.an[an0] = (t.an[an0] || 0) + 1; }
+    }
+  }
+  var side = 2 * MAP_R + 1, area = side * side - (minR >= 0 ? Math.pow(2 * minR + 1, 2) : 0);
+  var wantInactive = Math.round(area * 0.027), wantNatar = Math.max(2, Math.round(area / 850));
+  var tribes = Object.keys(TRIBES), placed = 0, guard = 0;
+  var existing = 0; for (var k in S.tiles) if (S.tiles[k].t === 'inactive') existing++;
+  while (placed < wantInactive && guard++ < wantInactive * 200) {
+    var ax = Math.floor(rng() * side) - MAP_R, ay = Math.floor(rng() * side) - MAP_R, d = dist(ax, ay, sx, sy);
+    if (!outside(ax, ay) || d < 2.5 || S.tiles[key(ax, ay)]) continue;
+    var pop = Math.round(20 + Math.pow(rng(), 1.5) * (60 + Math.min(d, 30) * 30));
+    var tr = tribes[Math.floor(rng() * 3)], tu = TRIBES[tr].units, n = existing + placed;
+    var units = {}; if (rng() < 0.45) { units[tu[0].id] = Math.round(pop * rng() * 0.25); units[tu[1].id] = Math.round(pop * rng() * 0.15); cleanUnits(units); }
+    S.tiles[key(ax, ay)] = { t: 'inactive', name: INACTIVE_NAMES[n % INACTIVE_NAMES.length] + (n >= INACTIVE_NAMES.length ? ' ' + (Math.floor(n / INACTIVE_NAMES.length) + 1) : ''),
+      tribe: tr, pop: pop, units: units, wall: Math.floor(pop / 110), cranny: CRANNY_CAP[Math.min(10, Math.floor(pop / 70))], prod: Math.round(pop * 0.35 + 5),
+      cap: Math.max(800, pop * 25), res: [pop * 4, pop * 4, pop * 4, pop * 4].map(function (x) { return Math.min(x, Math.max(800, pop * 25)); }), last: now, loyalty: 100 };
+    placed++;
+  }
+  var nExisting = 0; for (var k2 in S.tiles) if (S.tiles[k2].t === 'natar') nExisting++;
+  var nn = 0; guard = 0;
+  while (nn < wantNatar && guard++ < 20000) {
+    var nx = Math.floor(rng() * side) - MAP_R, ny = Math.floor(rng() * side) - MAP_R, nd = dist(nx, ny, sx, sy);
+    if (!outside(nx, ny) || nd < 10 || S.tiles[key(nx, ny)]) continue;
+    var idn = nExisting + nn, far = Math.min(1, nd / 60);
+    S.tiles[key(nx, ny)] = { t: 'natar', name: 'Natar Stronghold ' + String.fromCharCode(65 + idn % 26) + (idn >= 26 ? Math.floor(idn / 26) + 1 : ''), pop: 400, wall: 10, cranny: 0, loyalty: 100,
+      units: mixUnits(Math.round(250 + 900 * far + rng() * 200), { n1: 0.5, n2: 0.2, n3: 0.2, n4: 0.1 }), prod: 120, cap: 40000, res: [8000, 8000, 8000, 8000], last: now };
+    nn++;
+  }
+}
+function expandWorld() {
+  var oldR = S.mapR || 20; if (oldR >= MAP_R) return;
+  var home = S.villages[0];
+  populateWorld(seeded(S.seed + 77), home.x, home.y, oldR, S.now);
+  S.mapR = MAP_R;
+}
 function newGame(tribeId, playerName, villageName, now) {
   now = now || Date.now();
   S = { v: 1, fresh2: true, seed: Math.floor(Math.random() * 1e9), created: now, now: now, tribe: tribeId, player: playerName || 'Player', nextId: 0,
@@ -1297,44 +1414,11 @@ function newGame(tribeId, playerName, villageName, now) {
     settings: { npcRaids: false, endgamePop: 2000, endgameDays: 30, artPop: 800, artDays: 10 }, artifacts: [], artReleased: null, stats: {}, quests: {}, gold: 100, bonus: [0, 0, 0, 0] };
   var rng = seeded(S.seed);
   var sx = Math.floor(rng() * 7) - 3, sy = Math.floor(rng() * 7) - 3;
-  // oases
-  for (var x = -MAP_R; x <= MAP_R; x++) for (var y = -MAP_R; y <= MAP_R; y++) {
-    if (Math.abs(x - sx) <= 1 && Math.abs(y - sy) <= 1) continue;
-    if (rng() < 0.12) {
-      var types = Object.keys(OASIS_TYPES), ot = types[Math.floor(rng() * types.length)];
-      var t = { t: 'oasis', ot: ot, an: {}, res: [0, 0, 0, 0], last: now, owner: null };
-      S.tiles[key(x, y)] = t;
-      var startN = 6 + Math.floor(rng() * 16);
-      var tbl = OASIS_TYPES[ot].animals;
-      for (var i = 0; i < startN; i++) { var idx = Math.min(tbl.length - 1, Math.floor(Math.pow(rng(), 2) * tbl.length)); t.an[tbl[idx]] = (t.an[tbl[idx]] || 0) + 1; }
-      t.res = [400, 400, 400, 400];
-    }
-  }
   var vill = makeVillage(sx, sy, villageName || (playerName ? playerName + "'s village" : 'Capital'), fieldTypes([4, 4, 4, 6], sx, sy));
   vill.last = now; vill.founded = now;
   S.hero = { vid: vill.id, alive: true, status: 'home', health: 100, xp: 0, level: 0, free: 0, pts: { str: 0, off: 0, def: 0, res: 4, regen: 0 }, resType: 'all', items: { ointment: 5, cage: 0, scroll: 0, bucket: 0, book: 0 }, bag: [], eq: {}, last: now, reviveEnd: null };
-  // abandoned villages
-  var tribes = Object.keys(TRIBES), placed = 0, guard = 0;
-  while (placed < 45 && guard++ < 5000) {
-    var ax = Math.floor(rng() * (2 * MAP_R + 1)) - MAP_R, ay = Math.floor(rng() * (2 * MAP_R + 1)) - MAP_R, d = dist(ax, ay, sx, sy);
-    if (d < 2.5 || d > 19 || S.tiles[key(ax, ay)]) continue;
-    var pop = Math.round(20 + Math.pow(rng(), 1.5) * (60 + d * 30));
-    var tr = tribes[Math.floor(rng() * 3)], tu = TRIBES[tr].units;
-    var units = {}; if (rng() < 0.45) { units[tu[0].id] = Math.round(pop * rng() * 0.25); units[tu[1].id] = Math.round(pop * rng() * 0.15); cleanUnits(units); }
-    S.tiles[key(ax, ay)] = { t: 'inactive', name: INACTIVE_NAMES[placed % INACTIVE_NAMES.length] + (placed >= INACTIVE_NAMES.length ? ' ' + (Math.floor(placed / INACTIVE_NAMES.length) + 1) : ''),
-      tribe: tr, pop: pop, units: units, wall: Math.floor(pop / 110), cranny: CRANNY_CAP[Math.min(10, Math.floor(pop / 70))], prod: Math.round(pop * 0.35 + 5),
-      cap: Math.max(800, pop * 25), res: [pop * 4, pop * 4, pop * 4, pop * 4].map(function (x) { return Math.min(x, Math.max(800, pop * 25)); }), last: now, loyalty: 100 };
-    placed++;
-  }
-  // Natar villages
-  var nn = 0; guard = 0;
-  while (nn < 4 && guard++ < 5000) {
-    var nx = Math.floor(rng() * (2 * MAP_R + 1)) - MAP_R, ny = Math.floor(rng() * (2 * MAP_R + 1)) - MAP_R, nd = dist(nx, ny, sx, sy);
-    if (nd < 10 || nd > 19 || S.tiles[key(nx, ny)]) continue;
-    S.tiles[key(nx, ny)] = { t: 'natar', name: 'Natar Stronghold ' + 'ABCD'[nn], pop: 400, wall: 10, cranny: 0, loyalty: 100,
-      units: mixUnits(250 + nn * 120, { n1: 0.5, n2: 0.2, n3: 0.2, n4: 0.1 }), prod: 120, cap: 40000, res: [8000, 8000, 8000, 8000], last: now };
-    nn++;
-  }
+  populateWorld(rng, sx, sy, -1, now);
+  S.mapR = MAP_R;
   addEvent({ t: now + TICK, type: 'tick' });
   spawnAdventure(); spawnAdventure(); spawnAdventure();
   report({ kind: 'info', color: 'b', title: 'Welcome, ' + S.player, notes: ['Beginner protection lasts ' + PROTECTION_HOURS + ' hours. Build up your fields, explore the map and raid the oases.', 'The game runs in real time at 3x speed and keeps going while the page is closed.'] });
@@ -1345,6 +1429,7 @@ if (typeof module !== 'undefined') module.exports = { get S() { return S; }, set
 
 function migrate() {
   if (!S.stats) S.stats = {};
+  expandWorld();
   if (S.gold == null) S.gold = 100;
   if (!S.bonus) S.bonus = [0, 0, 0, 0];
   if (!S.settings.goldMode) S.settings.goldMode = 1;
