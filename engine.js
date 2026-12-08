@@ -624,9 +624,21 @@ function heroHit(frac, reportNotes) {
 function heroXp(xp) {
   var h = S.hero; if (!h.alive) return;
   h.xp += Math.round(xp * (1 + heq('helmXp') / 100));
-  while (h.xp >= xpFor(h.level + 1)) { h.level++; h.free += 4; report({ kind: 'info', color: 'b', title: 'Your hero reached level ' + h.level, notes: ['4 new attribute points to spend.'] }); }
+  while (h.xp >= xpFor(h.level + 1)) {
+    h.level++; h.health = 100;
+    var note;
+    if (h.level >= HERO_MAX_LEVEL) {
+      var full = h.pts.str >= 100 && h.pts.off >= 100 && h.pts.def >= 100 && h.pts.res >= 100;
+      h.pts.str = h.pts.off = h.pts.def = h.pts.res = 100; h.free = 0;
+      note = full ? 'Fully healed. All attributes are already at their maximum.' : 'Fully healed, and every attribute is now at its maximum of 100.';
+    } else { h.free += 4; note = 'Fully healed. 4 new attribute points to spend.'; }
+    report({ kind: 'info', color: 'b', title: 'Your hero reached level ' + h.level, notes: [note] });
+  }
 }
 function xpFor(l) { return 25 * l * (l + 1); }
+var HERO_MAX_LEVEL = 100;
+// rewards grow with the hero: 100% at level 0, +2% per level
+function heroRewardMul() { return 1 + 0.02 * ((S.hero && S.hero.level) || 0); }
 function defenderSmith(t) { return null; }
 
 function onArrive(e) {
@@ -942,7 +954,7 @@ function useConsumable(k, n) {
   if (k === 'ointment') return useOintment(n);
   if (k === 'scroll') { n = Math.min(n, h.items.scroll); if (!h.alive) return 'Your hero is dead'; h.items.scroll -= n; heroXp(n * 10); return null; }
   if (k === 'bucket') { if (h.alive) return 'Your hero is alive'; h.items.bucket--; h.alive = true; h.health = 100; h.status = 'home'; h.reviveEnd = null; removeEvents(function (e) { return e.type === 'revive'; }); return null; }
-  if (k === 'book') { h.items.book--; var p = h.pts; h.free += p.str + p.off + p.def + p.res; p.str = p.off = p.def = p.res = 0; return null; }
+  if (k === 'book') { if (h.level >= HERO_MAX_LEVEL) return 'Your hero has mastered every attribute'; h.items.book--; var p = h.pts; h.free += p.str + p.off + p.def + p.res; p.str = p.off = p.def = p.res = 0; return null; }
   return 'Cannot be used directly';
 }
 function useOintment(n) {
@@ -951,7 +963,7 @@ function useOintment(n) {
   h.items.ointment -= n; h.health = Math.min(100, h.health + n);
   return null;
 }
-function spendPoint(attr) { var h = S.hero; if (h.free <= 0) return 'No free points'; if (h.pts[attr] >= 100) return 'Maximum'; h.pts[attr]++; h.free--; return null; }
+function spendPoint(attr) { var h = S.hero; if (h.free <= 0) return h.level >= HERO_MAX_LEVEL ? 'Every attribute is at its maximum' : 'No free points'; if (h.pts[attr] >= 100) return 'Maximum'; h.pts[attr]++; h.free--; return null; }
 function startAdventure(adv) {
   var h = S.hero;
   if (!heroAt(h.vid)) return 'Your hero must be at home';
@@ -977,7 +989,7 @@ function adventureArrive(m) {
   var xp = hard ? rint(40, 90) : rint(10, 35);
   var roll = Math.random(), loot = null;
   if (roll < 0.4) {
-    loot = [0, 0, 0, 0].map(function () { return Math.round(rnd(150, 600) * (hard ? 2.5 : 1)); });
+    loot = [0, 0, 0, 0].map(function () { return Math.round(heroRewardMul() * rnd(150, 600) * (hard ? 2.5 : 1)); });
     notes.push('Found ' + loot.join(' / ') + ' resources.');
   } else if (roll < 0.55) { var o = rint(5, 15) * (hard ? 2 : 1); h.items.ointment += o; notes.push('Found ' + o + ' ointments.'); }
   else if (roll < 0.67) { var c = rint(1, 5) * (hard ? 3 : 1); h.items.cage += c; notes.push('Found ' + c + ' cages.'); }
@@ -1313,6 +1325,7 @@ function migrate() {
   if (!S.bonus) S.bonus = [0, 0, 0, 0];
   if (!S.settings.goldMode) S.settings.goldMode = 1;
   if (!S.quests) S.quests = {};
+  if (!S.qv2) { var v0 = S.villages[0]; Object.keys(VILLAGE_Q).forEach(function (id) { if (S.quests[id] != null) { S.quests[v0.id + ':' + id] = S.quests[id]; delete S.quests[id]; } }); S.qv2 = true; }
   ensureDaily();
   if (!S.intel) S.intel = {};
   if (!S.artifacts) S.artifacts = [];
@@ -1334,7 +1347,7 @@ function allFieldsMin() { var v = S.villages[0]; return Math.min.apply(null, v.f
 function R4(a) { return [a, a, a, a]; }
 // series: steps are targets; reward(i) for step i
 var QUESTS = [
-  { id: 'fields', cat: 'Economy', t: function (n) { return 'All fields of your first village to level ' + n; }, steps: [1, 2, 3, 5, 7, 10], val: allFieldsMin, rew: function (i) { return { res: R4([150, 300, 600, 1500, 4000, 12000][i]) }; } },
+  { id: 'fields', cat: 'Economy', t: function (n) { return 'All fields to level ' + n; }, steps: [1, 2, 3, 5, 7, 10], val: allFieldsMin, rew: function (i) { return { res: R4([150, 300, 600, 1500, 4000, 12000][i]) }; } },
   { id: 'eachtype', cat: 'Economy', t: function (n) { return 'A field of every resource at level ' + n; }, steps: [2, 5, 8, 10], val: eachTypeAt, rew: function (i) { return { res: R4([200, 900, 3000, 6000][i]) }; } },
   { id: 'prod', cat: 'Economy', t: function (n) { return 'Produce ' + n.toLocaleString('en-US') + ' resources per hour in total'; }, steps: [500, 1500, 4000, 10000, 25000, 60000], val: totalProd, rew: function (i) { return { res: R4([300, 900, 2500, 6000, 15000, 40000][i]) }; } },
   { id: 'wh', cat: 'Economy', t: function (n) { return 'Warehouse to level ' + n; }, steps: [1, 3, 7, 12, 20], val: function () { return maxB('warehouse'); }, rew: function (i) { return { res: R4([100, 300, 900, 2500, 9000][i]) }; } },
@@ -1376,11 +1389,33 @@ var QUESTS = [
   { id: 'plans', cat: 'Expansion', t: function (n) { return 'Hold ' + n + ' construction plan' + (n > 1 ? 's' : ''); }, steps: [1, 2], val: function () { return S.plans; }, rew: function (i) { return { res: R4([30000, 60000][i]) }; } },
   { id: 'ww', cat: 'Expansion', t: function (n) { return 'Wonder of the World to level ' + n; }, steps: [1, 25, 50, 75, 100], val: function () { return maxB('wonder'); }, rew: function (i) { return { res: R4([50000, 100000, 150000, 200000, 0][i]) }; } }
 ];
-function questState(q) {
-  var i = S.quests[q.id] || 0;
+// village quests count separately in every village; the rest count once for the empire
+var VILLAGE_Q = {
+  fields: function (v) { return Math.min.apply(null, v.f); },
+  eachtype: function (v) { return Math.min(fieldMaxLevel(v, 0), fieldMaxLevel(v, 1), fieldMaxLevel(v, 2), fieldMaxLevel(v, 3)); },
+  prod: function (v) { var g = production(v).gross; return Math.round(g[0] + g[1] + g[2] + g[3]); },
+  pop: function (v) { return population(v); },
+  wh: function (v) { return bLevel(v, 'warehouse'); }, gr: function (v) { return bLevel(v, 'granary'); }, cranny: function (v) { return bLevel(v, 'cranny'); },
+  market: function (v) { return bLevel(v, 'marketplace'); }, mill: function (v) { return bLevel(v, 'grainMill'); }, main: function (v) { return bLevel(v, 'main'); },
+  rally: function (v) { return bLevel(v, 'rally'); }, wall: function (v) { return bLevel(v, tribe().wall); }, embassy: function (v) { return bLevel(v, 'embassy'); },
+  resi: function (v) { return Math.max(bLevel(v, 'residence'), bLevel(v, 'palace')); }, th: function (v) { return bLevel(v, 'townhall'); }, treasury: function (v) { return bLevel(v, 'treasury'); },
+  barracks: function (v) { return bLevel(v, 'barracks'); }, academy: function (v) { return bLevel(v, 'academy'); }, stable: function (v) { return bLevel(v, 'stable'); }, workshop: function (v) { return bLevel(v, 'workshop'); },
+  research: function (v) { return v.research.length; }, smith: function (v) { var m = 0; for (var k in v.smith) m = Math.max(m, v.smith[k]); return m; },
+  hmansion: function (v) { return bLevel(v, 'heroMansion'); }
+};
+QUESTS.forEach(function (q) { if (VILLAGE_Q[q.id]) q.scope = 'v'; });
+QUESTS.forEach(function (q) { if (q.id === 'pop') { q.t = function (n) { return 'Village population ' + n.toLocaleString('en-US'); }; q.steps = [50, 150, 400, 800, 1200]; } if (q.id === 'prod') q.t = function (n) { return 'Village produces ' + n.toLocaleString('en-US') + ' resources per hour'; }; });
+function qKey(q, v) { return q.scope === 'v' ? v.id + ':' + q.id : q.id; }
+function questXp(i) { return Math.round(15 * Math.pow(1.8, i)); }
+function questState(q, v) {
+  v = v || S.villages[0];
+  var i = S.quests[qKey(q, v)] || 0;
   if (i >= q.steps.length) return { done: true, i: i };
-  var target = q.steps[i], val = q.val();
-  return { i: i, target: target, val: val, ready: val >= target, rew: q.rew(i), title: q.t(target) };
+  var target = q.steps[i], val = q.scope === 'v' ? VILLAGE_Q[q.id](v) : q.val();
+  var rew = q.rew(i); rew.xp = (rew.xp || 0) + questXp(i);
+  var mul = heroRewardMul() * (q.scope === 'v' ? 0.6 : 1);
+  if (rew.res) rew.res = rew.res.map(function (x) { return Math.round(x * mul); });
+  return { i: i, target: target, val: val, ready: val >= target, rew: rew, title: q.t(target) };
 }
 function giveReward(v, rew) {
   var notes = [];
@@ -1392,13 +1427,15 @@ function giveReward(v, rew) {
 }
 function claimQuest(v, id) {
   var q = QUESTS.find(function (x) { return x.id === id; }); if (!q) return 'Unknown quest';
-  var qs = questState(q); if (qs.done || !qs.ready) return 'Not finished yet';
+  var qs = questState(q, v); if (qs.done || !qs.ready) return 'Not finished yet';
   var notes = giveReward(v, qs.rew);
-  S.quests[id] = qs.i + 1;
+  S.quests[qKey(q, v)] = qs.i + 1;
+  notes.push(qs.rew.xp + ' hero experience');
   var gq = earnGold(Math.min(30, 5 + qs.i * 5)); notes.push(gq + ' gold');
   return { ok: true, notes: notes };
 }
-function questsReady() { var n = 0; QUESTS.forEach(function (q) { if (questState(q).ready) n++; }); return n + dailyReady(); }
+function questsReadyIn(v) { var n = 0; QUESTS.forEach(function (q) { if (q.scope === 'v' && questState(q, v).ready) n++; }); return n; }
+function questsReady() { var n = 0; QUESTS.forEach(function (q) { if (q.scope !== 'v' && questState(q).ready) n++; }); S.villages.forEach(function (v) { n += questsReadyIn(v); }); return n + dailyReady(); }
 // ---------- daily tasks ----------
 var DAILY = [
   { k: 'raids', t: 'Send 15 raids or attacks', n: 15, p: 20 },
@@ -1420,8 +1457,8 @@ function dailyProgress(task) { ensureDaily(); return Math.max(0, st(task.k) - (S
 function dailyPoints() { var p = 0; DAILY.forEach(function (d) { if (dailyProgress(d) >= d.n) p += d.p; }); return p; }
 function dailyReady() { if (!S.created) return 0; var p = dailyPoints(); return CHESTS.filter(function (c) { return p >= c && S.daily.chests.indexOf(c) < 0; }).length; }
 function chestReward(c) {
-  var size = Math.round((300 + totalPop() * 3) * (c / 25));
-  var rew = { res: R4(size) };
+  var size = Math.round((300 + totalPop() * 3) * (c / 25) * heroRewardMul());
+  var rew = { res: R4(size), xp: c };
   if (c === 50) rew.items = { ointment: 15, cage: 3 };
   if (c === 75) rew.items = { scroll: 8 };
   if (c === 100) { rew.items = { bucket: 1 }; rew.item = true; }
@@ -1433,7 +1470,7 @@ function claimChest(v, c) {
   if (S.daily.chests.indexOf(c) >= 0) return 'Already opened';
   S.daily.chests.push(c);
   var gc = earnGold(c / 25 * 10);
-  var nn = giveReward(v, chestReward(c)); nn.push(gc + ' gold');
+  var cr = chestReward(c), nn = giveReward(v, cr); nn.push(gc + ' gold', cr.xp + ' hero experience');
   return { ok: true, notes: nn };
 }
 

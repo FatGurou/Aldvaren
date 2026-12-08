@@ -726,10 +726,10 @@ function viewHero() {
   var top = '<div class="card herohead"><div class="row" style="align-items:flex-start;gap:18px">' + heroSvg() + '<div style="flex:1;min-width:220px"><h2>Your hero <small class="muted">level ' + h.level + '</small></h2><p style="margin:2px 0">' + status + '</p>' +
     '<p style="margin:6px 0 2px">Health ' + Math.floor(h.health) + '%</p><div class="hpbar"><i style="width:' + h.health + '%"></i></div>' +
     '<p style="margin:6px 0 2px">Experience ' + fmt(h.xp) + ' / ' + fmt(nextXp) + '</p><div class="hpbar xpbar"><i style="width:' + Math.max(0, Math.min(100, (h.xp - prevXp) / (nextXp - prevXp) * 100)) + '%"></i></div></div>' +
-    '<div class="stats">' + stat('Fighting strength', fmt(heroStrength())) + stat('Speed', heroSpeed() * TROOP_SPEED + ' f/h') + stat('Regeneration', Math.round(heroRegen() * SPEED) + '%/day') + stat('Experience bonus', '+' + heq('helmXp') + '%') + '</div></div>';
+    '<div class="stats">' + stat('Fighting strength', fmt(heroStrength())) + stat('Speed', heroSpeed() * TROOP_SPEED + ' f/h') + stat('Regeneration', Math.round(heroRegen() * SPEED) + '%/day') + stat('Experience bonus', '+' + heq('helmXp') + '%') + stat('Reward bonus', '+' + Math.round((heroRewardMul() - 1) * 100) + '%') + '</div></div>';
   if (!h.alive && !h.reviveEnd) top += '<div class="box"><b>Revive your hero</b> in ' + esc(cur().name) + ': ' + costHtml(reviveCost(), cur()) + ' <span class="num">' + dur(reviveTime()) + '</span> <button class="small" data-act="revive">Revive</button>' + (h.items.bucket ? ' <button class="small" data-act="cons" data-k="bucket">Use a Bucket of Water</button>' : '') + '</div>';
   top += msgHtml() + '</div>';
-  var attrs = '<div class="card"><h2>Attributes <small class="muted">' + h.free + ' free points</small></h2><table>' +
+  var attrs = '<div class="card"><h2>Attributes <small class="muted">' + (h.level >= HERO_MAX_LEVEL ? 'all at maximum' : h.free + ' free points') + '</small></h2><p class="muted" style="margin:0 0 6px"><small>Each level gives 4 points and full health. At level ' + HERO_MAX_LEVEL + ' every attribute becomes 100; after that the hero keeps levelling for health and bigger rewards.</small></p><table>' +
     attr('str', 'Fighting strength', fmt(heroStrength()) + ' attack and defence (items included)') +
     attr('off', 'Offence bonus', '+' + (h.pts.off * 0.2).toFixed(1) + '% for the army he leads') +
     attr('def', 'Defence bonus', '+' + (h.pts.def * 0.2).toFixed(1) + '% for troops he defends with') +
@@ -780,7 +780,7 @@ function questHint2() {
   var n = questsReady();
   if (n) return '<div class="card qhint"><b>' + n + ' quest reward' + (n > 1 ? 's' : '') + ' waiting</b><button class="small" data-act="tab" data-tab="quests">Collect</button></div>';
   var best = null;
-  QUESTS.forEach(function (q) { var st = questState(q); if (st.done) return; var f = Math.min(1, st.val / st.target); if (!best || f > best.f) best = { f: f, st: st }; });
+  QUESTS.forEach(function (q) { var st = questState(q, cur()); if (st.done) return; var f = Math.min(1, st.val / st.target); if (!best || f > best.f) best = { f: f, st: st }; });
   return best ? '<div class="card qhint"><span><small class="muted">Next quest</small><br>' + esc(best.st.title) + '</span><div class="hpbar xpbar" style="flex:1;min-width:80px"><i style="width:' + Math.round(best.f * 100) + '%"></i></div></div>' : '';
 }
 function viewQuests(v) {
@@ -799,17 +799,18 @@ function viewQuests(v) {
     '<div class="dbar"><div class="hpbar xpbar" style="height:14px"><i style="width:' + pts + '%"></i></div><b class="num">' + pts + ' / 100 points</b></div>' +
     '<div class="scroll"><table>' + tasks + '</table></div><div class="chests">' + chests + '</div></div>';
   var cats = ['All', 'Economy', 'Buildings', 'Military', 'Hero', 'Expansion'], cat = UI.qcat || 'All';
-  var list = QUESTS.filter(function (q) { return cat === 'All' || q.cat === cat; }).map(function (q) { return { q: q, s: questState(q) }; });
+  var list = QUESTS.filter(function (q) { return cat === 'All' || q.cat === cat; }).map(function (q) { return { q: q, s: questState(q, v) }; });
   var open = list.filter(function (x) { return !x.s.done; }), done = list.filter(function (x) { return x.s.done; });
   open.sort(function (a, b) { if (a.s.ready !== b.s.ready) return a.s.ready ? -1 : 1; return Math.min(1, b.s.val / b.s.target) - Math.min(1, a.s.val / a.s.target); });
   var cards = open.map(function (x) {
     var q = x.q, st = x.s, f = Math.min(1, st.val / st.target);
-    return '<div class="qcard' + (st.ready ? ' ready' : '') + '"><small class="muted">' + q.cat + ' · step ' + (st.i + 1) + ' of ' + q.steps.length + '</small><b>' + esc(st.title) + '</b>' +
+    return '<div class="qcard' + (st.ready ? ' ready' : '') + '"><small class="muted">' + (q.scope === 'v' ? '<span class="qscope">' + esc(v.name) + '</span> ' : '<span class="qscope emp">Empire</span> ') + q.cat + ' · step ' + (st.i + 1) + ' of ' + q.steps.length + '</small><b>' + esc(st.title) + '</b>' +
       '<div class="hpbar xpbar"><i style="width:' + Math.round(f * 100) + '%"></i></div><small class="num">' + fmt(Math.min(st.val, st.target)) + ' / ' + fmt(st.target) + '</small>' +
       '<div class="qrew"><small class="muted">Reward</small> ' + rewText(st.rew) + '</div>' + (st.ready ? '<button class="small" data-act="claimq" data-id="' + q.id + '">Claim reward</button>' : '') + '</div>';
   }).join('');
   var book = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Quest book</h2><div class="row">' + cats.map(function (c) { return '<button class="small' + (cat === c ? '' : ' ghost') + '"' + (cat === c ? '' : ' style="color:var(--ink)"') + ' data-act="qcat" data-c="' + c + '">' + c + '</button>'; }).join('') + '</div></div>' +
-    '<p class="muted">Each quest has several steps. Resource rewards go into your <b>hero\'s resources</b>, so nothing is lost to full storage; move them into any village from here or the Hero tab. Items and consumables go to the hero\'s inventory.</p>' + stashCard(v) + '' + msgHtml() +
+    (function () { var others = S.villages.filter(function (o) { return o !== v && questsReadyIn(o); }); return others.length ? '<div class="box">Rewards also waiting in: ' + others.map(function (o) { return '<button class="small ghost" data-act="switch" data-vid="' + o.id + '">' + esc(o.name) + ' (' + questsReadyIn(o) + ')</button>'; }).join(' ') + '</div>' : ''; })() +
+    '<p class="muted">Quests marked with a village name count separately in <b>every village</b>: switch village at the top to see each one. <b>Empire</b> quests count once. Every reward also gives hero experience. Each quest has several steps. Resource rewards go into your <b>hero\'s resources</b>, so nothing is lost to full storage; move them into any village from here or the Hero tab. Items and consumables go to the hero\'s inventory.</p>' + stashCard(v) + '' + msgHtml() +
     '<div class="qgrid">' + (cards || '<p class="muted">All done here.</p>') + '</div>' +
     (done.length ? '<details style="margin-top:10px"><summary>Completed (' + done.length + ')</summary><p>' + done.map(function (x) { return esc(x.q.t(x.q.steps[x.q.steps.length - 1])); }).join(' · ') + '</p></details>' : '') + '</div>';
   return '<div style="max-width:1080px;margin:0 auto">' + daily + book + '</div>';
