@@ -1394,10 +1394,10 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-08-14";
+var BUILD_V = "2026-12-08-15";
 function checkVersion() {
   try {
-    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j || !j.v || j.v === BUILD_V || $('updbar')) return;
       // show the banner at most once per new version: if a reload did not pick it up, or it was closed, stay quiet
       var seen = null; try { seen = localStorage.getItem('dominion-upd-seen'); } catch (e) { }

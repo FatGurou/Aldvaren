@@ -604,9 +604,25 @@ tr:nth-child(even)>td{background:#fbf6e7}
 <nav id="bnav" aria-label="Main"></nav><div id="sheet"></div>
 <div id="modal"></div>
 <div class="toast" id="toast"></div>
-<script src="data.js"></script>
-<script src="engine.js"></script>
-<script src="art.js"></script>
-<script src="ui.js"></script>
+<script>
+// load the game files tagged with the current build, so a phone never keeps running an old copy
+(function () {
+  var files = ['data.js', 'engine.js', 'art.js', 'ui.js'];
+  function load(v) {
+    var i = 0;
+    (function next() {
+      if (i >= files.length) return;
+      var f = files[i++], s = document.createElement('script');
+      s.src = f + (v ? '?v=' + encodeURIComponent(v) : '');
+      s.onload = next;
+      s.onerror = function () { if (!v) return next(); var t = document.createElement('script'); t.src = f; t.onload = next; document.body.appendChild(t); };
+      document.body.appendChild(s);
+    })();
+  }
+  var started = false, go = function (v) { if (!started) { started = true; load(v); } };
+  setTimeout(function () { go(null); }, 2500);
+  try { fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { go(j && j.v); }).catch(function () { go(null); }); } catch (e) { go(null); }
+})();
+</script>
 </body>
 </html>
