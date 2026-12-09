@@ -246,7 +246,7 @@ function viewFields(v) {
   }).join('');
   return '<div class="grid"><div><div class="board">' + plots + '<button class="center" data-act="tab" data-tab="village"><span><svg viewBox="0 0 64 64"><use href="#m-town"/></svg><span>' + esc(v.name) + '</span></span></button></div>' +
     '<p class="muted boardnote">Click a field to upgrade it. ' + (isCapital(v) ? 'Capital: fields go to level 20.' : 'Fields go to level 10 (20 in a capital with a Palace).') + '</p></div>' +
-    '<div>' + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + movesCard(v, true) + '</div></div>';
+    '<div>' + movesBox(v) + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + movesCard(v, true) + '</div></div>';
 }
 function goldBtn(act, cost, attrs, label) { return '<button class="small goldb" data-act="' + act + '" ' + (attrs || '') + ' title="Finish right away">' + (label || 'Finish') + ' ' + coin() + (unlimitedGold() ? '' : cost) + '</button>'; }
 function coin() { return '<svg class="ic coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#e2a72e" stroke="#8c6a10" stroke-width="1.5"/><circle cx="12" cy="12" r="5" fill="none" stroke="#8c6a10" stroke-width="1.5"/></svg>'; }
@@ -287,6 +287,34 @@ function moveLabel(m) {
   var t = { attack: 'Attack', raid: 'Raid', scout: 'Scouting', reinforce: 'Reinforcement', settle: 'Settlers', adventure: 'Adventure', 'return': 'Returning', trade: 'Merchants', tradeback: 'Merchants returning' }[m.type] || m.type;
   return t;
 }
+// Travian-style troop movements box: incoming and outgoing, count + time to the first arrival
+var MV_ICON = {
+  swords: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M5 5l13 13M19 5L6 18" stroke-width="2.8"/><path d="M14 20l6-6M4 14l6 6" stroke-width="2.4"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z"/><path d="M12 5v14c3-1.4 5-4.6 5-8V7l-5-2z" fill="#ffffff55"/></svg>',
+  settle: '<svg viewBox="0 0 24 24"><path d="M3 20h18v-2H3zM5 17l7-12 7 12z" opacity=".9"/><path d="M12 9l3 6H9z" fill="#ffffff70"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z"/><circle cx="12" cy="12" r="2"/></svg>',
+  boot: '<svg viewBox="0 0 24 24"><path d="M7 2h6v9l6 3c1.5.8 2 2 2 3v3H3v-4l4-2z"/></svg>'
+};
+function movesBox(v) {
+  var g = {};
+  var add = function (k, m) { var o = g[k] || (g[k] = { n: 0, t: Infinity }); o.n++; o.t = Math.min(o.t, m.arrive); };
+  S.moves.forEach(function (m) {
+    if (m.owner === 'n') { if (m.target === v.id) add('inAtt', m); return; }
+    if (m.type === 'return') { if (m.from === v.id) add('inReinf', m); return; }
+    if (m.type === 'reinforce' && m.x === v.x && m.y === v.y && m.from !== v.id) add('inReinf', m);
+    if (m.from !== v.id) return;
+    if (m.type === 'raid' || m.type === 'attack') add('outAtt', m);
+    else if (m.type === 'scout') add('outScout', m);
+    else if (m.type === 'reinforce') add('outReinf', m);
+    else if (m.type === 'settle') add('outSettle', m);
+    else if (m.type === 'adventure') add('outAdv', m);
+  });
+  var line = function (k, icon, cls, label) { var o = g[k]; if (!o) return ''; return '<button class="mvline ' + cls + '" data-act="tab" data-tab="rally"><span class="mvic">' + MV_ICON[icon] + '</span><b>' + fmt(o.n) + ' ' + label + '</b><small>in ' + tm(o.t) + ' hrs.</small></button>'; };
+  var inc = line('inAtt', 'swords', 'mv-inatt', 'Attack' + (g.inAtt && g.inAtt.n > 1 ? 's' : '')) + line('inReinf', 'shield', 'mv-reinf', 'Reinf.');
+  var out = line('outAtt', 'swords', 'mv-outatt', 'Attack' + (g.outAtt && g.outAtt.n > 1 ? 's' : '')) + line('outScout', 'eye', 'mv-outatt', 'Scout' + (g.outScout && g.outScout.n > 1 ? 's' : '')) + line('outReinf', 'shield', 'mv-reinf', 'Reinf.') + line('outSettle', 'settle', 'mv-settle', 'Settle') + line('outAdv', 'boot', 'mv-adv', 'Adventure');
+  if (!inc && !out) return '';
+  return '<div class="mvbox' + (g.inAtt ? ' underattack' : '') + '">' + (inc ? '<div class="mvh">Incoming troops:</div>' + inc : '') + (out ? '<div class="mvh">Outgoing troops:</div>' + out : '') + '</div>';
+}
 function movesCard(v, compact) {
   var inc = [], out = [];
   S.moves.forEach(function (m) {
@@ -323,7 +351,7 @@ function viewVillage(v) {
   var wl = v.b[40];
   slots += '<button class="wallbtn" data-act="slot" data-s="40">' + (wl ? esc(BUILD[wl.id].name) + ' ' + wl.lvl : 'Build a wall') + '</button>';
   var list = Object.keys(v.b).map(function (s) { return v.b[s]; }).filter(function (b) { return b.lvl > 0; }).sort(function (a, b) { return b.lvl - a.lvl; });
-  return '<div class="grid"><div><div class="plaza">' + slots + '</div></div><div>' + queueCard(v) +
+  return '<div class="grid"><div><div class="plaza">' + slots + '</div></div><div>' + movesBox(v) + queueCard(v) +
     '<div class="card"><h2>' + esc(v.name) + '</h2><div class="row"><input id="vname" value="' + esc(v.name) + '" aria-label="Village name" maxlength="30"><button class="small" data-act="rename">Rename</button></div>' +
     '<p class="muted">Coordinates (' + v.x + '|' + v.y + ') · Population ' + fmt(population(v)) + ' · Culture ' + fmt(cpRate(v)) + '/day' + (isCapital(v) ? ' · Capital' : '') + (v.ww ? ' · Wonder village' : '') + '</p>' +
     '<p>' + list.map(function (b) { return esc(BUILD[b.id].name) + ' ' + b.lvl; }).join(' · ') + '</p></div>' + movesCard(v, true) + '</div></div>';
@@ -1400,7 +1428,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-09-1";
+var BUILD_V = "2026-12-09-2";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

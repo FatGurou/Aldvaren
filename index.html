@@ -596,6 +596,21 @@ tr:nth-child(even)>td{background:#fbf6e7}
 .attrbar b small.ok{color:#c8f59a}
 .cfbox{display:grid;gap:8px;background:#e9e3d2!important}.cfl{min-width:96px;font-size:14px}.cfq{display:grid;grid-template-columns:repeat(2,auto);gap:4px 16px}
 .slot.busy::after{content:"";position:absolute;left:50%;top:50%;width:80%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px dashed #e2a72e;border-radius:50%;pointer-events:none}
+.mvbox{background:#f4f1ea;border:1px solid #cfc6b0;border-radius:8px;box-shadow:0 4px 14px #0003;padding:8px 12px;margin-bottom:14px;font-family:Verdana,Tahoma,sans-serif}
+.mvh{font-size:13px;color:#333;margin:2px 0 2px}
+.mvline{display:flex;align-items:center;gap:8px;width:100%;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;padding:3px 0 3px 4px;min-height:30px;color:inherit;font-weight:400;border-radius:4px}
+.mvline:hover{background:#0000000d!important}
+.mvline b{font-size:14px;flex:1;text-align:left}
+.mvline small{color:#555;font-size:12px;white-space:nowrap}
+.mvic{width:22px;height:22px;flex:none;display:grid;place-items:center}.mvic svg{width:20px;height:20px}
+.mv-reinf b{color:#2e8b1f}.mv-reinf .mvic svg{fill:#3a9a28;stroke:#1d5a12;stroke-width:.6}
+.mv-outatt b{color:#d9a400}.mv-outatt .mvic svg{stroke:#6b6f76}.mv-outatt .mvic svg[viewBox] path{fill:none}
+.mv-settle b,.mv-adv b{color:#2e8b1f}.mv-settle .mvic svg{fill:#3f6fc6}.mv-adv .mvic svg{fill:#7a5a33}
+.mv-inatt b{color:#7a0000;font-weight:800}.mv-inatt .mvic svg{stroke:#7a0000}
+.mvbox.underattack{border:2px solid #7a0000;box-shadow:0 0 0 3px #7a000033,0 4px 14px #0003}
+.mvbox.underattack .mv-inatt{animation:mvpulse 1.2s ease-in-out infinite}
+@keyframes mvpulse{50%{background:#7a00001f}}
+@media (prefers-reduced-motion:reduce){.mvbox.underattack .mv-inatt{animation:none}}
 /* toasts */
 .toast div{background:linear-gradient(#fbf5e4,var(--parch));border:2px solid var(--frame);border-left-width:6px;color:var(--ink)}
 @media(max-width:760px){.card::before,.card::after{width:34px;height:34px;background-size:34px 34px}.ttab{padding:6px 10px;font-size:14px}.res{padding:2px 4px}}
