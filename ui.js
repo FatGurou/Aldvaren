@@ -3,7 +3,7 @@
 var UI = { tab: 'fields', vid: null, modal: null, mx: null, my: null, sel: null, rep: 'all', openRep: null, send: { x: '', y: '', type: 'raid', u: {}, hero: false, cages: 0 }, fadd: {}, msg: null, msgOk: false, booting: true, cloud: 'off', savedAt: 0 };
 var SAVE_KEY = 'dominion-solo-v1';
 var $ = function (id) { return document.getElementById(id); };
-var TABS = [['fields', 'Fields'], ['village', 'Village'], ['map', 'Map'], ['rally', 'Rally point'], ['farm', 'Farm lists'], ['quests', 'Quests'], ['hero', 'Hero'], ['culture', 'Culture'], ['arts', 'Artefacts'], ['reports', 'Reports'], ['empire', 'Empire']];
+var TABS = [['fields', 'Fields'], ['village', 'Village'], ['map', 'Map'], ['rally', 'Rally point'], ['farm', 'Farm lists'], ['quests', 'Quests'], ['hero', 'Hero'], ['culture', 'Culture'], ['arts', 'Artefacts'], ['reports', 'Reports'], ['overview', 'Overview'], ['empire', 'Empire']];
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function fmt(n) { return Math.floor(n || 0).toLocaleString('en-US'); }
@@ -131,7 +131,7 @@ function toast(r) {
 }
 
 // ---------- top bar ----------
-var NAV = { fields: 'n-fields', village: 'n-village', map: 'n-map', rally: 'n-rally', farm: 'n-farm', quests: 'n-quests', hero: 'n-hero', culture: 'n-culture', arts: 'n-arts', reports: 'n-reports', empire: 'n-empire' };
+var NAV = { fields: 'n-fields', village: 'n-village', map: 'n-map', rally: 'n-rally', farm: 'n-farm', quests: 'n-quests', hero: 'n-hero', culture: 'n-culture', arts: 'n-arts', reports: 'n-reports', overview: 'n-overview', empire: 'n-empire' };
 var BNAV = ['fields', 'village', 'map', 'reports'];
 function navBadge(t) {
   var unread = S.reports.filter(function (r) { return !r.read && r.kind !== 'farm'; }).length, q = questsReady();
@@ -258,7 +258,6 @@ function queueCard(v) {
     items.push('<tr><td>' + esc(q.name) + ' → ' + q.lvl + '</td><td class="n">' + (active ? '' : '<span class="muted">waiting</span> ') + tm(q.end) + '</td><td class="n" style="white-space:nowrap">' + '<button class="small ghost" data-act="cancel" data-q="' + q.id + '">Cancel</button></td></tr>');
   });
   var lanes = {};
-  v.train.forEach(function (q) { var end = q.start + q.each * q.n; lanes[q.lane] = 1; items.push('<tr><td>' + (q.n - q.done) + ' ' + esc(UNIT[q.uid].name) + '</td><td class="n">' + tm(end) + '</td><td class="n"></td></tr>'); });
   if (v.researching) items.push('<tr><td>Research: ' + esc(UNIT[v.researching.uid].name) + '</td><td class="n">' + tm(v.researching.end) + '</td><td class="n">' + goldBtn('finr', GOLD_FINISH) + '</td></tr>');
   if (v.smithing) items.push('<tr><td>Smithy: ' + esc(UNIT[v.smithing.uid].name) + ' → ' + v.smithing.lvl + '</td><td class="n">' + tm(v.smithing.end) + '</td><td class="n">' + goldBtn('fins', GOLD_FINISH) + '</td></tr>');
   if (v.celebration) items.push('<tr><td>' + CELEBRATIONS[v.celebration.kind].name + '</td><td class="n">' + tm(v.celebration.end) + '</td><td></td></tr>');
@@ -354,7 +353,7 @@ function viewVillage(v) {
   return '<div class="grid"><div><div class="plaza">' + slots + '</div></div><div>' + movesBox(v) + queueCard(v) +
     '<div class="card"><h2>' + esc(v.name) + '</h2><div class="row"><input id="vname" value="' + esc(v.name) + '" aria-label="Village name" maxlength="30"><button class="small" data-act="rename">Rename</button></div>' +
     '<p class="muted">Coordinates (' + v.x + '|' + v.y + ') · Population ' + fmt(population(v)) + ' · Culture ' + fmt(cpRate(v)) + '/day' + (isCapital(v) ? ' · Capital' : '') + (v.ww ? ' · Wonder village' : '') + '</p>' +
-    '<p>' + list.map(function (b) { return esc(BUILD[b.id].name) + ' ' + b.lvl; }).join(' · ') + '</p></div>' + movesCard(v, true) + '</div></div>';
+    '<p>' + list.map(function (b) { return esc(BUILD[b.id].name) + ' ' + b.lvl; }).join(' · ') + '</p></div>' + '</div></div>';
 }
 
 // ---------- modals ----------
@@ -1136,6 +1135,95 @@ function protCard() {
   return '<div class="card" id="protcard"><h2>Beginner protection</h2><p>Protected for ' + tm(S.protectionEnd) + '. Until then you can raid oases and go on adventures, but not attack villages or Natars.</p>' +
     (S.protExtended ? '<p class="muted">Already extended once.</p>' : '<button data-act="extprot">Extend by 3 days</button> <small class="muted">One time only.</small>') + msgHtml() + '</div>';
 }
+// ---------- village overview (Travian style) ----------
+function ovTabs(key, list, cur) { return '<div class="ttabs">' + list.map(function (t) { return '<button class="ttab' + (cur === t[0] ? ' on' : '') + '" data-act="ovtab" data-k="' + key + '" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
+function ovSub(key, list, cur) { return '<div class="ovsub">' + list.map(function (t) { return '<button class="small' + (cur === t[0] ? '' : ' ghost') + '"' + (cur === t[0] ? '' : ' style="color:var(--ink)"') + ' data-act="ovtab" data-k="' + key + '" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
+function ovName(v) { return '<button class="ovname' + (v.id === UI.vid ? ' on' : '') + '" data-act="ovgo" data-vid="' + v.id + '">' + esc(v.name) + '</button>'; }
+function hms(ms) { if (ms <= 0) return '0:00:00'; var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h + ':' + (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x; }
+function laneLeft(v, lane) {
+  var end = 0; v.train.forEach(function (q) { if (q.lane === lane) end = Math.max(end, q.start + q.each * q.n); });
+  return end > S.now ? end - S.now : 0;
+}
+function armyPower(v, units) {
+  var a = 0, di = 0, dc = 0;
+  for (var k in units) { var u = UNIT[k], n = units[k] || 0; if (!u || !n) continue; var m = smithMul(v.smith, k); a += u.a * n * m; di += u.di * n * m; dc += u.dc * n * m; }
+  return [Math.round(a), Math.round(di), Math.round(dc)];
+}
+function viewOverview() {
+  var tab = UI.ov || 'overview', h = '<div class="card ovcard"><h2>Village overview</h2>' + ovTabs('ov', [['overview', 'Overview'], ['resources', 'Resources'], ['culture', 'Culture points'], ['troops', 'Troops']], tab);
+  var vs = S.villages, dash = '<span class="muted">-</span>', dot = '<span class="muted">•</span>';
+  if (tab === 'overview') {
+    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th><th class="c">Attacks</th><th class="c">Building</th><th class="c">Troops</th><th class="c">Merchants</th></tr>' + vs.map(function (v) {
+      var inAtt = 0, back = 0, out = 0;
+      S.moves.forEach(function (m) {
+        if (m.owner === 'n' && m.target === v.id) inAtt++;
+        else if (m.owner === 'p' && m.type === 'return' && m.from === v.id) back++;
+        else if (m.owner === 'p' && m.from === v.id && (m.type === 'raid' || m.type === 'attack')) out++;
+      });
+      var att = (inAtt ? '<span class="ovi mv-inatt"><span class="mvic">' + MV_ICON.swords + '</span>' + inAtt + '</span>' : '') + (back ? '<span class="ovi mv-reinf" title="' + back + ' returning"><span class="mvic">' + MV_ICON.shield + '</span></span>' : '') + (out ? '<span class="ovi mv-outatt" title="' + out + ' outgoing"><span class="mvic">' + MV_ICON.swords + '</span></span>' : '');
+      var bq = v.queue.length, tr = {}; v.train.forEach(function (q) { if (q.done < q.n) tr[q.uid] = 1; });
+      var mt = merchantsTotal(v), mf = mt - merchantsBusy(v);
+      return '<tr><td>' + ovName(v) + '</td><td class="c">' + (att || dash) + '</td><td class="c">' + (bq ? new Array(bq + 1).join('<svg class="ic"><use href="#e-hammer"/></svg>') : dash) + '</td><td class="c">' + (Object.keys(tr).length ? Object.keys(tr).map(function (k) { return uIcon(k); }).join('') : dash) + '</td><td class="c num"><b class="' + (mf === mt && mt ? 'ok' : '') + '">' + mf + '/' + mt + '</b></td></tr>';
+    }).join('') + '</table></div>';
+  } else if (tab === 'resources') {
+    var sub = UI.ovr || 'res';
+    h += ovSub('ovr', [['res', 'Resources'], ['wh', 'Warehouse'], ['prod', 'Production'], ['cap', 'Capacity']], sub);
+    var head = '<th>' + ic(0) + '</th><th>' + ic(1) + '</th><th>' + ic(2) + '</th>';
+    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + (sub === 'cap' ? '<th class="n">Warehouse</th><th class="n">Granary</th>' : sub === 'wh' ? head + '<th>' + sym('clock') + '</th><th>' + ic(3) + '</th><th>' + sym('clock') + '</th>' : head + '<th>' + ic(3) + '</th>') + '</tr>' + vs.map(function (v) {
+      var cap = capacity(v), p = production(v), row = '<td>' + ovName(v) + '</td>';
+      if (sub === 'res') row += [0, 1, 2, 3].map(function (r) { return '<td class="n num' + (v.res[r] >= cap[r] * 0.95 ? ' err' : '') + '">' + fmt(v.res[r]) + '</td>'; }).join('');
+      else if (sub === 'prod') row += [0, 1, 2, 3].map(function (r) { var x = r < 3 ? p.gross[r] : p.net[3]; return '<td class="n num' + (x < 0 ? ' err' : '') + '">' + fmt(x) + '</td>'; }).join('');
+      else if (sub === 'cap') row += '<td class="n num">' + fmt(cap[0]) + '</td><td class="n num">' + fmt(cap[3]) + '</td>';
+      else {
+        var pct = function (r) { var x = Math.round(v.res[r] / cap[r] * 100); return '<td class="n num' + (x >= 95 ? ' err' : '') + '">' + x + '%</td>'; };
+        var full = Infinity; for (var r = 0; r < 3; r++) if (p.gross[r] > 0) full = Math.min(full, (cap[r] - v.res[r]) / p.gross[r] * HOUR);
+        var crop = p.net[3] >= 0 ? (p.net[3] > 0 ? (cap[3] - v.res[3]) / p.net[3] * HOUR : Infinity) : v.res[3] / -p.net[3] * HOUR;
+        row += pct(0) + pct(1) + pct(2) + '<td class="n num">' + (full === Infinity ? '-' : hms(full)) + '</td>' + pct(3) + '<td class="n num' + (p.net[3] < 0 ? ' err' : '') + '">' + (crop === Infinity ? '-' : (p.net[3] < 0 ? '− ' : '') + hms(crop)) + '</td>';
+      }
+      return '<tr>' + row + '</tr>';
+    }).join('') + '</table></div>';
+  } else if (tab === 'culture') {
+    var rate = totalCpRate(), next = CP_NEEDED[villagesAllowed() + 1], eta = next != null && rate > 0 ? S.now + Math.max(0, next - S.cp) / rate * DAY : null;
+    h += '<div class="box" style="margin-bottom:10px"><b>About settlement slots and culture points</b><br><small>To found or conquer more villages you need a settlement slot, unlocked with culture points. You have ' + fmt(S.cp) + ' CP and make ' + fmt(rate) + ' per day.' + (eta ? ' The next slot should unlock on ' + clock(eta) + '.' : '') + '</small></div>';
+    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th><th class="n">CPs/Day</th><th class="c">Celebrations</th><th class="c">Troops</th><th class="c">Slots</th></tr>' + vs.map(function (v) {
+      var ex = ''; ['r9', 'r10', 't9', 't10', 'g9', 'g10'].forEach(function (k) { if (v.units[k]) for (var i = 0; i < Math.min(5, v.units[k]); i++) ex += uIcon(k); });
+      return '<tr><td>' + ovName(v) + '</td><td class="n num">' + fmt(cpRate(v)) + '</td><td class="c num">' + (v.celebration ? '<b class="ok">' + hms(v.celebration.end - S.now) + '</b>' : dash) + '</td><td class="c">' + (ex || dash) + '</td><td class="c num">' + v.slotsUsed + '/' + slotsTotal(v) + '</td></tr>';
+    }).join('') + '</table></div>';
+  } else {
+    var st = UI.ovt || 'own', units = myUnits();
+    h += ovSub('ovt', [['own', 'Own troops'], ['in', 'Troops in villages'], ['smith', 'Smithy'], ['train', 'Training']], st);
+    if (st === 'own') {
+      var sum = {};
+      h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + units.map(function (x) { return '<th class="c" title="' + esc(x.name) + '">' + uIcon(x.id) + '</th>'; }).join('') + '</tr>' + vs.map(function (v) {
+        var own = ownedUnits(v);
+        return '<tr><td>' + ovName(v) + '</td>' + units.map(function (x) { var n = Math.floor(own[x.id] || 0); sum[x.id] = (sum[x.id] || 0) + n; return '<td class="c num' + (n ? '' : ' muted') + '">' + fmt(n) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '<tr class="ovsum"><td><b>Sum</b></td>' + units.map(function (x) { return '<td class="c num"><b>' + fmt(sum[x.id] || 0) + '</b></td>'; }).join('') + '</tr></table></div>';
+    } else if (st === 'in') {
+      h += vs.map(function (v) {
+        var here = copy(v.units); S.villages.forEach(function (o) { if (o.id !== v.id && v.support && v.support[o.id]) addUnits(here, v.support[o.id]); });
+        var pw = armyPower(v, here), up = upkeepOf(here);
+        return '<div class="ovblock"><div class="ovbh">' + ovName(v) + '</div><div class="scroll"><table class="ovt"><tr>' + units.map(function (x) { return '<th class="c" title="' + esc(x.name) + '">' + uIcon(x.id) + '</th>'; }).join('') + '</tr><tr>' + units.map(function (x) { var n = Math.floor(here[x.id] || 0); return '<td class="c num' + (n ? '' : ' muted') + '">' + fmt(n) + '</td>'; }).join('') + '</tr></table></div>' +
+          '<div class="row ovfoot"><span>' + fmt(up) + ' ' + ic(3) + ' per hour</span><span title="Attack">' + sym('sword') + ' ' + fmt(pw[0]) + '</span><span title="Defence against infantry">' + sym('shield') + ' ' + fmt(pw[1]) + '</span><span title="Defence against cavalry">' + sym('shield') + '<small>cav</small> ' + fmt(pw[2]) + '</span></div></div>';
+      }).join('');
+    } else if (st === 'smith') {
+      var su = units.filter(function (x) { return x.k === 'inf' || x.k === 'cav' || x.k === 'scout' || x.k === 'ram' || x.k === 'cat'; });
+      h += '<div class="scroll"><table class="ovt"><tr><th>Village</th><th class="c">In progress</th>' + su.map(function (x) { return '<th class="c" title="' + esc(x.name) + '">' + uIcon(x.id) + '</th>'; }).join('') + '</tr>' + vs.map(function (v) {
+        var has = bLevel(v, 'smithy') > 0;
+        return '<tr><td>' + ovName(v) + '</td><td class="c">' + (!has ? dash : v.smithing ? uIcon(v.smithing.uid) + ' ' + hms(v.smithing.end - S.now) : dot) + '</td>' + su.map(function (x) { return '<td class="c num">' + (!researched(v, x.id) ? dash : (v.smith[x.id] || 0)) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</table></div>';
+    } else {
+      var lanes = [['barracks', 'Barracks'], ['stable', 'Stable'], ['workshop', 'Workshop'], ['greatBarracks', 'Great Barracks'], ['greatStable', 'Great Stable'], ['residence', 'Residence / Palace']];
+      h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + lanes.map(function (l) { return '<th class="c" title="' + l[1] + '">' + ART.building(l[0] === 'residence' ? 'residence' : l[0], 'ovb') + '<br><small>' + l[1] + '</small></th>'; }).join('') + '</tr>' + vs.map(function (v) {
+        return '<tr><td>' + ovName(v) + '</td>' + lanes.map(function (l) {
+          var lvl = l[0] === 'residence' ? Math.max(bLevel(v, 'residence'), bLevel(v, 'palace')) : bLevel(v, l[0]);
+          if (!lvl) return '<td class="c">' + dash + '</td>';
+          var left = laneLeft(v, l[0]); return '<td class="c num">' + (left ? hms(left) : dot) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</table></div><p class="muted"><small>- no building · • building idle · time = until its training queue is empty</small></p>';
+    }
+  }
+  return '<div style="max-width:1080px;margin:0 auto">' + h + '</div></div>';
+}
 function viewEmpire() {
   var rows = S.villages.map(function (v) {
     var p = production(v);
@@ -1193,6 +1281,7 @@ function render() {
     case 'culture': html = viewCulture(); break;
     case 'arts': html = viewArts(v); break;
     case 'quests': html = viewQuests(v); break;
+    case 'overview': html = viewOverview(); break;
     default: html = viewEmpire();
   }
   $('main').innerHTML = html;
@@ -1298,6 +1387,8 @@ var A = {
     c.slice(0, 10).forEach(function (t) { fl.entries.push({ id: nid(), x: t.x, y: t.y, u: copy(u) }); });
     done(null, 'Added ' + Math.min(10, c.length) + ' targets');
   },
+  ovtab: function (d) { UI[d.k] = d.v; render(); },
+  ovgo: function (d) { UI.vid = +d.vid; UI.tab = 'fields'; render(); },
   npctr: function (d) { UI.msg = null; UI.modal = { kind: 'npctrain', u: d.u, g: !!d.g, n: null, mode: 'auto', prio: null }; renderModal(); },
   npcmax: function () { var m = UI.modal; m.n = npcTrainMax(cur(), m.u, m.g); m.man = null; renderModal(); },
   npcprio: function (d) { var m = UI.modal; m.prio = d.p === 'even' ? null : +d.p; renderModal(); },
@@ -1413,7 +1504,7 @@ var CHG = {
   opu: function (el) { UI.opu = el.value; render(); },
   ofr: function (el) { UI.ofr = +el.value; render(); },
   restype: function (el) { S.hero.resType = el.value === 'all' ? 'all' : +el.value; done(); },
-  endpop: function (el) { S.settings.endgamePop = Math.max(200, +el.value || 2000); done(null, 'Saved'); },
+  endpop: function (el) { S.settings.endgamePop = Math.max(200, +el.value || 8500); done(null, 'Saved'); },
   ebk: function (el) { UI.ebk = el.value; render(); },
   cf: function (el) { var o = UI.cf, f = el.dataset.f; if (f === 'min') o.min = +el.value; else if (f === 'unocc') o.unocc = el.checked; else o[f] = el.value; },
   rvid: function (el) { UI.rvid = +el.value; render(); },
@@ -1421,7 +1512,7 @@ var CHG = {
   vsort: function (el) { UI.vsort = el.value; render(); },
   vmin: function (el) { UI.vmin = +el.value || 0; render(); },
   goldmode: function (el) { S.settings.goldMode = el.value === 'inf' ? 'inf' : +el.value; done(null, 'Saved'); },
-  artpop: function (el) { S.settings.artPop = Math.max(100, +el.value || 800); done(null, 'Saved'); },
+  artpop: function (el) { S.settings.artPop = Math.max(100, +el.value || 2000); done(null, 'Saved'); },
   artdays: function (el) { S.settings.artDays = Math.max(1, +el.value || 10); done(null, 'Saved'); },
   enddays: function (el) { S.settings.endgameDays = Math.max(3, +el.value || 30); done(null, 'Saved'); }
 };
@@ -1516,7 +1607,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-09-5";
+var BUILD_V = "2026-12-09-9";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

@@ -639,14 +639,14 @@ h1,h2,h3,.card h2,.modal h2{font-family:'Pixelify Sans',monospace;font-variant:n
 .card::before,.card::after,.modal::before{display:none!important}
 .box,.stat,.bcard,.qcard,.chest,.rbody,.rside,.rloot,.mvbox,.cfbox{background:#efdcae!important;border:2px solid var(--px)!important;box-shadow:inset 2px 2px 0 #fff3d0,inset -2px -2px 0 #c8a868!important}
 /* buttons: flat colours with a pixel bevel */
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot){background:#5c9a2a!important;border:2px solid var(--px)!important;color:#fff;text-shadow:2px 2px 0 #2a4a10;box-shadow:inset 2px 2px 0 #9ad85a,inset -2px -2px 0 #3a6a18!important;font-weight:700;transition:none!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot):hover{background:#6aac32!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot):active{box-shadow:inset 2px 2px 0 #3a6a18,inset -2px -2px 0 #9ad85a!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot).ghost{background:#f3e6c4!important;color:#3b2410!important;text-shadow:none;box-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #c8a868!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot).ghost:hover{background:#fff3d6!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot).ghost.on{background:#ffd860!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot).red{background:#a8322a!important;box-shadow:inset 2px 2px 0 #e86a5a,inset -2px -2px 0 #6a1a12!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot):disabled{background:#c8bca0!important;color:#7a6a50!important;text-shadow:none;box-shadow:none!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname){background:#5c9a2a!important;border:2px solid var(--px)!important;color:#fff;text-shadow:2px 2px 0 #2a4a10;box-shadow:inset 2px 2px 0 #9ad85a,inset -2px -2px 0 #3a6a18!important;font-weight:700;transition:none!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):hover{background:#6aac32!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):active{box-shadow:inset 2px 2px 0 #3a6a18,inset -2px -2px 0 #9ad85a!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost{background:#f3e6c4!important;color:#3b2410!important;text-shadow:none;box-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #c8a868!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost:hover{background:#fff3d6!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost.on{background:#ffd860!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).red{background:#a8322a!important;box-shadow:inset 2px 2px 0 #e86a5a,inset -2px -2px 0 #6a1a12!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):disabled{background:#c8bca0!important;color:#7a6a50!important;text-shadow:none;box-shadow:none!important}
 input,select{background:#fffaf0;border:2px solid var(--px)!important;box-shadow:inset 2px 2px 0 #d8c8a0;color:#2b1d12}
 input[type=checkbox],input[type=radio]{accent-color:#5c9a2a}
 th{background:#d8c08a!important;color:#2b1d12;border-bottom:2px solid var(--px)!important}
@@ -715,6 +715,16 @@ tr:nth-child(even)>td{background:#f8ecd0}
 .npcdot.on{background:#5c9a2a!important;box-shadow:inset 2px 2px 0 #9ad85a,inset -2px -2px 0 #3a6a18!important}
 input[type=range]{accent-color:#5c9a2a;height:24px}
 @media(max-width:760px){.toast div{font-size:14px!important;padding:6px 10px!important}}
+.ovt th,.ovt td{padding:5px 8px}.ovt .c{text-align:center}.ovt .ui{width:22px;height:22px}
+.ovname{background:none!important;border:0!important;box-shadow:none!important;color:#3f7a1a!important;text-shadow:none!important;padding:0!important;min-height:0!important;font-weight:400!important;text-align:left}
+.ovname.on{color:#2b1d12!important;text-decoration:underline}
+.ovt tr:has(.ovname.on)>td{background:#e4efc4!important}
+.ovsub{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.ovi{display:inline-flex;align-items:center;gap:2px;margin:0 2px}.ovi .mvic{width:20px;height:20px}
+.ovsum td{border-top:2px solid var(--px)!important}
+.ovblock{border:2px solid var(--px);margin:0 0 10px;background:#fbf2da}.ovbh{text-align:center;padding:4px;background:#e8d6a8;border-bottom:2px solid var(--px)}
+.ovfoot{justify-content:space-between;padding:6px 10px;border-top:1px dashed #c8a868}
+svg.ovb{width:34px;height:34px}
 /* toasts and popups */
 .toast div,.updbar{background:#f3e6c4!important;border:3px solid var(--px)!important;box-shadow:4px 4px 0 #0005!important;font-family:'Pixelify Sans',monospace}
 .mvbox{box-shadow:inset 2px 2px 0 #fff3d0,inset -2px -2px 0 #c8a868,4px 4px 0 #0004!important}

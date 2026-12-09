@@ -486,6 +486,8 @@ var ART = (function () {
   SYM['n-culture'] = nav(function (g) { g.rect(5, 2, 6, 2, P.C); g.rect(3, 4, 10, 9, P.C); g.rect(5, 13, 6, 2, P.c); g.hline(3, 7, 10, P.p); g.hline(3, 9, 10, P.c); });
   SYM['n-arts'] = nav(function (g) { g.rect(4, 2, 8, 2, P.V); g.rect(2, 4, 12, 3, P.V); g.rect(4, 7, 8, 3, P.v); g.rect(6, 10, 4, 2, P.v); g.set(7, 12, P.v); g.rect(4, 3, 2, 2, '#e8d8ff'); });
   SYM['n-reports'] = nav(function (g) { g.rect(1, 3, 14, 10, P.p); g.line(1, 3, 8, 8, P.S); g.line(14, 3, 8, 8, P.S); g.disc(8, 10, 2, 2, P.R); });
+  SYM['n-overview'] = nav(function (g) { g.rect(1, 1, 14, 14, P.p); g.rect(1, 1, 14, 3, P.D); for (var i = 6; i < 15; i += 3) g.hline(2, i, 12, P.S); g.vline(6, 4, 11, P.S); g.rect(2, 6, 3, 1, P.n); g.rect(2, 9, 3, 1, P.R); g.rect(2, 12, 3, 1, P.u); });
+  SYM['i-clock'] = iconGrid(mono('clock', P.D));
   SYM['n-empire'] = nav(function (g) { glyph(g, 1, 4, 'crown', P.o, 2); g.rect(1, 3, 14, 1, P.o); });
   // fallback unit symbols
   ['inf', 'cav', 'scout', 'ram', 'cat', 'chief', 'settler'].forEach(function (k) {

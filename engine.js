@@ -1183,10 +1183,15 @@ function natarArrive(m) {
     title: 'Natars ' + (raid ? 'raided ' : 'attacked ') + v.name + (m.note ? ' — ' + m.note : ''),
     att: { name: 'Natars', units: attBefore, lost: attLost }, def: defs.map(function (d, i) { return { name: d.name, units: before[i], lost: defLost[i] }; }), notes: notes });
 }
+function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
 function natarWave(v, lvl) {
-  var size = Math.round(300 + lvl * 140 + totalPop() * 0.25);
-  launchNatar(v, mixUnits(size, { n2: 0.3, n5: 0.25, n6: 0.2, n7: 0.15, n8: 0.1 }), false, 'Wonder level ' + lvl + ' wave');
-  report({ kind: 'info', color: 'r', title: 'The Natars are sending an army against your Wonder', notes: ['About ' + size + ' troops. Check the rally point for the arrival time.'] });
+  var size = Math.round(300 + lvl * 140 + totalPop() * 0.25), units = mixUnits(size, { n2: 0.3, n5: 0.25, n6: 0.2, n7: 0.15, n8: 0.1 });
+  // Ballistas +50% every 10 Wonder levels; the rest +50% at level 50 and every 10 levels after
+  var balMul = 1 + 0.5 * Math.floor(lvl / 10), restMul = lvl >= 50 ? 1 + 0.5 * (1 + Math.floor((lvl - 50) / 10)) : 1;
+  for (var k in units) units[k] = Math.round(units[k] * (k === 'n8' ? balMul : restMul));
+  var total = sumUnits(units);
+  launchNatar(v, units, false, 'Wonder level ' + lvl + ' wave');
+  report({ kind: 'info', color: 'r', title: 'The Natars are sending an army against your Wonder', notes: ['About ' + fmtNum(total) + ' troops, ' + fmtNum(units.n8 || 0) + ' of them Ballistas. Check the rally point for the arrival time.'] });
 }
 function animalCap(t) {
   var days = (S.now - S.created) / DAY;
@@ -1475,7 +1480,7 @@ function newGame(tribeId, playerName, villageName, now) {
   S = { v: 1, fresh2: true, seed: Math.floor(Math.random() * 1e9), created: now, now: now, tribe: tribeId, player: playerName || 'Player', nextId: 0,
     villages: [], tiles: {}, moves: [], events: [], reports: [], farmLists: [], adventures: [], cp: 0, plans: 0, won: null,
     protectionEnd: now + PROTECTION_HOURS * HOUR, intel: {}, endgame: null, nextNatar: null,
-    settings: { npcRaids: false, endgamePop: 2000, endgameDays: 30, artPop: 800, artDays: 10 }, artifacts: [], artReleased: null, stats: {}, quests: {}, gold: 100, bonus: [0, 0, 0, 0] };
+    settings: { npcRaids: false, endgamePop: 8500, endgameDays: 30, artPop: 2000, artDays: 10, v2: true }, artifacts: [], artReleased: null, stats: {}, quests: {}, gold: 100, bonus: [0, 0, 0, 0] };
   var rng = seeded(S.seed);
   var sx = Math.floor(rng() * 7) - 3, sy = Math.floor(rng() * 7) - 3;
   var vill = makeVillage(sx, sy, villageName || (playerName ? playerName + "'s village" : 'Capital'), fieldTypes([4, 4, 4, 6], sx, sy));
@@ -1508,6 +1513,7 @@ function migrate() {
   if (!S.intel) S.intel = {};
   if (!S.artifacts) S.artifacts = [];
   if (S.settings.artPop == null) S.settings.artPop = 800;
+  if (!S.settings.v2) { S.settings.v2 = true; if (S.settings.endgamePop === 2000 && !S.endgame) S.settings.endgamePop = 8500; if (S.settings.artPop === 800 && !S.artReleased) S.settings.artPop = 2000; }
   if (S.settings.artDays == null) S.settings.artDays = 10;
   ensureHero();
   S.farmLists.forEach(function (fl) { if (!fl.secs) fl.secs = (fl.every || 15) * 60; });
