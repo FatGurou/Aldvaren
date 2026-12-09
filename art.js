@@ -1,188 +1,517 @@
-// ===== Dominion: solo edition — illustrations (buildings, units, animals, map) =====
+// ===== Dominion: solo edition — pixel art (buildings, units, animals, fields, map, icons) =====
+// Everything is drawn on small pixel grids and rendered as crisp SVG rectangles.
 var ART = (function () {
   function sh(hex, amt) { // lighten (+) or darken (-) a hex colour
     var n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
     var f = function (c) { return Math.max(0, Math.min(255, Math.round(amt > 0 ? c + (255 - c) * amt : c * (1 + amt)))); };
     return '#' + ((1 << 24) + (f(r) << 16) + (f(g) << 8) + f(b)).toString(16).slice(1);
   }
-  var ST = '#5a4218';
-  // ---------- building primitives (viewBox 64x64, ground at y≈56) ----------
-  function ground(w) { return '<ellipse cx="32" cy="57" rx="' + (w || 28) + '" ry="5" fill="#00000030"/>'; }
-  function plinth(x, w) { var s = '<rect x="' + x + '" y="51" width="' + w + '" height="5" fill="#b9ad90" stroke="' + ST + '" stroke-width=".8"/>'; for (var i = x + 5; i < x + w; i += 7) s += '<path d="M' + i + ' 51v5" stroke="#8f8470" stroke-width=".7"/>'; return s; }
-  function walls(x, y, w, h, fill, beams) {
-    var s = '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + fill + '" stroke="' + ST + '" stroke-width="1"/>' +
-      '<rect x="' + x + '" y="' + (y + h - 3) + '" width="' + w + '" height="3" fill="' + sh(fill, -0.18) + '"/>';
-    if (beams) { s += '<path d="M' + x + ' ' + (y + 1.5) + 'h' + w + '" stroke="#7a5520" stroke-width="2"/>'; for (var i = x + 6; i < x + w - 2; i += 9) s += '<path d="M' + i + ' ' + y + 'v' + h + '" stroke="#7a5520" stroke-width="1.6"/>'; }
+  // ---------- palette ----------
+  var P = {
+    k: '#2b1d12', D: '#5a3a22', w: '#8a5a2b', W: '#c08a4a', p: '#f3e6c4', s: '#d8c08a', S: '#b89a5a',
+    g: '#3f6f2a', G: '#6fa13a', L: '#9cc95a', x: '#5a5e66', X: '#8a9098', Y: '#c4c9cf',
+    c: '#8a3e22', C: '#c0623a', e: '#e08a5a', y: '#9a7a1a', Q: '#d8b030', q: '#f2d870',
+    b: '#2e5f8a', B: '#4f93c4', l: '#8cc4e8', r: '#a8322a', R: '#d84a3a', u: '#2f5fa8', U: '#5a8ad8',
+    n: '#3f8a3a', N: '#6ab84a', o: '#e0b030', O: '#ffe070', v: '#6a3a8a', V: '#9a6ac0',
+    f: '#e8b088', F: '#b07850', h: '#3a2418', m: '#f4f4f0', a: '#6b6f76', A: '#a0a4aa', t: '#2c5a24', T: '#3f7f2e', z: '#1a1a1a', Z: '#3a3a40'
+  };
+  // ---------- grid canvas ----------
+  function Grid(w, h) { this.w = w; this.h = h; this.p = new Array(w * h); this.sh = []; }
+  Grid.prototype.set = function (x, y, c) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < this.w && y < this.h && c) this.p[y * this.w + x] = c; };
+  Grid.prototype.get = function (x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.p[y * this.w + x] : undefined; };
+  Grid.prototype.rect = function (x, y, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) this.set(x + i, y + j, c); return this; };
+  Grid.prototype.hline = function (x, y, w, c) { return this.rect(x, y, w, 1, c); };
+  Grid.prototype.vline = function (x, y, h, c) { return this.rect(x, y, 1, h, c); };
+  Grid.prototype.line = function (x0, y0, x1, y1, c) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; for (var i = 0; i <= n; i++) this.set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, c); return this; };
+  Grid.prototype.disc = function (cx, cy, rx, ry, c) { for (var y = -ry; y <= ry; y++) for (var x = -rx; x <= rx; x++) if ((x * x) / (rx * rx + .5) + (y * y) / (ry * ry + .5) <= 1) this.set(cx + x, cy + y, c); return this; };
+  // draw a string sprite; letters are palette keys, '#' = the given colour, '.' = empty
+  Grid.prototype.spr = function (x, y, rows, col, pal) {
+    pal = pal || P;
+    for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+      var ch = rows[j][i]; if (ch === '.' || ch === ' ') continue;
+      this.set(x + i, y + j, ch === '#' ? col : (pal[ch] || ch));
+    }
+    return this;
+  };
+  // dark outline around everything drawn so far
+  Grid.prototype.outline = function (c) {
+    c = c || P.k; var add = [];
+    for (var y = 0; y < this.h; y++) for (var x = 0; x < this.w; x++) {
+      if (this.get(x, y)) continue;
+      if (this.get(x - 1, y) || this.get(x + 1, y) || this.get(x, y - 1) || this.get(x, y + 1)) add.push([x, y]);
+    }
+    for (var i = 0; i < add.length; i++) this.set(add[i][0], add[i][1], c);
+    return this;
+  };
+  Grid.prototype.shadow = function (cx, cy, rx, ry) { this.sh.push([cx, cy, rx, ry]); return this; };
+  Grid.prototype.body = function () {
+    var s = '';
+    for (var k = 0; k < this.sh.length; k++) { var q = this.sh[k]; for (var y = -q[3]; y <= q[3]; y++) { var hw = Math.floor(q[2] * Math.sqrt(Math.max(0, 1 - (y * y) / ((q[3] + .5) * (q[3] + .5))))); if (hw > 0) s += '<rect x="' + (q[0] - hw) + '" y="' + (q[1] + y) + '" width="' + (hw * 2) + '" height="1" fill="#00000033"/>'; } }
+    for (var y2 = 0; y2 < this.h; y2++) {
+      var x = 0;
+      while (x < this.w) {
+        var c = this.p[y2 * this.w + x];
+        if (!c) { x++; continue; }
+        var x0 = x; while (x < this.w && this.p[y2 * this.w + x] === c) x++;
+        s += '<rect x="' + x0 + '" y="' + y2 + '" width="' + (x - x0) + '" height="1" fill="' + c + '"/>';
+      }
+    }
     return s;
-  }
-  function roof(x0, x1, yb, py, col) { // gable roof with tile rows
-    var mid = (x0 + x1) / 2, s = '<path d="M' + (x0 - 3) + ' ' + yb + 'L' + mid + ' ' + py + 'L' + (x1 + 3) + ' ' + yb + 'z" fill="' + col + '" stroke="' + ST + '" stroke-width="1"/>';
-    for (var k = 1; k < 4; k++) { var y = py + (yb - py) * k / 4, dx = (mid - (x0 - 3)) * k / 4; s += '<path d="M' + (mid - dx) + ' ' + y + 'H' + (mid + dx) + '" stroke="' + sh(col, -0.25) + '" stroke-width=".9"/>'; }
-    return s + '<path d="M' + mid + ' ' + py + 'L' + (x1 + 3) + ' ' + yb + 'L' + (x1 - 1) + ' ' + yb + 'z" fill="#00000022"/>';
-  }
-  function hip(x, y, w, h, col) { return '<path d="M' + (x - 3) + ' ' + (y + h) + 'L' + (x + 6) + ' ' + y + 'H' + (x + w - 6) + 'L' + (x + w + 3) + ' ' + (y + h) + 'z" fill="' + col + '" stroke="' + ST + '"/><path d="M' + (x + 2) + ' ' + (y + h * .5) + 'H' + (x + w - 2) + '" stroke="' + sh(col, -0.25) + '" stroke-width=".9"/>'; }
-  function win(x, y, lit) { return '<rect x="' + x + '" y="' + y + '" width="5" height="6" rx="1" fill="' + (lit ? '#ffcf6b' : '#8fb8d8') + '" stroke="' + ST + '" stroke-width=".8"/><path d="M' + (x + 2.5) + ' ' + y + 'v6M' + x + ' ' + (y + 3) + 'h5" stroke="' + ST + '" stroke-width=".5"/>'; }
-  function door(x, y, w, h, col) { return '<path d="M' + x + ' ' + (y + h) + 'V' + (y + w / 2) + 'a' + (w / 2) + ' ' + (w / 2) + ' 0 0 1 ' + w + ' 0V' + (y + h) + 'z" fill="' + (col || '#6d4a1c') + '" stroke="' + ST + '" stroke-width=".8"/>'; }
-  function flag(x, y, col, h) { h = h || 12; return '<path d="M' + x + ' ' + y + 'v' + h + '" stroke="#4a3010" stroke-width="1.4"/><path d="M' + (x + .7) + ' ' + y + 'h9l-2.5 3 2.5 3h-9z" fill="' + col + '"/>'; }
-  function smoke(x, y) { return '<g fill="#cfcfcf" opacity=".85"><circle cx="' + x + '" cy="' + y + '" r="2.4"/><circle cx="' + (x + 2.5) + '" cy="' + (y - 4) + '" r="3"/><circle cx="' + (x + 1) + '" cy="' + (y - 9) + '" r="3.4"/></g>'; }
-  function chimney(x, y, h) { return '<rect x="' + x + '" y="' + y + '" width="5" height="' + h + '" fill="#9a8f80" stroke="' + ST + '" stroke-width=".8"/>' + smoke(x + 2.5, y - 3); }
-  function column(x, y, h) { return '<rect x="' + x + '" y="' + y + '" width="3.6" height="' + h + '" fill="#fbf6e8" stroke="#a8977a" stroke-width=".6"/><rect x="' + (x - .6) + '" y="' + (y - 1) + '" width="4.8" height="1.6" fill="#e8dfc8"/>'; }
-  function crate(x, y, s) { s = s || 7; return '<rect x="' + x + '" y="' + y + '" width="' + s + '" height="' + s + '" fill="#b5803e" stroke="' + ST + '" stroke-width=".7"/><path d="M' + x + ' ' + y + 'l' + s + ' ' + s + 'M' + (x + s) + ' ' + y + 'l-' + s + ' ' + s + '" stroke="#7a5520" stroke-width=".7"/>'; }
-  function sack(x, y) { return '<path d="M' + x + ' ' + (y + 7) + 'c0-5 1-7 3-7s3 2 3 7z" fill="#e7d39a" stroke="' + ST + '" stroke-width=".7"/><path d="M' + (x + 2) + ' ' + y + 'h2" stroke="#8a6a16"/>'; }
-  function barrel(x, y) { return '<rect x="' + x + '" y="' + y + '" width="6" height="8" rx="2" fill="#9a6a34" stroke="' + ST + '" stroke-width=".7"/><path d="M' + x + ' ' + (y + 2.5) + 'h6M' + x + ' ' + (y + 5.5) + 'h6" stroke="#5a5a5a" stroke-width=".8"/>'; }
-  function bush(x, y, r) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#4f8a32"/><circle cx="' + (x - r * .5) + '" cy="' + (y - r * .3) + '" r="' + r * .6 + '" fill="#67a544"/>'; }
-  function dome(cx, y, r, col) { return '<path d="M' + (cx - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 0 1 ' + 2 * r + ' 0z" fill="' + col + '" stroke="' + ST + '"/><path d="M' + cx + ' ' + (y - r) + 'v-4" stroke="' + ST + '" stroke-width="1.2"/><circle cx="' + cx + '" cy="' + (y - r - 4.5) + '" r="1.4" fill="#e2a72e"/>'; }
-  function tower(x, y, w, h, col, cap) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + (col || '#e9dfc5') + '" stroke="' + ST + '"/>' + (cap ? '<path d="M' + (x - 1.5) + ' ' + y + 'L' + (x + w / 2) + ' ' + (y - w * 1.2) + 'L' + (x + w + 1.5) + ' ' + y + 'z" fill="' + cap + '" stroke="' + ST + '"/>' : '<path d="M' + x + ' ' + y + 'h' + w + 'v-3h-2v2h-2v-2h-2v2h-' + (w - 6) + 'v-2h-2z" fill="' + (col || '#e9dfc5') + '" stroke="' + ST + '" stroke-width=".7"/>') + win(x + w / 2 - 2.5, y + 4); }
-  function house(x, w, h, wallc, roofc, opts) {
-    opts = opts || {}; var y = 52 - h;
-    return walls(x, y, w, h, wallc, opts.beams) + roof(x, x + w, y + 1, y - w * 0.45, roofc) + door(x + w / 2 - 3.5, 52 - 10, 7, 10) + (w > 24 ? win(x + 4, y + 5, opts.lit) + win(x + w - 9, y + 5, opts.lit) : win(x + 3, y + 5, opts.lit));
-  }
-  var B = {};
-  B.main = function () { return ground() + plinth(7, 50) + walls(10, 30, 44, 21, '#f1e6c8') + [14, 22, 38, 46].map(function (x) { return column(x, 32, 18); }).join('') + door(28.5, 39, 7, 12) + roof(10, 54, 31, 17, '#2c5d8f') + '<rect x="28" y="8" width="8" height="10" fill="#f1e6c8" stroke="' + ST + '"/><path d="M27 8l5-5 5 5z" fill="#2c5d8f" stroke="' + ST + '"/><circle cx="32" cy="13" r="2" fill="#e2a72e"/>' + flag(32, -2, '#b0322a', 5); };
-  B.warehouse = function () { return ground() + walls(9, 30, 44, 22, '#c99a5a', true) + '<path d="M5 31l6-12h40l6 12z" fill="#8a5a2b" stroke="' + ST + '"/><path d="M11 19l4-6h32l4 6z" fill="#9c6a34" stroke="' + ST + '"/>' + '<rect x="23" y="36" width="16" height="16" fill="#7a5520" stroke="' + ST + '"/><path d="M23 36l16 16M39 36L23 52" stroke="#5a3a10" stroke-width="1.4"/>' + crate(48, 45) + crate(52, 38, 6) + crate(4, 46, 6); };
-  B.granary = function () { return ground() + '<rect x="34" y="18" width="18" height="34" rx="2" fill="#e5cf8e" stroke="' + ST + '"/><path d="M34 22h18M34 30h18M34 38h18M34 46h18" stroke="#b8982c" stroke-width=".8"/>' + dome(43, 18, 9, '#b8892a') + walls(8, 32, 26, 20, '#f1e4c3', true) + roof(8, 34, 33, 20, '#b8892a') + door(17.5, 42, 7, 10) + sack(4, 47) + sack(10, 48) + sack(54, 48); };
-  B.cranny = function () { return ground(24) + '<path d="M6 56c2-22 13-32 26-32s24 10 26 32z" fill="#6f8a3c" stroke="' + ST + '"/><path d="M10 54c3-14 11-22 22-22s19 8 22 22z" fill="#8a6f40"/>' + '<path d="M25 56V44a7 7 0 0 1 14 0v12z" fill="#2a1d0a" stroke="' + ST + '"/><path d="M25 44a7 7 0 0 1 14 0" stroke="#b9ad90" stroke-width="2.4" fill="none"/>' + '<rect x="40" y="40" width="3" height="6" fill="#ffcf6b" stroke="' + ST + '" stroke-width=".6"/>' + bush(12, 50, 4) + bush(52, 50, 3.5); };
-  B.rally = function () { return ground() + '<path d="M4 55l11-17 11 17z" fill="#efe2c0" stroke="' + ST + '"/><path d="M15 38v17" stroke="' + ST + '" stroke-width=".6"/><path d="M38 55l11-17 11 17z" fill="#efe2c0" stroke="' + ST + '"/><path d="M49 38v17" stroke="' + ST + '" stroke-width=".6"/>' + '<path d="M32 4v51" stroke="#4a3010" stroke-width="2.4"/><path d="M33 6h18l-5 6 5 6H33z" fill="#b0322a" stroke="' + ST + '" stroke-width=".7"/><circle cx="41" cy="12" r="2.4" fill="#e2a72e"/>' + '<path d="M26 56l3-4 3 4 3-4 3 4" fill="#e2702a"/><path d="M27 56l5-8 5 8" fill="#ffcf6b" opacity=".8"/>'; };
-  B.marketplace = function () { var s = ground(); [[6, '#c96b2c'], [34, '#2c6aa0']].forEach(function (a) { var x = a[0]; s += '<rect x="' + (x + 1) + '" y="36" width="22" height="16" fill="#e8d6a8" stroke="' + ST + '"/><path d="M' + (x - 1) + ' 36l3-10h20l3 10z" fill="#fff" stroke="' + ST + '"/>'; for (var i = 0; i < 4; i++) s += '<path d="M' + (x + 3 + i * 5) + ' 26h2.6l-.6 10h-3.4z" fill="' + a[1] + '"/>'; s += '<rect x="' + (x + 3) + '" y="42" width="18" height="3" fill="#8c6a2b"/><circle cx="' + (x + 7) + '" cy="40.5" r="2" fill="#e2a72e"/><circle cx="' + (x + 12) + '" cy="40.5" r="2" fill="#b0322a"/><circle cx="' + (x + 17) + '" cy="40.5" r="2" fill="#5fae37"/>'; }); return s + barrel(28, 46) + sack(29, 38); };
-  B.barracks = function () { return ground() + plinth(6, 52) + walls(8, 30, 48, 21, '#e9dcc0', true) + roof(8, 56, 31, 16, '#a3322a') + door(28.5, 41, 7, 10) + '<g stroke="#4a3010" stroke-width="1.2"><path d="M13 34v14M16 34v14M19 34v14"/></g><g fill="#9aa6b0"><path d="M12 33l1-3 1 3zM15 33l1-3 1 3zM18 33l1-3 1 3z"/></g>' + '<circle cx="45" cy="40" r="4" fill="#b0322a" stroke="' + ST + '"/><circle cx="45" cy="40" r="1.4" fill="#e2a72e"/><circle cx="52" cy="44" r="3.4" fill="#2c5d8f" stroke="' + ST + '"/>' + flag(55, 6, '#b0322a', 13); };
-  B.academy = function () { return ground() + plinth(8, 48) + walls(11, 31, 42, 20, '#f6efdc') + [15, 21, 39, 45].map(function (x) { return column(x, 33, 17); }).join('') + door(28.5, 40, 7, 11) + '<rect x="9" y="27" width="46" height="5" fill="#e8dfc8" stroke="' + ST + '"/>' + dome(32, 27, 12, '#6b4fa0') + '<path d="M26 20h12" stroke="#4a3480" stroke-width=".8"/>' + '<rect x="2" y="46" width="7" height="6" fill="#f3e4b0" stroke="' + ST + '" stroke-width=".7"/><path d="M3 48h5M3 50h4" stroke="#8c6a2b" stroke-width=".6"/>'; };
-  B.smithy = function () { return ground() + walls(10, 30, 34, 22, '#a8a091') + '<path d="M10 36h34M10 43h34M18 30v6M30 36v7M22 43v9M36 30v6" stroke="#7d7466" stroke-width=".8"/>' + roof(10, 44, 31, 17, '#5b5f66') + chimney(36, 12, 10) + '<rect x="16" y="38" width="8" height="8" fill="#ff8c2a" stroke="' + ST + '"/><rect x="17" y="39" width="6" height="6" fill="#ffd36b" opacity=".8"/>' + door(30, 42, 7, 10) + '<path d="M46 50h12l-2-3h-3l-1-3h-4l1 3h-3z" fill="#4a4e55" stroke="#2a2a2a" stroke-width=".6"/><rect x="49" y="50" width="5" height="4" fill="#4a4e55"/><path d="M54 40l4 4" stroke="#6b4a24" stroke-width="1.6"/><rect x="56" y="38" width="4" height="3" fill="#7d8a96"/>'; };
-  B.stable = function () { return ground() + walls(8, 30, 48, 22, '#b88a52', true) + '<path d="M4 31l6-13h44l6 13z" fill="#a3322a" stroke="' + ST + '"/><path d="M10 18l4-5h36l4 5z" fill="#b8463a" stroke="' + ST + '"/>' + '<rect x="14" y="36" width="10" height="9" fill="#3a2a10" stroke="' + ST + '"/><path d="M16 45c0-5 2-8 5-9l3 2-1 3-2 0v4z" fill="#7a4a24"/><circle cx="21.5" cy="39" r=".7" fill="#fff"/>' + '<rect x="27" y="38" width="12" height="14" fill="#7a5520" stroke="' + ST + '"/><path d="M27 38l12 14M39 38L27 52" stroke="#5a3a10"/>' + '<rect x="44" y="44" width="12" height="8" rx="2" fill="#e8c55a" stroke="' + ST + '"/><path d="M45 47h10M45 50h10" stroke="#b8982c" stroke-width=".7"/>'; };
-  B.workshop = function () { return ground() + house(8, 32, 20, '#d9c49a', '#7a5a3a', { beams: true }) + '<path d="M44 52V14l14 8" stroke="#6b4a24" stroke-width="2.4" fill="none"/><path d="M58 22v14" stroke="#4a3010" stroke-width=".9"/><rect x="55" y="36" width="6" height="5" fill="#9a8f80" stroke="' + ST + '" stroke-width=".7"/>' + '<g transform="translate(48 46)"><circle r="6" fill="#8a8f96" stroke="#3e4248"/><circle r="2" fill="#3e4248"/>' + [0, 45, 90, 135].map(function (a) { return '<rect x="-1.2" y="-8" width="2.4" height="16" fill="#8a8f96" transform="rotate(' + a + ')"/>'; }).join('') + '<circle r="4.2" fill="#a6abb2"/><circle r="1.6" fill="#3e4248"/></g>'; };
-  B.residence = function () { return ground() + walls(14, 24, 36, 28, '#f6ecd2') + '<path d="M14 37h36" stroke="#cdbb8f" stroke-width="1.2"/>' + roof(14, 50, 25, 9, '#2c5d8f') + win(18, 27) + win(41, 27) + win(18, 40) + win(41, 40) + door(28.5, 41, 7, 11, '#2c5d8f') + bush(8, 51, 5) + bush(56, 51, 4.5) + '<path d="M30 52h4l2 4h-8z" fill="#cbbf98"/>'; };
-  B.palace = function () { return ground(30) + plinth(4, 56) + tower(5, 22, 10, 29, '#efe4c8', '#7a2fa0') + tower(49, 22, 10, 29, '#efe4c8', '#7a2fa0') + walls(15, 28, 34, 23, '#f6edd5') + [19, 25, 36, 42].map(function (x) { return column(x, 31, 19); }).join('') + door(29, 39, 6, 12, '#7a2fa0') + '<rect x="13" y="24" width="38" height="5" fill="#e8dfc8" stroke="' + ST + '"/>' + dome(32, 24, 11, '#e2a72e') + flag(10, 2, '#7a2fa0', 8) + flag(54, 2, '#7a2fa0', 8); };
-  B.townhall = function () { return ground() + '<path d="M6 56h52l-3-4H9z" fill="#d8ccb0" stroke="' + ST + '"/>' + walls(10, 30, 44, 22, '#f6efdc') + [13, 20, 27, 34, 41, 48].map(function (x) { return column(x, 32, 19); }).join('') + roof(10, 54, 31, 18, '#2c5d8f') + '<rect x="28" y="6" width="8" height="12" fill="#f6efdc" stroke="' + ST + '"/><path d="M27 6l5-5 5 5z" fill="#2c5d8f" stroke="' + ST + '"/><path d="M30 12a2 2 0 0 1 4 0v3h-4z" fill="#e2a72e"/>'; };
-  B.heroMansion = function () { return ground() + house(6, 36, 22, '#f1e6c8', '#2f6b3a', { lit: true }) + '<rect x="46" y="44" width="10" height="8" fill="#b9ad90" stroke="' + ST + '"/><rect x="48" y="40" width="6" height="4" fill="#cfc6ae" stroke="' + ST + '" stroke-width=".6"/><circle cx="51" cy="29" r="3" fill="#a6abb2" stroke="#5a5a5a" stroke-width=".6"/><path d="M47 40c0-5 2-8 4-8s4 3 4 8z" fill="#a6abb2" stroke="#5a5a5a" stroke-width=".6"/><path d="M55 25v15" stroke="#5a5a5a" stroke-width="1.2"/><path d="M49 26c0-3 4-3 4 0" fill="#b0322a"/>'; };
-  B.sawmill = function () { return ground() + walls(6, 34, 30, 18, '#b88a52', true) + hip(6, 24, 30, 10, '#8a5a2b') + '<g transform="translate(26 44)"><circle r="7" fill="#c9d1d8" stroke="#5a5a5a"/>' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (a) { return '<path d="M0 -7l1.6 -1.6" stroke="#5a5a5a" transform="rotate(' + a + ')"/>'; }).join('') + '<circle r="1.6" fill="#5a5a5a"/></g>' + [0, 1, 2].map(function (i) { return '<rect x="40" y="' + (46 - i * 5) + '" width="20" height="5" rx="2.5" fill="#8a5a2b" stroke="' + ST + '" stroke-width=".6"/><circle cx="58" cy="' + (48.5 - i * 5) + '" r="2.2" fill="#e0b37a" stroke="' + ST + '" stroke-width=".5"/>'; }).join(''); };
-  B.brickyard = function () { return ground() + '<path d="M8 52V36a14 14 0 0 1 28 0v16z" fill="#b8552a" stroke="' + ST + '"/><path d="M8 40h28M8 46h28M15 36v4M29 36v4M22 40v6M15 46v6M29 46v6" stroke="#7a3a12" stroke-width=".8"/><path d="M17 52v-6a5 5 0 0 1 10 0v6z" fill="#ff8c2a"/>' + smoke(30, 18) + [0, 1, 2, 3].map(function (i) { return '<rect x="' + (40 + (i % 2) * 9) + '" y="' + (46 - Math.floor(i / 2) * 5) + '" width="8" height="5" fill="#d6763a" stroke="#7a3a12" stroke-width=".6"/>'; }).join(''); };
-  B.ironFoundry = function () { return ground() + walls(6, 32, 34, 20, '#8f8a80') + roof(6, 40, 33, 20, '#4a4e55') + chimney(30, 10, 14) + '<rect x="12" y="38" width="10" height="9" fill="#ff8c2a" stroke="' + ST + '"/><rect x="13" y="39" width="8" height="7" fill="#ffd36b" opacity=".85"/>' + '<path d="M44 52l4-8h8l4 8z" fill="#5b636c" stroke="#2a2a2a"/><path d="M46 44l6-10 6 10" fill="#7d8a96" stroke="#2a2a2a" stroke-width=".7"/><path d="M42 50h18" stroke="#e8a030" stroke-width="2"/>'; };
-  B.grainMill = function () { return ground() + '<path d="M22 56l4-34h12l4 34z" fill="#f1e4c3" stroke="' + ST + '"/>' + win(29.5, 34) + door(28.5, 46, 7, 10) + '<path d="M24 22l8-9 8 9z" fill="#cfa92b" stroke="' + ST + '"/><g transform="translate(32 20)">' + [20, 110, 200, 290].map(function (a) { return '<g transform="rotate(' + a + ')"><path d="M0 0L0 -18" stroke="#6b4a24" stroke-width="2"/><rect x="0" y="-17" width="6" height="13" fill="#fff8e2" stroke="#6b4a24" stroke-width=".7"/></g>'; }).join('') + '<circle r="2.4" fill="#6b4a24"/></g>' + sack(8, 48) + sack(14, 49) + sack(48, 48); };
-  B.bakery = function () { return ground() + house(8, 34, 20, '#f1e4c3', '#cfa92b', { beams: true }) + chimney(32, 16, 10) + '<path d="M44 52V42a8 8 0 0 1 16 0v10z" fill="#c96b2c" stroke="' + ST + '"/><path d="M48 52v-6a4 4 0 0 1 8 0v6z" fill="#ff8c2a"/>' + '<ellipse cx="50" cy="55" rx="4" ry="1.8" fill="#c98a3a"/>'; };
-  B.greatWarehouse = function () { return B.warehouse() + '<path d="M5 31h52" stroke="#e2a72e" stroke-width="2"/>' + flag(31, 2, '#e2a72e', 10); };
-  B.greatGranary = function () { return B.granary() + '<path d="M34 22h18" stroke="#e2a72e" stroke-width="2"/>' + flag(43, 0, '#e2a72e', 8); };
-  B.embassy = function () { return ground() + plinth(8, 48) + walls(11, 30, 42, 21, '#f6efdc') + [15, 22, 38, 45].map(function (x) { return column(x, 32, 18); }).join('') + door(28.5, 40, 7, 11) + roof(11, 53, 31, 18, '#2c6aa0') + flag(14, 6, '#b0322a', 12) + flag(32, 2, '#2f8a4b', 14) + flag(50, 6, '#2f5fa0', 12); };
-  B.tournament = function () { return ground(30) + '<ellipse cx="32" cy="44" rx="29" ry="13" fill="#a3322a" stroke="' + ST + '"/><ellipse cx="32" cy="43" rx="24" ry="9" fill="#e8d6a0" stroke="' + ST + '" stroke-width=".7"/>' + [8, 20, 32, 44, 56].map(function (x, i) { return flag(x, 24 + (i % 2) * 2, i % 2 ? '#e2a72e' : '#2c5d8f', 9); }).join('') + '<path d="M20 44h24" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 2"/>'; };
-  B.treasury = function () { return ground() + plinth(8, 48) + walls(12, 26, 40, 25, '#d8ccb0') + '<path d="M12 33h40M12 40h40M20 26v7M32 26v7M44 26v7M26 33v7M38 33v7" stroke="#a89c80" stroke-width=".8"/>' + '<rect x="10" y="22" width="44" height="5" fill="#c9971f" stroke="' + ST + '"/>' + '<path d="M25 51V41a7 7 0 0 1 14 0v10z" fill="#e2a72e" stroke="#8c6a10"/><circle cx="32" cy="45" r="2.2" fill="#8c6a10"/>' + '<g fill="#ffd25a" stroke="#8c6a10" stroke-width=".5"><ellipse cx="6" cy="54" rx="3" ry="1.4"/><ellipse cx="6" cy="52" rx="3" ry="1.4"/><ellipse cx="58" cy="54" rx="3" ry="1.4"/></g>'; };
-  B.tradeOffice = function () { return ground() + house(6, 30, 20, '#f1e4c3', '#9a6a2a', { beams: true }) + '<rect x="40" y="40" width="20" height="8" fill="#a87440" stroke="' + ST + '"/>' + crate(42, 33, 7) + sack(51, 33) + barrel(56, 32) + '<circle cx="44" cy="51" r="3.4" fill="#6b4a24" stroke="' + ST + '"/><circle cx="56" cy="51" r="3.4" fill="#6b4a24" stroke="' + ST + '"/>'; };
-  B.greatBarracks = function () { return B.barracks().replace(/#a3322a/g, '#6e1712') + flag(8, 6, '#e2a72e', 12); };
-  B.greatStable = function () { return B.stable().replace(/#a3322a/g, '#6e1712').replace(/#b8463a/g, '#8a2a20') + flag(32, 2, '#e2a72e', 10); };
-  B.stonemason = function () { return ground() + house(6, 30, 20, '#cfc6ae', '#8a8f96') + '<rect x="40" y="44" width="10" height="8" fill="#d8d0bb" stroke="' + ST + '"/><rect x="50" y="46" width="9" height="6" fill="#cfc6ae" stroke="' + ST + '"/><rect x="44" y="37" width="9" height="7" fill="#e2dccb" stroke="' + ST + '"/><path d="M55 34l5 8" stroke="#6b4a24" stroke-width="2"/><rect x="52" y="31" width="6" height="4" fill="#7d8a96" transform="rotate(30 55 33)"/>'; };
-  B.brewery = function () { return ground() + house(6, 34, 22, '#e5d3a8', '#8a5a2b', { beams: true, lit: true }) + barrel(42, 44) + barrel(49, 44) + barrel(45.5, 36) + '<path d="M54 28h6v7a3 3 0 0 1-6 0z" fill="#e2a72e" stroke="' + ST + '" stroke-width=".7"/><path d="M54 28c1-3 5-3 6 0" fill="#fff"/>'; };
-  B.trapper = function () { return ground() + house(6, 26, 18, '#c9b07a', '#3f6a2c', { beams: true }) + '<g stroke="#6b4a24" stroke-width="1.6"><path d="M38 52l3-14M44 52l1-15M50 52l-1-15M56 52l-3-14"/></g><path d="M37 40h20M37 46h20" stroke="#8a6a32" stroke-width="1"/><path d="M38 38l6 8 6-8 6 8" stroke="#b9ad90" stroke-width=".8" fill="none"/>'; };
-  B.horseTrough = function () { return ground() + '<path d="M10 40V24h44v16" stroke="#6b4a24" stroke-width="2.4" fill="none"/><path d="M6 26l26-10 26 10z" fill="#2c6aa0" stroke="' + ST + '"/>' + '<rect x="8" y="40" width="48" height="13" rx="3" fill="#8a5a2b" stroke="' + ST + '"/><rect x="11" y="42" width="42" height="6" rx="2" fill="#5fa8d8"/><path d="M15 44h8M30 45h10" stroke="#bfe3f7" stroke-width="1"/>' + '<path d="M44 40c0-6 3-10 7-10l3 3-2 3h-2v4z" fill="#7a4a24" stroke="' + ST + '" stroke-width=".6"/>'; };
-  B.wonder = function () { return ground(30) + '<rect x="4" y="46" width="56" height="10" fill="#c9971f" stroke="' + ST + '"/><rect x="10" y="36" width="44" height="10" fill="#d9ad3a" stroke="' + ST + '"/><rect x="16" y="26" width="32" height="10" fill="#e8c55a" stroke="' + ST + '"/><rect x="22" y="16" width="20" height="10" fill="#f3da80" stroke="' + ST + '"/>' + '<path d="M28 56v-8h8v8z" fill="#6d5320"/>' + [10, 18, 46, 54].map(function (x) { return column(x - 2, 47, 8); }).join('') + '<path d="M32 1l3 6 6 .6-4.6 4 1.4 6L32 14.4 26.2 17.6l1.4-6L23 7.6 29 7z" fill="#fff3c4" stroke="#c9971f" stroke-width=".7"/>'; };
-  function wall(col) { var s = ground(30) + '<rect x="3" y="32" width="58" height="22" fill="' + col + '" stroke="' + ST + '"/>'; for (var x = 3; x < 61; x += 10) s += '<rect x="' + x + '" y="26" width="6" height="7" fill="' + col + '" stroke="' + ST + '"/>'; for (var y = 37; y < 54; y += 6) s += '<path d="M3 ' + y + 'h58" stroke="' + sh(col, -0.2) + '" stroke-width=".8"/>'; return s + door(26, 40, 12, 14); }
-  B.cityWall = function () { return wall('#c9bea6'); };
-  B.earthWall = function () { return ground(30) + '<path d="M2 54c4-16 12-22 30-22s26 6 30 22z" fill="#8a6a40" stroke="' + ST + '"/><path d="M6 50c6-10 14-14 26-14s20 4 26 14" stroke="#6f8a3c" stroke-width="3" fill="none"/>'; };
-  B.palisade = function () { var s = ground(30); for (var x = 4; x < 60; x += 5) s += '<path d="M' + x + ' 54V30l2.5-4 2.5 4v24z" fill="#9a6a34" stroke="' + ST + '" stroke-width=".7"/>'; return s + '<path d="M3 38h58M3 48h58" stroke="#6b4a24" stroke-width="1.6"/>'; };
-  function building(id, cls) { var f = B[id] || B.residence; return '<svg class="' + (cls || 'bart') + '" viewBox="0 0 64 64" aria-hidden="true">' + f() + '</svg>'; }
+  };
+  Grid.prototype.svg = function (cls, extra) { return '<svg class="' + cls + '" viewBox="0 0 ' + this.w + ' ' + this.h + '" shape-rendering="crispEdges" aria-hidden="true"' + (extra || '') + '>' + this.body() + '</svg>'; };
+  Grid.prototype.symbol = function (id) { return '<symbol id="' + id + '" viewBox="0 0 ' + this.w + ' ' + this.h + '" shape-rendering="crispEdges">' + this.body() + '</symbol>'; };
 
-  // ---------- units (viewBox 24x24) ----------
-  var TC = { romans: '#b0322a', teutons: '#2f5fa0', gauls: '#2f8a4b', natars: '#4a2a5a' };
-  function helmet(tribe, cx, cy) {
-    if (tribe === 'romans') return '<path d="M' + (cx - 3.2) + ' ' + cy + 'a3.2 3.2 0 0 1 6.4 0z" fill="#b8c0c8" stroke="#3a3a3a" stroke-width=".4"/><path d="M' + (cx - 2.6) + ' ' + (cy - 3.2) + 'q2.6 -2.6 5.2 0" stroke="#d0302a" stroke-width="1.6" fill="none"/>';
-    if (tribe === 'teutons') return '<path d="M' + (cx - 3.2) + ' ' + cy + 'a3.2 3.2 0 0 1 6.4 0z" fill="#8a8f96" stroke="#3a3a3a" stroke-width=".4"/><path d="M' + (cx - 3) + ' ' + (cy - 1) + 'q-2 -1 -1.6 -3.6M' + (cx + 3) + ' ' + (cy - 1) + 'q2 -1 1.6 -3.6" stroke="#efe6d0" stroke-width="1.1" fill="none"/>';
-    if (tribe === 'gauls') return '<path d="M' + (cx - 3.2) + ' ' + cy + 'a3.2 3.2 0 0 1 6.4 0z" fill="#c9a24a" stroke="#3a3a3a" stroke-width=".4"/><path d="M' + (cx - 3) + ' ' + (cy - 1.4) + 'l-2.4 -2.2l1.4 2.8zM' + (cx + 3) + ' ' + (cy - 1.4) + 'l2.4 -2.2l-1.4 2.8z" fill="#fff" stroke="#3a3a3a" stroke-width=".3"/>';
-    return '<path d="M' + (cx - 3.2) + ' ' + cy + 'a3.2 3.2 0 0 1 6.4 0z" fill="#2a1a30" stroke="#000" stroke-width=".4"/><path d="M' + cx + ' ' + (cy - 3.2) + 'v-2.4" stroke="#8a2a40" stroke-width="1.2"/>';
+  // ---------- 8x8 glyphs (one colour, outlined later) ----------
+  var GL = {
+    hammer: ['######..', '######..', '..##....', '..##....', '..##....', '..##....', '..##....', '........'],
+    crate: ['#######.', '#.#.#.#.', '##...##.', '#.#.#.#.', '#..#..#.', '#.#.#.#.', '#######.', '........'],
+    wheat: ['.#.#.#..', '###.###.', '.#####..', '..###...', '...#....', '...#....', '..###...', '........'],
+    coin: ['..###...', '.#####..', '##.#.##.', '##.#.##.', '##...##.', '.#####..', '..###...', '........'],
+    sword: ['......#.', '.....##.', '....##..', '...##...', '#.##....', '.##.....', '#.#.....', '........'],
+    scroll: ['.######.', '#......#', '.#....#.', '.#.##.#.', '.#....#.', '.#.##.#.', '#......#', '.######.'],
+    anvil: ['........', '#######.', '.######.', '..###...', '..###...', '.#####..', '.#####..', '........'],
+    horse: ['....##..', '...####.', '..####..', '.#####..', '######..', '#.#..#..', '#.#..#..', '........'],
+    gear: ['..#.#...', '.#####..', '###.###.', '##...##.', '###.###.', '.#####..', '..#.#...', '........'],
+    home: ['...#....', '..###...', '.#####..', '#######.', '.##.##..', '.##.##..', '.#####..', '........'],
+    crown: ['#..#..#.', '##.#.##.', '#######.', '#######.', '#.#.#.#.', '#######.', '........', '........'],
+    star: ['...#....', '...#....', '#######.', '.#####..', '..###...', '.##.##..', '#.....#.', '........'],
+    shield: ['#######.', '#######.', '###.###.', '###.###.', '.#####..', '..###...', '...#....', '........'],
+    log: ['..####..', '.#....#.', '#..##..#', '#.#..#.#', '#..##..#', '.#....#.', '..####..', '........'],
+    brick: ['#######.', '#..#..#.', '#######.', '#.#..#.#', '#######.', '#..#..#.', '#######.', '........'],
+    ingot: ['........', '..####..', '.######.', '########', '########', '........', '........', '........'],
+    key: ['.##.....', '#..#....', '#..####.', '.##..#.#', '.....#..', '........', '........', '........'],
+    barrel: ['.#####..', '#######.', '#.....#.', '#######.', '#.....#.', '#######.', '.#####..', '........'],
+    trap: ['#.#.#.#.', '#######.', '#.#.#.#.', '#.#.#.#.', '#.#.#.#.', '#######.', '........', '........'],
+    flag: ['#####...', '######..', '#####...', '#.......', '#.......', '#.......', '#.......', '........'],
+    paw: ['.#...#..', '........', '#.#.#.#.', '........', '.#####..', '#######.', '.##.##..', '........'],
+    sack: ['..###...', '...#....', '.#####..', '#######.', '#######.', '#######.', '.#####..', '........'],
+    eye: ['........', '.#####..', '#..#..#.', '#.###.#.', '#..#..#.', '.#####..', '........', '........'],
+    boot: ['.###....', '.###....', '.###....', '.###....', '.#####..', '#######.', '#######.', '........'],
+    clock: ['.#####..', '#..#..#.', '#..#..#.', '#..###.#', '#.....#.', '#.....#.', '.#####..', '........'],
+    cross: ['#.....#.', '.#...#..', '..#.#...', '...#....', '..#.#...', '.#...#..', '#.....#.', '........'],
+    pop: ['..##....', '.####...', '.####...', '..##....', '.####...', '######..', '######..', '........'],
+    gem: ['.#####..', '#.#.#.#.', '#######.', '.#####..', '..###...', '...#....', '........', '........'],
+    house: ['...#....', '..###...', '.#####..', '#######.', '.#####..', '.##.##..', '.##.##..', '........'],
+    tower: ['#.#.#...', '#####...', '.###....', '.#.#....', '.###....', '.###....', '#####...', '........'],
+    tree: ['..##....', '.####...', '######..', '.####...', '######..', '..##....', '..##....', '........']
+  };
+  function glyph(g, x, y, name, col, scale) {
+    var rows = GL[name]; if (!rows) return;
+    scale = scale || 1;
+    for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) if (rows[j][i] === '#') g.rect(x + i * scale, y + j * scale, scale, scale, col);
   }
-  function weapon(kind, x, y) {
-    switch (kind) {
-      case 'spear': return '<path d="M' + x + ' ' + (y + 13) + 'V' + (y - 3) + '" stroke="#6b4a24" stroke-width="1"/><path d="M' + x + ' ' + (y - 5.5) + 'l1.2 2.6h-2.4z" fill="#c9d1d8" stroke="#3a3a3a" stroke-width=".3"/>';
-      case 'pike': return '<path d="M' + x + ' ' + (y + 14) + 'V' + (y - 6) + '" stroke="#4a3010" stroke-width="1.1"/><path d="M' + x + ' ' + (y - 8.5) + 'l1.3 2.8h-2.6z" fill="#c9d1d8"/>';
-      case 'axe': return '<path d="M' + x + ' ' + (y + 10) + 'V' + (y - 1) + '" stroke="#6b4a24" stroke-width="1.1"/><path d="M' + x + ' ' + (y - 1) + 'q3.6 1 3.2 4.6l-3.2 -1.2z" fill="#c9d1d8" stroke="#3a3a3a" stroke-width=".3"/>';
-      case 'club': return '<path d="M' + x + ' ' + (y + 9) + 'L' + (x + 1) + ' ' + (y - 1) + '" stroke="#7a4a24" stroke-width="1.4"/><ellipse cx="' + (x + 1.2) + '" cy="' + (y - 1.8) + '" rx="1.8" ry="2.6" fill="#8a5a2b" stroke="#3a2a10" stroke-width=".3"/>';
-      case 'thorn': return '<path d="M' + x + ' ' + (y + 9) + 'V' + y + '" stroke="#3a2a10" stroke-width="1.2"/><circle cx="' + x + '" cy="' + (y - 1) + '" r="2" fill="#5a5a5a"/><path d="M' + (x - 2.6) + ' ' + (y - 1) + 'h5.2M' + x + ' ' + (y - 3.6) + 'v5.2" stroke="#5a5a5a" stroke-width=".7"/>';
-      case 'lance': return '<path d="M' + (x - 2) + ' ' + (y + 6) + 'L' + (x + 9) + ' ' + (y - 6) + '" stroke="#6b4a24" stroke-width="1"/><path d="M' + (x + 9) + ' ' + (y - 6) + 'l1.6 -2.2-.4 2.8z" fill="#c9d1d8"/>';
-      default: return '<path d="M' + x + ' ' + (y + 6) + 'V' + (y - 3) + '" stroke="#c9d1d8" stroke-width="1.3"/><path d="M' + (x - 1.6) + ' ' + (y + 5) + 'h3.2" stroke="#6b4a24" stroke-width="1"/>';
+
+  // ---------- buildings (32x32) ----------
+  function walls(g, x, y, w, h, col) {
+    g.rect(x, y, w, h, col);
+    g.hline(x, y + h - 1, w, sh(col, -0.22));
+    g.vline(x + w - 1, y, h, sh(col, -0.12));
+  }
+  function gable(g, x, y, w, rh, col) { // roof triangle sitting on (x..x+w) at row y
+    for (var j = 0; j < rh; j++) {
+      var inset = Math.round((rh - 1 - j) * (w / 2 + 1) / rh);
+      g.hline(x - 1 + inset, y - rh + j, w + 2 - inset * 2, j % 2 ? sh(col, -0.15) : col);
+    }
+    g.hline(x - 1, y - 1, w + 2, sh(col, -0.3));
+  }
+  function flatRoof(g, x, y, w, h, col) { g.rect(x - 1, y, w + 2, h, col); g.hline(x - 1, y + h - 1, w + 2, sh(col, -0.3)); for (var i = x; i < x + w; i += 3) g.vline(i, y, h - 1, sh(col, -0.12)); }
+  function door(g, x, y, w, h) { g.rect(x, y, w, h, P.D); g.vline(x + (w >> 1), y, h, P.k); }
+  function win(g, x, y, lit) { g.rect(x, y, 2, 2, lit ? P.O : P.l); }
+  function banner(g, x, y, col, h) { g.vline(x, y, h || 7, P.D); g.rect(x + 1, y, 3, 2, col); g.set(x + 1, y + 2, col); }
+  function crenel(g, x, y, w, col) { for (var i = 0; i < w; i += 2) g.set(x + i, y, col); }
+  function sign(g, x, y, emb, col) { g.rect(x, y, 10, 10, P.p); glyph(g, x + 1, y + 1, emb, col || P.k); }
+  function smoke(g, x, y) { g.set(x, y, '#c8c8c8'); g.set(x + 1, y - 1, '#d8d8d8'); g.set(x, y - 2, '#e0e0e0'); g.set(x + 1, y - 3, '#ececec'); }
+  function finish(g, id) { g.outline(P.k); g.shadow(16, 29, 13, 2); return g; }
+
+  var BSPEC = {
+    main: { t: 'hall', wall: '#d8cfb8', roof: '#a8322a', emb: 'hammer' },
+    warehouse: { t: 'barn', wall: '#a8743a', roof: '#6b4a2a', emb: 'crate' },
+    granary: { t: 'round', wall: '#d8c08a', roof: '#c08a4a', emb: 'wheat' },
+    cranny: { t: 'cranny' },
+    rally: { t: 'rally' },
+    marketplace: { t: 'market' },
+    barracks: { t: 'long', wall: '#a8743a', roof: '#7a2a22', emb: 'sword' },
+    academy: { t: 'dome', wall: '#e8e0c8', roof: '#2f5fa8', emb: 'scroll' },
+    smithy: { t: 'forge', wall: '#8a8f98', roof: '#5a3a22', emb: 'anvil' },
+    stable: { t: 'barn', wall: '#a8743a', roof: '#7a5a2a', emb: 'horse' },
+    workshop: { t: 'forge', wall: '#b88a52', roof: '#5a4a3a', emb: 'gear' },
+    residence: { t: 'house', wall: '#efe4c8', roof: '#c0623a', emb: 'home' },
+    palace: { t: 'palace', wall: '#efe4c8', roof: '#a8322a', emb: 'crown' },
+    townhall: { t: 'dome', wall: '#efe4c8', roof: '#d8b030', emb: 'star' },
+    heroMansion: { t: 'house', wall: '#d8cfb8', roof: '#6a3a8a', emb: 'shield' },
+    sawmill: { t: 'mill', wall: '#a8743a', roof: '#6b4a2a', emb: 'log', acc: P.w },
+    brickyard: { t: 'forge', wall: '#c0623a', roof: '#8a3e22', emb: 'brick' },
+    ironFoundry: { t: 'forge', wall: '#6b6f76', roof: '#3a3a40', emb: 'ingot', hot: true },
+    grainMill: { t: 'windmill', wall: '#e8dcc0', roof: '#a8743a', emb: 'wheat' },
+    bakery: { t: 'forge', wall: '#e8dcc0', roof: '#c08a4a', emb: 'wheat', hot: true },
+    greatWarehouse: { t: 'barn', wall: '#8a5a2b', roof: '#5a3a22', emb: 'crate', big: true },
+    greatGranary: { t: 'round', wall: '#c8a860', roof: '#9a6a30', emb: 'wheat', big: true },
+    cityWall: { t: 'wall', wall: '#a8acb4' },
+    earthWall: { t: 'wall', wall: '#a8743a', earth: true },
+    palisade: { t: 'wall', wall: '#8a5a2b', wood: true },
+    embassy: { t: 'hall', wall: '#efe4c8', roof: '#2f5fa8', emb: 'flag', flags: true },
+    tournament: { t: 'arena' },
+    treasury: { t: 'dome', wall: '#c4c9cf', roof: '#e0b030', emb: 'key' },
+    tradeOffice: { t: 'house', wall: '#d8c08a', roof: '#3f8a3a', emb: 'coin' },
+    greatBarracks: { t: 'long', wall: '#8a5a2b', roof: '#a8322a', emb: 'sword', big: true },
+    greatStable: { t: 'barn', wall: '#8a5a2b', roof: '#a8322a', emb: 'horse', big: true },
+    stonemason: { t: 'forge', wall: '#a8acb4', roof: '#6b6f76', emb: 'hammer' },
+    brewery: { t: 'house', wall: '#a8743a', roof: '#5a3a22', emb: 'barrel' },
+    trapper: { t: 'house', wall: '#8a5a2b', roof: '#3f6f2a', emb: 'trap' },
+    horseTrough: { t: 'trough' },
+    wonder: { t: 'wonder' }
+  };
+  var BCACHE = {};
+  function drawBuilding(id) {
+    var b = BSPEC[id] || BSPEC.residence, g = new Grid(32, 32), big = b.big;
+    switch (b.t) {
+      case 'house':
+        walls(g, 8, 17, 16, 11, b.wall); gable(g, 8, 17, 16, 9, b.roof); door(g, 14, 22, 4, 6); win(g, 10, 20, true); win(g, 20, 20, true);
+        sign(g, 11, 6, b.emb); break;
+      case 'hall':
+        walls(g, 4, 16, 24, 12, b.wall); flatRoof(g, 4, 12, 24, 4, b.roof); g.rect(12, 8, 8, 4, b.roof);
+        for (var i = 6; i < 27; i += 4) g.vline(i, 17, 10, P.p); door(g, 14, 21, 4, 7);
+        banner(g, 15, 1, P.R); if (b.flags) { banner(g, 6, 5, P.U); banner(g, 25, 5, P.N); }
+        glyph(g, 12, 17, b.emb, P.k); break;
+      case 'barn':
+        var bw = big ? 28 : 22, bx = (32 - bw) >> 1;
+        walls(g, bx, 15, bw, 13, b.wall); gable(g, bx, 15, bw, big ? 10 : 9, b.roof);
+        for (var bi = bx + 2; bi < bx + bw - 1; bi += 3) g.vline(bi, 16, 11, sh(b.wall, -0.12));
+        g.rect(13, 19, 6, 9, P.D); g.line(13, 19, 18, 27, P.W); g.line(18, 19, 13, 27, P.W);
+        glyph(g, 12, 7, b.emb, P.p); break;
+      case 'long':
+        var lw = big ? 30 : 26, lx = (32 - lw) >> 1;
+        walls(g, lx, 17, lw, 11, b.wall); flatRoof(g, lx, 13, lw, 4, b.roof);
+        door(g, 14, 21, 4, 7); win(g, lx + 3, 20); win(g, lx + lw - 5, 20);
+        banner(g, lx + 2, 4, P.R, 9); banner(g, lx + lw - 3, 4, P.R, 9); if (big) banner(g, 15, 2, P.o, 11);
+        g.rect(lx + 6, 20, 3, 7, P.p); g.vline(lx + 7, 19, 9, P.A); // weapon rack
+        glyph(g, 12, 4, b.emb, P.k); break;
+      case 'round':
+        var rw = big ? 18 : 14, rx = 16 - (rw >> 1);
+        walls(g, rx, 15, rw, 13, b.wall); for (var ri = 18; ri < 27; ri += 3) g.hline(rx, ri, rw, sh(b.wall, -0.15));
+        for (var rj = 0; rj < 9; rj++) g.hline(16 - Math.round(rj * (rw / 2 + 1) / 9), 6 + rj, Math.round(rj * (rw + 2) / 9) + 1, rj % 2 ? sh(b.roof, -0.15) : b.roof);
+        door(g, 14, 22, 4, 6); glyph(g, 12, 15, b.emb, P.y); break;
+      case 'dome':
+        walls(g, 6, 16, 20, 12, b.wall); for (var di = 8; di < 26; di += 4) g.vline(di, 17, 10, P.m);
+        g.rect(5, 15, 22, 2, sh(b.wall, -0.2)); g.disc(16, 13, 7, 5, b.roof); g.rect(9, 14, 15, 2, b.roof); g.vline(16, 5, 4, P.o);
+        door(g, 14, 22, 4, 6); glyph(g, 12, 9, b.emb, P.p); break;
+      case 'forge':
+        walls(g, 6, 17, 18, 11, b.wall); gable(g, 6, 17, 18, 8, b.roof);
+        g.rect(22, 6, 4, 11, P.X); g.hline(22, 6, 4, P.x); smoke(g, 23, 4);
+        door(g, 9, 21, 5, 7); if (b.hot) g.rect(10, 23, 3, 4, '#ff7a2a');
+        g.rect(16, 21, 6, 6, P.p); glyph(g, 15, 20, b.emb, P.k); break;
+      case 'palace':
+        walls(g, 9, 13, 14, 15, b.wall); gable(g, 9, 13, 14, 6, b.roof);
+        walls(g, 2, 9, 6, 19, b.wall); walls(g, 24, 9, 6, 19, b.wall); crenel(g, 2, 8, 6, b.wall); crenel(g, 24, 8, 6, b.wall);
+        g.rect(2, 6, 6, 2, b.roof); g.rect(24, 6, 6, 2, b.roof); g.disc(16, 5, 3, 2, P.o); g.vline(16, 0, 3, P.o);
+        door(g, 14, 21, 4, 7); win(g, 4, 13, true); win(g, 26, 13, true); win(g, 4, 19, true); win(g, 26, 19, true);
+        glyph(g, 12, 14, b.emb, P.o); break;
+      case 'mill':
+        walls(g, 6, 17, 16, 11, b.wall); gable(g, 6, 17, 16, 8, b.roof);
+        g.disc(25, 20, 5, 5, P.D); g.disc(25, 20, 3, 3, P.W); g.line(20, 20, 30, 20, P.D); g.line(25, 15, 25, 25, P.D);
+        g.rect(2, 26, 28, 2, P.B); g.rect(8, 24, 10, 2, P.W); glyph(g, 10, 17, b.emb, P.p); break;
+      case 'windmill':
+        g.rect(12, 12, 8, 16, b.wall); g.rect(11, 26, 10, 2, sh(b.wall, -0.2)); gable(g, 12, 12, 8, 4, b.roof); door(g, 14, 22, 4, 6);
+        g.line(16, 9, 6, 1, P.W); g.line(16, 9, 26, 1, P.W); g.line(16, 9, 6, 17, P.W); g.line(16, 9, 26, 17, P.W);
+        g.rect(5, 1, 3, 3, P.p); g.rect(25, 1, 3, 3, P.p); g.rect(5, 15, 3, 3, P.p); g.rect(25, 15, 3, 3, P.p); g.rect(15, 8, 2, 2, P.D);
+        glyph(g, 12, 13, b.emb, P.y); break;
+      case 'cranny':
+        g.disc(16, 24, 12, 6, P.G); g.disc(16, 22, 9, 4, P.L); g.rect(13, 20, 6, 6, P.D); g.rect(14, 21, 4, 5, P.k); g.hline(12, 19, 8, P.X);
+        g.rect(6, 25, 2, 2, P.X); g.rect(24, 24, 2, 2, P.X); break;
+      case 'rally':
+        g.disc(16, 24, 13, 5, P.s); g.disc(16, 24, 9, 3, sh(P.s, 0.15));
+        g.vline(16, 3, 21, P.D); g.rect(17, 3, 7, 5, P.R); g.rect(17, 8, 5, 1, P.R); glyph(g, 18, 4, 'cross', P.p, 1);
+        g.line(6, 26, 11, 15, P.W); g.line(26, 26, 21, 15, P.W); g.set(11, 14, P.A); g.set(21, 14, P.A);
+        g.rect(4, 19, 5, 4, P.p); g.set(6, 18, P.p); g.rect(24, 19, 5, 4, P.p); g.set(26, 18, P.p); break;
+      case 'market':
+        for (var mk = 0; mk < 3; mk++) {
+          var mx = 2 + mk * 10, col = [P.R, P.U, P.N][mk];
+          g.rect(mx, 19, 9, 8, P.W); g.rect(mx, 26, 9, 2, P.w);
+          for (var a = 0; a < 9; a++) g.rect(mx + a, 15, 1, 4, a % 2 ? P.p : col);
+          g.rect(mx + 2, 20, 2, 2, [P.Q, P.C, P.A][mk]); g.rect(mx + 5, 21, 2, 2, [P.e, P.Q, P.N][mk]);
+        }
+        glyph(g, 12, 5, 'coin', P.o); break;
+      case 'wall':
+        var wc = b.wall;
+        if (b.wood) { for (var p = 2; p < 30; p += 3) { g.rect(p, 12, 2, 16, p % 2 ? wc : sh(wc, 0.15)); g.set(p, 11, wc); g.set(p + 1, 10, sh(wc, 0.2)); } g.hline(2, 16, 28, P.D); g.hline(2, 23, 28, P.D); }
+        else if (b.earth) { g.disc(16, 24, 14, 6, wc); g.disc(16, 22, 12, 4, sh(wc, 0.15)); for (var st = 4; st < 29; st += 4) { g.line(st, 20, st + 2, 13, P.D); g.set(st + 2, 12, P.Y); } }
+        else { g.rect(2, 13, 28, 15, wc); for (var row = 0; row < 5; row++) for (var col2 = (row % 2) * 3; col2 < 28; col2 += 6) g.rect(2 + col2, 14 + row * 3, 5, 2, sh(wc, row % 2 ? -0.08 : 0.08)); crenel(g, 2, 11, 28, wc); g.rect(2, 12, 28, 1, wc); door(g, 13, 20, 6, 8); }
+        break;
+      case 'arena':
+        g.disc(16, 22, 14, 7, P.W); g.disc(16, 22, 11, 5, P.s); g.disc(16, 22, 3, 2, P.R); g.disc(16, 22, 1, 1, P.m);
+        banner(g, 3, 9, P.R, 10); banner(g, 28, 9, P.U, 10); banner(g, 16, 5, P.o, 9); break;
+      case 'trough':
+        g.rect(5, 19, 22, 8, P.X); g.rect(7, 20, 18, 4, P.B); g.hline(8, 20, 8, P.l); g.rect(5, 26, 22, 2, P.x);
+        glyph(g, 12, 9, 'horse', P.w); break;
+      case 'wonder':
+        g.rect(4, 24, 24, 4, '#c8a040'); g.rect(7, 18, 18, 6, '#d8b048'); g.rect(10, 12, 12, 6, '#e8c050'); g.rect(13, 6, 6, 6, '#f2d060'); g.rect(15, 1, 2, 5, P.O);
+        g.line(4, 24, 13, 6, P.D); g.line(27, 24, 18, 6, P.D); for (var wy = 8; wy < 28; wy += 4) g.hline(3, wy, 26, '#8a5a2b80'); break;
+      default:
+        walls(g, 8, 17, 16, 11, '#efe4c8'); gable(g, 8, 17, 16, 9, '#a8322a'); door(g, 14, 22, 4, 6);
+    }
+    return finish(g, id);
+  }
+  function building(id, cls) {
+    var key = id; if (!BCACHE[key]) BCACHE[key] = drawBuilding(id).svg('%CLS%');
+    return BCACHE[key].replace('%CLS%', cls || 'bart');
+  }
+
+  // ---------- units (20x20) ----------
+  var TR = {
+    romans: { tunic: '#a8322a', trim: '#e0b030', helm: '#d8b030', shield: 'scutum', sc: '#a8322a' },
+    teutons: { tunic: '#2f5fa8', trim: '#8a5a2b', helm: '#8a9098', shield: 'round', sc: '#8a5a2b' },
+    gauls: { tunic: '#3f8a3a', trim: '#e0b030', helm: '#c08a4a', shield: 'round', sc: '#3f8a3a' },
+    natar: { tunic: '#3a3a40', trim: '#9a6ac0', helm: '#1a1a1a', shield: 'kite', sc: '#6a3a8a' }
+  };
+  // h: helmet style, w: weapon, s: shield, m: mount, x: special
+  var USPEC = {
+    r1: { h: 'crest', w: 'sword', s: 1 }, r2: { h: 'crest', w: 'sword', s: 1, heavy: 1 }, r3: { h: 'crest', w: 'spear', s: 1 },
+    r4: { h: 'cap', w: 'spear', m: 'horse', light: 1 }, r5: { h: 'crest', w: 'spear', m: 'horse' }, r6: { h: 'crest', w: 'sword', m: 'horse', s: 1, heavy: 1 },
+    r7: { x: 'ram' }, r8: { x: 'cat' }, r9: { x: 'chief', h: 'laurel' }, r10: { x: 'settler' },
+    t1: { h: 'none', w: 'club' }, t2: { h: 'horn', w: 'spear', s: 1 }, t3: { h: 'horn', w: 'axe', s: 1 },
+    t4: { h: 'cap', w: 'none', m: 'horse', light: 1 }, t5: { h: 'horn', w: 'spear', m: 'horse', s: 1 }, t6: { h: 'horn', w: 'sword', m: 'horse', s: 1, heavy: 1 },
+    t7: { x: 'ram' }, t8: { x: 'cat' }, t9: { x: 'chief', h: 'crown' }, t10: { x: 'settler' },
+    g1: { h: 'cap', w: 'spear', s: 1 }, g2: { h: 'cap', w: 'sword', s: 1 }, g3: { h: 'hood', w: 'none', m: 'horse', light: 1 },
+    g4: { h: 'cap', w: 'spear', m: 'horse' }, g5: { h: 'hood', w: 'staff', m: 'horse' }, g6: { h: 'crest', w: 'sword', m: 'horse', s: 1, heavy: 1 },
+    g7: { x: 'ram' }, g8: { x: 'tre' }, g9: { x: 'chief', h: 'crown' }, g10: { x: 'settler' },
+    n1: { h: 'crest', w: 'spear', s: 1 }, n2: { h: 'horn', w: 'spear', s: 1, heavy: 1 }, n3: { h: 'crest', w: 'sword', s: 1, heavy: 1 },
+    n4: { h: 'cap', w: 'none', m: 'horse', bird: 1 }, n5: { h: 'horn', w: 'axe', m: 'horse' }, n6: { h: 'crest', w: 'spear', m: 'horse', s: 1, heavy: 1 },
+    n7: { x: 'eleph' }, n8: { x: 'ballista' }
+  };
+  var UCACHE = {};
+  function person(g, ox, oy, tr, sp, mounted) {
+    var tun = sp.heavy ? sh(tr.tunic, -0.15) : tr.tunic;
+    // head
+    g.rect(ox + 7, oy + 3, 4, 4, P.f); g.set(ox + 8, oy + 5, P.k); g.set(ox + 10, oy + 5, P.k);
+    // helmet
+    switch (sp.h) {
+      case 'crest': g.rect(ox + 7, oy + 2, 4, 2, tr.helm); g.rect(ox + 7, oy, 4, 2, P.R); break;
+      case 'horn': g.rect(ox + 7, oy + 2, 4, 2, tr.helm); g.set(ox + 6, oy + 1, P.m); g.set(ox + 6, oy + 2, P.m); g.set(ox + 11, oy + 1, P.m); g.set(ox + 11, oy + 2, P.m); break;
+      case 'cap': g.rect(ox + 7, oy + 2, 4, 2, tr.helm); g.set(ox + 9, oy + 1, tr.helm); break;
+      case 'hood': g.rect(ox + 6, oy + 2, 6, 2, tr.tunic); g.vline(ox + 6, oy + 3, 3, tr.tunic); g.vline(ox + 11, oy + 3, 3, tr.tunic); break;
+      case 'crown': g.rect(ox + 7, oy + 2, 4, 1, P.o); g.set(ox + 7, oy + 1, P.o); g.set(ox + 9, oy + 1, P.o); g.set(ox + 10, oy + 1, P.o); g.rect(ox + 7, oy + 3, 4, 1, P.h); break;
+      case 'laurel': g.rect(ox + 7, oy + 2, 4, 1, P.h); g.set(ox + 6, oy + 3, P.N); g.set(ox + 11, oy + 3, P.N); g.hline(ox + 7, oy + 2, 4, P.N); break;
+      default: g.rect(ox + 7, oy + 2, 4, 1, P.h); g.set(ox + 7, oy + 3, P.h);
+    }
+    // body
+    g.rect(ox + 6, oy + 7, 6, mounted ? 4 : 5, tun); g.hline(ox + 6, oy + 7, 6, sh(tun, 0.2)); g.hline(ox + 6, oy + (mounted ? 10 : 10), 6, tr.trim);
+    if (sp.heavy) { g.rect(ox + 7, oy + 8, 4, 2, P.A); }
+    // arms
+    g.vline(ox + 5, oy + 8, 3, P.f); g.vline(ox + 12, oy + 8, 3, P.f);
+    if (!mounted) { g.rect(ox + 7, oy + 12, 2, 4, sh(tun, -0.3)); g.rect(ox + 10, oy + 12, 2, 4, sh(tun, -0.3)); g.hline(ox + 6, oy + 16, 3, P.D); g.hline(ox + 10, oy + 16, 3, P.D); }
+    // weapon in right hand (x≈13)
+    switch (sp.w) {
+      case 'spear': g.vline(ox + 13, oy + 1, 16, P.w); g.set(ox + 13, oy, P.Y); g.set(ox + 13, oy + 1, P.Y); g.set(ox + 12, oy + 1, P.Y); g.set(ox + 14, oy + 1, P.Y); break;
+      case 'sword': g.vline(ox + 13, oy + 3, 6, P.Y); g.hline(ox + 12, oy + 9, 3, P.o); g.set(ox + 13, oy + 10, P.D); break;
+      case 'axe': g.vline(ox + 13, oy + 3, 9, P.w); g.rect(ox + 14, oy + 3, 2, 3, P.Y); g.set(ox + 12, oy + 4, P.Y); break;
+      case 'club': g.vline(ox + 13, oy + 4, 8, P.w); g.rect(ox + 13, oy + 2, 2, 4, P.D); break;
+      case 'staff': g.vline(ox + 13, oy + 1, 16, P.D); g.rect(ox + 12, oy, 3, 2, P.N); break;
+    }
+    // shield on the left arm
+    if (sp.s) {
+      if (tr.shield === 'scutum') { g.rect(ox + 2, oy + 7, 4, 7, tr.sc); g.set(ox + 3, oy + 10, P.o); g.set(ox + 4, oy + 10, P.o); }
+      else if (tr.shield === 'kite') { g.rect(ox + 2, oy + 7, 4, 5, tr.sc); g.rect(ox + 3, oy + 12, 2, 2, tr.sc); }
+      else { g.disc(ox + 4, oy + 10, 2, 3, tr.sc); g.set(ox + 4, oy + 10, P.o); }
     }
   }
-  function shield(tribe, x, y) {
-    var c = TC[tribe] || '#777';
-    if (tribe === 'romans') return '<rect x="' + (x - 2.4) + '" y="' + (y - 3.6) + '" width="4.8" height="7.2" rx="1" fill="' + c + '" stroke="#3a1a10" stroke-width=".4"/><path d="M' + x + ' ' + (y - 3) + 'v6" stroke="#e2a72e" stroke-width=".7"/>';
-    if (tribe === 'gauls') return '<ellipse cx="' + x + '" cy="' + y + '" rx="2.4" ry="3.8" fill="' + c + '" stroke="#1a3a1a" stroke-width=".4"/><circle cx="' + x + '" cy="' + y + '" r=".9" fill="#e2a72e"/>';
-    return '<circle cx="' + x + '" cy="' + y + '" r="3.2" fill="#a87440" stroke="#3a2a10" stroke-width=".4"/><circle cx="' + x + '" cy="' + y + '" r="1" fill="' + c + '"/>';
+  function horse(g, ox, oy, col) {
+    col = col || '#8a5a2b';
+    g.rect(ox + 3, oy + 10, 12, 5, col); g.hline(ox + 3, oy + 10, 12, sh(col, 0.15));
+    g.rect(ox + 14, oy + 6, 3, 5, col); g.rect(ox + 15, oy + 5, 4, 3, col); g.set(ox + 18, oy + 6, P.k); g.vline(ox + 13, oy + 6, 4, P.h);
+    g.vline(ox + 2, oy + 10, 4, P.h);
+    for (var i = 0; i < 4; i++) g.rect(ox + 4 + i * 3 - (i > 1 ? 1 : 0), oy + 15, 1, 4, sh(col, -0.25));
   }
-  function foot(tribe, wpn, opts) {
-    opts = opts || {}; var c = opts.col || TC[tribe] || '#777';
-    var s = '<ellipse cx="12" cy="22.6" rx="6" ry="1.2" fill="#0003"/>' +
-      '<path d="M9.4 22l.8-6h1.4l.4 6zM12 22l.4-6h1.4l.8 6z" fill="#5a4030"/>' +
-      '<path d="M8 17l1-6.4c1-1.4 5-1.4 6 0l1 6.4z" fill="' + c + '" stroke="#2a1a10" stroke-width=".4"/>' +
-      '<path d="M8.6 14.6h6.8" stroke="#6b4a24" stroke-width="1"/>' +
-      '<circle cx="12" cy="7.4" r="2.7" fill="#e9b98d"/>' + helmet(tribe, 12, 7.2);
-    if (opts.cloak) s += '<path d="M8.6 10.6L6 20l3-2z" fill="' + sh(c, -0.3) + '"/>';
-    s += weapon(wpn, 17.4, 9);
-    if (opts.shield !== false) s += shield(tribe, 6.8, 14);
-    return s;
+  function drawUnit(id) {
+    var u = UNIT[id]; if (!u) return null;
+    var g = new Grid(20, 20), sp = USPEC[id];
+    if (u.tribe === 'nature') { drawAnimal(g, id); g.outline(P.k); return g; }
+    var tr = TR[u.tribe] || TR.romans;
+    if (!sp) sp = { h: 'cap', w: 'spear' };
+    switch (sp.x) {
+      case 'ram':
+        g.rect(2, 7, 15, 2, P.D); g.rect(1, 6, 3, 4, P.X); // log with metal head
+        g.line(4, 6, 9, 2, P.W); g.line(15, 6, 10, 2, P.W); g.hline(8, 2, 4, P.W); g.rect(4, 10, 12, 4, P.w);
+        g.disc(6, 15, 2, 2, P.D); g.disc(14, 15, 2, 2, P.D); g.set(6, 15, P.W); g.set(14, 15, P.W); break;
+      case 'cat': case 'tre':
+        g.rect(3, 13, 14, 3, P.w); g.disc(5, 17, 1, 1, P.D); g.disc(15, 17, 1, 1, P.D);
+        g.line(6, 13, 9, 6, P.D); g.line(13, 13, 10, 6, P.D); g.line(9, 8, 17, 1, P.W); g.rect(15, 0, 3, 3, P.X);
+        if (sp.x === 'tre') { g.rect(3, 9, 3, 4, P.x); } break;
+      case 'ballista':
+        g.rect(4, 12, 12, 3, P.w); g.disc(6, 16, 1, 1, P.D); g.disc(14, 16, 1, 1, P.D);
+        g.line(3, 6, 10, 10, P.D); g.line(17, 6, 10, 10, P.D); g.hline(4, 9, 14, P.A); g.set(18, 9, P.Y); break;
+      case 'eleph':
+        drawAnimal(g, 'a10'); g.rect(6, 1, 7, 4, P.v); g.hline(6, 1, 7, P.o); g.vline(9, 0, 1, P.o); break;
+      case 'settler':
+        g.rect(7, 6, 11, 7, P.p); g.hline(7, 6, 11, P.s); g.rect(7, 12, 11, 2, P.w); g.disc(9, 15, 1, 1, P.D); g.disc(16, 15, 1, 1, P.D);
+        person(g, -6, 1, tr, { h: 'none', w: 'none' }); break;
+      case 'chief':
+        person(g, 0, 1, tr, { h: sp.h, w: 'none' }); g.rect(13, 7, 3, 4, P.p); g.hline(13, 7, 3, P.S); g.hline(13, 10, 3, P.S); break;
+      default:
+        if (sp.m) { horse(g, 0, 0, sp.heavy ? '#5a3a22' : (sp.light ? '#c08a4a' : '#8a5a2b')); person(g, -1, -2, tr, sp, true); if (sp.bird) { g.rect(14, 1, 3, 2, P.D); g.set(13, 0, P.D); g.set(17, 0, P.D); g.set(17, 1, P.o); } }
+        else person(g, 1, 1, tr, sp);
+    }
+    g.outline(P.k);
+    return g;
   }
-  function horse(col) { return '<path d="M3 16c0-3 2-4 5-4h7l2-3 2.6.4 1.4 2.6-1.2.8-1.6-.6-.8 3.6v5h-1.4l-.6-3.6h-6.6L7 21H5.6l.2-4z" fill="' + (col || '#8a5a2b') + '" stroke="#3a2a10" stroke-width=".4"/><path d="M3.2 15c-1.2 1-1.6 2.6-1.4 4" stroke="#3a2a10" stroke-width=".9" fill="none"/>'; }
-  function rider(tribe, wpn, opts) {
-    opts = opts || {}; var c = opts.col || TC[tribe] || '#777';
-    return '<ellipse cx="12" cy="22.6" rx="9" ry="1.2" fill="#0003"/>' + horse(opts.horse) + '<path d="M9 13l1-5c1-1 4-1 5 0l.4 5z" fill="' + c + '" stroke="#2a1a10" stroke-width=".4"/><circle cx="12.4" cy="5.2" r="2.3" fill="#e9b98d"/>' + helmet(tribe, 12.4, 5) + (opts.heavy ? '<rect x="8.4" y="12" width="8" height="2.4" fill="' + sh(c, -0.3) + '"/>' : '') + weapon(wpn, 16.6, 8);
-  }
-  function ram(tribe) { return '<ellipse cx="12" cy="22.4" rx="10" ry="1.2" fill="#0003"/><path d="M3 14l4-7h10l4 7z" fill="' + (TC[tribe] || '#777') + '" stroke="#2a1a10" stroke-width=".5"/><path d="M5 11h14" stroke="#0003"/><rect x="1" y="13" width="20" height="3.4" rx="1.6" fill="#8a5a2b" stroke="#3a2a10" stroke-width=".4"/><path d="M21 12.4l2.6 2.3-2.6 2.3z" fill="#7d8a96"/><circle cx="6" cy="19.4" r="2.4" fill="#6b4a24" stroke="#2a1a10" stroke-width=".4"/><circle cx="17" cy="19.4" r="2.4" fill="#6b4a24" stroke="#2a1a10" stroke-width=".4"/>'; }
-  function cat(tribe, fire) { return '<ellipse cx="12" cy="22.4" rx="10" ry="1.2" fill="#0003"/><path d="M3 18h17" stroke="#6b4a24" stroke-width="2.4"/><path d="M8 18l4-8 4 8" fill="none" stroke="#6b4a24" stroke-width="1.4"/><path d="M10 17L21 3" stroke="#8a5a2b" stroke-width="1.6"/><circle cx="21" cy="3" r="2.2" fill="' + (fire ? '#ff8c2a' : '#7d8a96') + '" stroke="#3a2a10" stroke-width=".3"/>' + (fire ? '<circle cx="21" cy="3" r="1" fill="#ffd36b"/>' : '') + '<rect x="11" y="13" width="3" height="3" fill="' + (TC[tribe] || '#777') + '"/><circle cx="5" cy="20.4" r="2" fill="#4a3010"/><circle cx="17" cy="20.4" r="2" fill="#4a3010"/>'; }
-  function chief(tribe, toga) { var c = TC[tribe]; return '<ellipse cx="12" cy="22.6" rx="6" ry="1.2" fill="#0003"/><path d="M8 22l1.4-11c1-1.4 4.2-1.4 5.2 0L16 22z" fill="' + (toga ? '#f6efdc' : c) + '" stroke="#2a1a10" stroke-width=".4"/>' + (toga ? '<path d="M9.6 12l5 9" stroke="#7a2fa0" stroke-width="1.2"/>' : '') + '<circle cx="12" cy="8" r="2.6" fill="#e9b98d"/><path d="M9.4 6l.4-2.4 1.2 1.2 1-1.6 1 1.6 1.2-1.2.4 2.4z" fill="#e2a72e" stroke="#8c6a10" stroke-width=".3"/><path d="M18 4v18" stroke="#4a3010" stroke-width="1"/><path d="M18.4 4h4.4l-1.2 1.8 1.2 1.8h-4.4z" fill="' + c + '"/>'; }
-  function settler(tribe) { return '<ellipse cx="12" cy="22.4" rx="10" ry="1.2" fill="#0003"/><path d="M3 15V10c0-5 16-5 16 0v5z" fill="#f3e8cc" stroke="#5a4218" stroke-width=".5"/><path d="M7 7v8M11 6v9M15 7v8" stroke="#d8c8a0" stroke-width=".6"/><rect x="2" y="14.6" width="18" height="2.6" fill="' + (TC[tribe] || '#777') + '"/><circle cx="6" cy="19.4" r="2.4" fill="#6b4a24" stroke="#2a1a10" stroke-width=".4"/><circle cx="16" cy="19.4" r="2.4" fill="#6b4a24" stroke="#2a1a10" stroke-width=".4"/><path d="M20 15l3 1.6" stroke="#6b4a24"/>'; }
-  function eye(tribe) { return '<ellipse cx="12" cy="22.4" rx="7" ry="1.1" fill="#0003"/><path d="M8 22l1.4-10c1-1.4 4.2-1.4 5.2 0L16 22z" fill="' + sh(TC[tribe], -0.25) + '" stroke="#2a1a10" stroke-width=".4"/><path d="M8.6 9.6c0-4 6.8-4 6.8 0l-1 1.6h-4.8z" fill="' + sh(TC[tribe], -0.4) + '"/><circle cx="12" cy="9.6" r="2" fill="#e9b98d"/><path d="M14 10.6l6-1.4v2z" fill="#c9a24a" stroke="#3a2a10" stroke-width=".3"/>'; }
-  var UA = {
-    r1: function () { return foot('romans', 'sword'); }, r2: function () { return foot('romans', 'spear', { cloak: true }); }, r3: function () { return foot('romans', 'sword', { shield: false, cloak: true }); },
-    r4: function () { return rider('romans', 'none', { horse: '#c9a27a' }); }, r5: function () { return rider('romans', 'sword'); }, r6: function () { return rider('romans', 'lance', { heavy: true, horse: '#4a3424' }); },
-    r7: function () { return ram('romans'); }, r8: function () { return cat('romans', true); }, r9: function () { return chief('romans', true); }, r10: function () { return settler('romans'); },
-    t1: function () { return foot('teutons', 'club', { shield: false }); }, t2: function () { return foot('teutons', 'spear'); }, t3: function () { return foot('teutons', 'axe'); }, t4: function () { return eye('teutons'); },
-    t5: function () { return rider('teutons', 'sword', { horse: '#c9c0b0' }); }, t6: function () { return rider('teutons', 'axe', { heavy: true, horse: '#3a2a20' }); }, t7: function () { return ram('teutons'); }, t8: function () { return cat('teutons'); }, t9: function () { return chief('teutons'); }, t10: function () { return settler('teutons'); },
-    g1: function () { return foot('gauls', 'spear'); }, g2: function () { return foot('gauls', 'sword'); }, g3: function () { return rider('gauls', 'none', { horse: '#c9a27a' }); }, g4: function () { return rider('gauls', 'lance', { horse: '#e8e0d0' }); },
-    g5: function () { return rider('gauls', 'none', { horse: '#8a8f96', col: '#f2ecd8' }); }, g6: function () { return rider('gauls', 'sword', { heavy: true, horse: '#4a3424' }); }, g7: function () { return ram('gauls'); }, g8: function () { return cat('gauls'); }, g9: function () { return chief('gauls'); }, g10: function () { return settler('gauls'); },
-    n1: function () { return foot('natars', 'pike'); }, n2: function () { return foot('natars', 'thorn', { shield: false }); }, n3: function () { return foot('natars', 'sword', { cloak: true }); },
-    n4: function () { return '<path d="M2 10c4-4 7-3 10 1 3-4 6-5 10-1-4 0-6 2-8 5l-2 3-2-3c-2-3-4-5-8-5z" fill="#4a2a5a" stroke="#1a0a20" stroke-width=".4"/><circle cx="12" cy="10.4" r="1.6" fill="#4a2a5a"/><path d="M12 11.6l.9 1-.9.6z" fill="#e2a72e"/>'; },
-    n5: function () { return rider('natars', 'axe', { horse: '#3a2a3a' }); }, n6: function () { return rider('natars', 'lance', { heavy: true, horse: '#2a1a2a' }); },
-    n7: function () { return '<ellipse cx="12" cy="22.4" rx="10" ry="1.2" fill="#0003"/><path d="M3 18c-1-6 2-10 8-10h5c4 0 6 3 6 6v3l-2 4h-1.6l.4-4-1 .2V21h-2v-4H8v4H6v-4z" fill="#8a8f96" stroke="#3a3a3a" stroke-width=".5"/><path d="M20 14c2 2 2 5 0 7" stroke="#8a8f96" stroke-width="1.8" fill="none"/><path d="M19 15l3 1" stroke="#fff" stroke-width="1"/><rect x="7" y="4" width="8" height="5" fill="#4a2a5a" stroke="#1a0a20" stroke-width=".4"/><path d="M7 4l4-2.4 4 2.4" fill="#6b2a40"/>'; },
-    n8: function () { return cat('natars'); },
-    a1: function () { return '<ellipse cx="11" cy="16" rx="6" ry="3.6" fill="#8a8078"/><circle cx="16.6" cy="14.4" r="2.6" fill="#8a8078"/><circle cx="16" cy="12" r="1.3" fill="#d8a0a0"/><circle cx="18" cy="14" r=".5" fill="#000"/><path d="M5 17c-3 0-4 2-3 4" stroke="#c8a0a0" stroke-width=".8" fill="none"/>'; },
-    a2: function () { var s = ''; for (var i = 0; i < 4; i++) { s += '<path d="M10 12L' + (3 + i) + ' ' + (6 + i * 4) + 'l-1 2M14 12L' + (21 - i) + ' ' + (6 + i * 4) + 'l1 2" stroke="#2a2a2a" stroke-width=".9" fill="none"/>'; } return s + '<ellipse cx="12" cy="13" rx="3.6" ry="4.2" fill="#3a2a2a"/><circle cx="12" cy="8.6" r="2.2" fill="#3a2a2a"/><circle cx="11.2" cy="8.2" r=".5" fill="#d02a2a"/><circle cx="12.8" cy="8.2" r=".5" fill="#d02a2a"/>'; },
-    a3: function () { return '<path d="M3 19c3-4 6 2 9-2s5-6 8-3" stroke="#4f8a32" stroke-width="3.2" fill="none" stroke-linecap="round"/><circle cx="20.4" cy="13.6" r="2.2" fill="#3f7428"/><path d="M22 14l1.6.6" stroke="#d02a2a" stroke-width=".6"/>'; },
-    a4: function () { return '<path d="M12 10c-2-3-6-4-10-2 2 1 2 3 1 5 2-1 4 0 5 2 1-2 3-3 4-3 1 0 3 1 4 3 1-2 3-3 5-2-1-2-1-4 1-5-4-2-8-1-10 2z" fill="#3a2a3a"/><circle cx="12" cy="11.6" r="1.8" fill="#3a2a3a"/><path d="M11 10l-.6-1.6M13 10l.6-1.6" stroke="#3a2a3a"/>'; },
-    a5: function () { return '<ellipse cx="11" cy="15" rx="7" ry="4.6" fill="#6b4a34"/><path d="M17 12l5 3-1 3-4-1z" fill="#6b4a34"/><path d="M20.4 17l1.6 1.6" stroke="#fff" stroke-width="1"/><path d="M6 19v3M9 19v3M13 19v3M16 19v3" stroke="#4a3424" stroke-width="1.4"/><path d="M5 11l2-2 1 2" fill="#4a3424"/>'; },
-    a6: function () { return '<path d="M3 13l3 1 7-1 3-3 2-3 1 3 3 1-1 2-3 0-1 3v5h-1.4l-.4-4h-6l-1 4H7.6v-5l-3-1z" fill="#7d8088" stroke="#3a3a3a" stroke-width=".4"/><path d="M3 13c-1 2-1 4 1 5" stroke="#7d8088" stroke-width="1.6" fill="none"/>'; },
-    a7: function () { return '<ellipse cx="11" cy="15" rx="8" ry="5.4" fill="#5a3a22"/><circle cx="18" cy="11" r="3.6" fill="#5a3a22"/><circle cx="17" cy="7.8" r="1.2" fill="#5a3a22"/><circle cx="20.6" cy="11.4" r=".9" fill="#2a1a10"/><path d="M6 19v3M10 19v3M13 19v3M16 19v3" stroke="#3a2412" stroke-width="2"/>'; },
-    a8: function () { return '<path d="M2 15c4-3 10-3 14-2l6-1-1 2-5 1c0 3-6 4-11 3z" fill="#4f6a32" stroke="#2a3a1a" stroke-width=".4"/><path d="M16 13l6 1-5 .8" fill="#e8e0d0"/><path d="M5 17l-1 3M9 17.6l-1 2.6M12 17.4l1 2.6" stroke="#4f6a32" stroke-width="1.2"/><path d="M6 13l1-1.4 1 1.4 1-1.4 1 1.4 1-1.4 1 1.4" stroke="#3a5024" stroke-width=".6" fill="none"/>'; },
-    a9: function () { return '<path d="M3 15c0-3 3-4 6-4h7l2-2 3 1 1 3-2 1-1 2v6h-1.4l-.6-4h-7l-1 4H7.6v-4L4 17c-1 1-2 3-1 5" fill="#e0882a" stroke="#5a3a10" stroke-width=".4"/><path d="M8 11.4l-.6 4M11 11l-.4 4.6M14 11l-.6 4M19 10l-.6 2" stroke="#2a1a10" stroke-width=".9"/>'; },
-    a10: function () { return '<path d="M3 18c-1-6 2-10 8-10h5c4 0 6 3 6 6v3l-2 4h-1.6l.4-4-1 .2V21h-2v-4H8v4H6v-4z" fill="#9a9fa6" stroke="#3a3a3a" stroke-width=".5"/><path d="M20 14c2 2 2 5 0 7" stroke="#9a9fa6" stroke-width="1.8" fill="none"/><path d="M19 15l3 1" stroke="#fff" stroke-width="1"/><circle cx="17" cy="11" r=".7" fill="#000"/><path d="M12 9c-2 0-3 2-2 4" stroke="#7d8288" stroke-width=".8" fill="none"/>'; }
+  // ---------- animals ----------
+  var AN = {
+    a1: ['..........', '..........', '..........', '...xx.....', '..xXXXx...', '.xXXXXXXx.', 'kXXXXXXXXx', '.xx..x..xx'], // rat
+    a2: ['..........', 'z..z..z..z', '.z.zzzz.z.', '..zZZZZz..', 'zzZRZZRZzz', '..zZZZZz..', '.z.zzzz.z.', 'z..z..z..z'], // spider
+    a3: ['..........', '......nn..', '.....nNNk.', '....nN.Rr.', '...nN.....', '.nNNn.....', 'nN.nNNNNn.', '.nNNnnnnN.'], // snake
+    a4: ['x.......x.', 'xx.....xx.', 'xxx.Z.xxx.', 'xxxxZZxxxx', '.xxZRZRxx.', '..xZZZZx..', '...x..x...', '..........'], // bat
+    a5: ['..........', '..DDDDD...', '.DwwwwwD..', 'DwwwwwwwDm', 'DwwwwwwwwD', '.DwwwwwwD.', '..D.D.D.D.', '..D.D.D.D.'], // boar
+    a6: ['........xx', '.......xXk', 'xxxxxxxXX.', 'XXXXXXXXX.', 'XXXXXXXXX.', 'xXXXXXXXx.', '.x.x..x.x.', '.x.x..x.x.'], // wolf
+    a7: ['.ww....ww.', 'wDDDDDDDDw', 'DDDDDDDDDD', 'DDDDDDDDDk', 'DDDDDDDDDD', 'DDDDDDDDDD', '.DD.DD.DD.', '.DD.DD.DD.'], // bear
+    a8: ['..........', '..........', '.......TTT', 'TTTTTTTTTk', 'TgTgTgTgTm', '.TTTTTTTTT', 'T.T....T.T', '..........'], // crocodile
+    a9: ['........QQ', 'QQQQQQQQQk', 'QhQQhQQhQQ', 'QQQhQQhQQm', 'QhQQhQQhQQ', 'QQQQQQQQQ.', '.Q.Q..Q.Q.', '.Q.Q..Q.Q.'], // tiger
+    a10: ['....XXXXXX', '..XXXXXXXk', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXm', 'XXXXXXXXX.', '.XX.XX.XX.', '.XX.XX.X..'] // elephant
   };
-  function unit(id, cls) { var f = UA[id]; if (!f) return ''; return '<svg class="' + (cls || 'ui') + '" viewBox="0 0 24 24" aria-hidden="true">' + f() + '</svg>'; }
+  function drawAnimal(g, id) {
+    var rows = AN[id] || AN.a6;
+    // scale x2 into the 20x20 grid, standing on the ground
+    for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+      var ch = rows[j][i]; if (ch === '.') continue;
+      g.rect(i * 2, 3 + j * 2, 2, 2, P[ch] || ch);
+    }
+    if (id === 'a10') { g.rect(18, 10, 2, 6, P.X); g.set(17, 13, P.m); } // trunk and tusk
+  }
+  function unit(id, cls) {
+    if (!UCACHE[id]) { var g = drawUnit(id); if (!g) return ''; UCACHE[id] = g.svg('%CLS%'); }
+    return UCACHE[id].replace('%CLS%', cls || 'ui');
+  }
 
-  // ---------- map: villages by size, ruins, oases ----------
-  function hut(x, y, s, wallc, roofc) { return '<rect x="' + x + '" y="' + y + '" width="' + (10 * s) + '" height="' + (8 * s) + '" fill="' + wallc + '" stroke="' + ST + '" stroke-width=".8"/><path d="M' + (x - 1.5 * s) + ' ' + (y + .5) + 'L' + (x + 5 * s) + ' ' + (y - 6 * s) + 'L' + (x + 11.5 * s) + ' ' + (y + .5) + 'z" fill="' + roofc + '" stroke="' + ST + '" stroke-width=".8"/><rect x="' + (x + 3.6 * s) + '" y="' + (y + 3.6 * s) + '" width="' + (2.8 * s) + '" height="' + (4.4 * s) + '" fill="#6d4a1c"/>'; }
+  // ---------- map: villages, ruins, oases (32x32) ----------
+  function hut(g, x, y, wallc, roofc, s) {
+    s = s || 1; var w = 6 * s, h = 4 * s;
+    g.rect(x, y, w, h, wallc); g.rect(x + (w >> 1) - 1, y + h - 2, 2, 2, P.D);
+    for (var j = 0; j < 3 * s; j++) g.hline(x - 1 + j, y - 3 * s + j, w + 2 - j * 2, roofc);
+    g.hline(x - 1, y - 1, w + 2, sh(roofc, -0.3));
+  }
+  var VCACHE = {};
   function village(pop, kind) {
-    var ruin = kind === 'ruin', w = ruin ? '#d8d0bb' : '#f3e8cc', r1 = ruin ? '#7a6a52' : (kind === 'mine' ? '#2c5d8f' : '#a3322a'), r2 = ruin ? '#6a5a42' : (kind === 'mine' ? '#b0322a' : '#2c5d8f');
-    var s = '<ellipse cx="32" cy="55" rx="26" ry="6" fill="#00000030"/>';
-    if (pop >= 300) {
-      s += '<path d="M6 54V30h52v24" fill="' + (ruin ? '#b9b2a0' : '#d8ccb0') + '" stroke="' + ST + '"/>';
-      for (var x = 6; x < 58; x += 8) s += '<rect x="' + x + '" y="26" width="5" height="5" fill="' + (ruin ? '#b9b2a0' : '#d8ccb0') + '" stroke="' + ST + '" stroke-width=".6"/>';
-      s += hut(12, 36, 1.2, w, r1) + hut(36, 34, 1.4, w, r2) + '<rect x="28" y="16" width="8" height="20" fill="' + w + '" stroke="' + ST + '"/><path d="M27 16l5-7 5 7z" fill="' + r2 + '" stroke="' + ST + '"/>' + (ruin ? '' : '<path d="M32 9V2" stroke="#4a3010" stroke-width="1.4"/><path d="M32.6 2h8l-2 2.6 2 2.6h-8z" fill="#e2a72e"/>') + '<path d="M28 54V46a4 4 0 0 1 8 0v8z" fill="#4a3010"/>';
-    } else if (pop >= 100) {
-      s += hut(8, 38, 1.4, w, r1) + hut(34, 34, 1.6, w, r2) + hut(24, 46, .9, w, r1) + (ruin ? '' : '<path d="M48 26V12" stroke="#4a3010" stroke-width="1.4"/><path d="M48.6 12h8l-2 2.6 2 2.6h-8z" fill="#e2a72e"/>');
-    } else {
-      s += hut(18, 36, 1.8, w, r1) + (ruin ? '' : '<path d="M48 38v-6" stroke="#4a3010"/><circle cx="48" cy="31" r="4" fill="#4f8a32"/>');
+    var size = pop >= 300 ? 3 : pop >= 100 ? 2 : 1, key = kind + size;
+    if (!VCACHE[key]) {
+      var g = new Grid(32, 32), ruin = kind === 'ruin', wc = ruin ? '#b8b0a0' : P.p, r1 = ruin ? '#7a6a52' : (kind === 'mine' ? P.u : P.r), r2 = ruin ? '#6a5a42' : (kind === 'mine' ? P.r : P.u);
+      if (size === 3) {
+        g.rect(3, 13, 26, 15, ruin ? '#a8a090' : '#c8c0a8'); crenel(g, 3, 12, 26, ruin ? '#a8a090' : '#c8c0a8'); g.rect(5, 16, 22, 10, P.G);
+        hut(g, 7, 21, wc, r1); hut(g, 19, 21, wc, r2); g.rect(14, 7, 4, 14, wc); g.rect(13, 5, 6, 2, r2); if (!ruin) banner(g, 16, 0, P.o, 5);
+      } else if (size === 2) {
+        hut(g, 3, 22, wc, r1); hut(g, 18, 20, wc, r2, 1); hut(g, 10, 14, wc, r1); if (!ruin) banner(g, 26, 9, P.o, 7);
+      } else {
+        hut(g, 9, 18, wc, r1, 2); if (!ruin) { g.rect(25, 17, 2, 6, P.D); g.disc(26, 15, 3, 3, P.T); }
+      }
+      if (ruin) { g.line(4, 28, 10, 24, P.x); g.line(20, 27, 27, 25, P.x); g.set(13, 10, P.x); g.set(22, 9, P.x); }
+      g.outline(P.k); g.shadow(16, 29, 13, 2);
+      VCACHE[key] = g.svg('full');
     }
-    if (ruin) s += '<path d="M10 50l6-4 4 3 6-5 6 6M38 48l5-3 6 4" stroke="#5a5346" stroke-width="1.6" fill="none"/><path d="M14 30l-3 6M50 26l4 5" stroke="#6a6252" stroke-width="2"/>';
-    return '<svg class="full" viewBox="0 0 64 64">' + s + '</svg>';
+    return VCACHE[key];
   }
-  var OASIS_LOOK = {
-    0: '<path d="M8 50l7-14h-4l6-12h-3l6-12 6 12h-3l6 12h-4l7 14z" fill="#2f6b2a"/><path d="M30 46l6-12h-3l5-10 5 10h-3l6 12z" fill="#3c8236"/><path d="M42 50l5-10h-3l4-8 4 8h-3l5 10z" fill="#2a5e24"/>',
-    1: '<path d="M4 50c4-14 10-20 18-20s12 8 16 20z" fill="#b8652e"/><path d="M26 50c4-10 8-14 14-14s10 6 14 14z" fill="#c97a3e"/><path d="M10 44h10M14 38h8M32 44h10" stroke="#8a3e12" stroke-width="1.4"/>',
-    2: '<path d="M4 50l12-24 8 8 10-18 16 34z" fill="#6e7a84"/><path d="M16 26l8 8 10-18 6 12-6 2-4-4-6 6-6-2z" fill="#a8b4be"/><path d="M38 50l8-14 10 14z" fill="#5b6670"/>',
-    3: '<g stroke="#9c7a12" stroke-width="1.4"><path d="M8 50V36M14 50V32M20 50V34M26 50V30M32 50V33"/></g><g fill="#f0cf4a"><ellipse cx="8" cy="34" rx="2" ry="4"/><ellipse cx="14" cy="30" rx="2" ry="4"/><ellipse cx="20" cy="32" rx="2" ry="4"/><ellipse cx="26" cy="28" rx="2" ry="4"/><ellipse cx="32" cy="31" rx="2" ry="4"/></g><path d="M48 52c0-14 2-22 4-26" stroke="#6b4a24" stroke-width="3" fill="none"/><path d="M52 26c-8-4-12 0-12 0 6 0 9 2 12 4zM52 26c4-8 11-7 11-7-4 4-7 7-11 9zM52 26c7-2 12 4 12 4-6-2-9-2-12-2z" fill="#3c8236"/>'
-  };
+  function fieldSprite(g, r, x, y) { // small resource scenery for oases (16x12 area)
+    if (r === 0) { // three pines
+      [[0, 2], [5, 0], [10, 2]].forEach(function (p) {
+        var tx = x + p[0] + 3, ty = y + p[1];
+        var rows = [1, 3, 3, 5, 5, 7];
+        for (var j = 0; j < rows.length; j++) g.hline(tx - (rows[j] >> 1), ty + j, rows[j], j % 2 ? P.t : P.T);
+        g.vline(tx, ty + 6, 2, P.D);
+      });
+    }
+    else if (r === 1) { g.disc(x + 8, y + 8, 7, 4, P.C); g.disc(x + 8, y + 8, 4, 2, P.c); g.rect(x + 1, y + 3, 4, 2, P.e); g.rect(x + 12, y + 2, 4, 2, P.e); }
+    else if (r === 2) { for (var k = 0; k < 7; k++) g.hline(x + 7 - k, y + 2 + k, 2 + k * 2, k < 2 ? P.Y : (k % 2 ? P.X : P.x)); g.rect(x + 6, y + 7, 3, 2, P.k); }
+    else { // wheat ears over a golden field
+      g.spr(x, y, ['...q.....q....q.', '..qQ....qQ...qQ.', '..QQq...QQq..QQq', '..qQ....qQ...qQ.', '..QQq...QQq..QQq', '...y.....y....y.', '...y.....y....y.', 'QQQyQQQQQyQQQQyQ', 'yQQQQyQQQQQyQQQQ', 'QQyQQQQQyQQQQQyQ', 'yyyyyyyyyyyyyyyy']);
+    }
+  }
+  var OCACHE = {};
   function oasis(ot, animals, owned) {
-    var t = OASIS_TYPES[ot], main = t.bonus[0][0], combo = t.bonus.length > 1;
-    var s = '<ellipse cx="34" cy="50" rx="22" ry="8" fill="#3f8fc0"/><ellipse cx="34" cy="48.6" rx="16" ry="4.6" fill="#7cc0e8"/><path d="M24 48h6M38 49h8" stroke="#d6eefa" stroke-width="1"/>' + OASIS_LOOK[main];
-    if (combo) s += '<g transform="translate(46 30) scale(.5)">' + OASIS_LOOK[3] + '</g>';
-    if (ot === 'k50') s += '<g transform="translate(-34 2)"><path d="M48 52c0-14 2-22 4-26" stroke="#6b4a24" stroke-width="3" fill="none"/><path d="M52 26c-8-4-12 0-12 0 6 0 9 2 12 4zM52 26c4-8 11-7 11-7-4 4-7 7-11 9zM52 26c7-2 12 4 12 4-6-2-9-2-12-2z" fill="#4a9a3c"/></g><circle cx="40" cy="20" r="2" fill="#ffe08a"/><circle cx="30" cy="14" r="1.4" fill="#ffe08a"/>';
-    if (owned) s += '<path d="M10 12v14" stroke="#4a3010" stroke-width="1.6"/><path d="M10.6 12h10l-2.6 3 2.6 3h-10z" fill="#2c6aa0"/>';
-    return '<svg class="full" viewBox="0 0 64 64">' + s + '</svg>';
+    var key = ot + (owned ? 'o' : '');
+    if (!OCACHE[key]) {
+      var g = new Grid(32, 32), t = OASIS_TYPES[ot], main = t.bonus[0][0];
+      g.disc(16, 24, 11, 5, P.b); g.disc(16, 23, 9, 3, P.B); g.hline(11, 22, 4, P.l); g.hline(19, 24, 3, P.l);
+      fieldSprite(g, main, 3, 4);
+      if (t.bonus.length > 1) fieldSprite(g, 3, 16, 6);
+      if (ot === 'k50') { g.vline(26, 6, 14, P.w); g.rect(23, 4, 7, 2, P.N); g.set(22, 6, P.N); g.set(30, 6, P.N); }
+      if (owned) banner(g, 3, 16, P.u, 8);
+      g.outline(P.k);
+      OCACHE[key] = g.svg('full');
+    }
+    return OCACHE[key];
   }
   function oasisBadge(ot) {
     return '<span class="obadge">' + OASIS_TYPES[ot].bonus.map(function (b) { return '<i class="ob r' + b[0] + '"><svg viewBox="0 0 24 24"><use href="#i-' + RES[b[0]] + '"/></svg>' + b[1] + '</i>'; }).join('') + '</span>';
   }
-  return { building: building, unit: unit, village: village, oasis: oasis, oasisBadge: oasisBadge, shade: sh };
+
+  // ---------- shared symbols (icons, fields, nav, map) replace the old drawn ones ----------
+  function iconGrid(draw, w, h) { var g = new Grid(w || 12, h || 12); draw(g); g.outline(P.k); return g; }
+  function mono(name, col) { return function (g) { glyph(g, 2, 2, name, col); }; }
+  var SYM = {};
+  // resources
+  SYM['i-wood'] = iconGrid(function (g) { g.rect(1, 4, 10, 3, P.w); g.rect(1, 7, 10, 3, P.W); g.disc(10, 5, 1, 1, P.s); g.disc(10, 8, 1, 1, P.s); g.set(10, 5, P.D); g.set(10, 8, P.D); });
+  SYM['i-clay'] = iconGrid(function (g) { g.rect(1, 7, 5, 3, P.C); g.rect(6, 7, 5, 3, P.c); g.rect(3, 4, 6, 3, P.e); g.hline(1, 9, 10, P.c); });
+  SYM['i-iron'] = iconGrid(function (g) { g.rect(3, 5, 6, 2, P.Y); g.rect(2, 7, 8, 3, P.X); g.hline(2, 9, 8, P.x); });
+  SYM['i-crop'] = iconGrid(function (g) { for (var i = 0; i < 3; i++) { g.vline(3 + i * 3, 5, 6, P.y); g.rect(2 + i * 3, 1 + (i === 1 ? 0 : 1), 3, 4, P.Q); g.set(3 + i * 3, 1 + (i === 1 ? 0 : 1), P.q); } g.hline(2, 8, 8, P.D); });
+  SYM['i-pop'] = iconGrid(mono('pop', '#5a6a8a'));
+  SYM['i-cp'] = iconGrid(mono('star', P.o));
+  SYM['i-star'] = iconGrid(mono('star', P.o));
+  SYM['i-house'] = iconGrid(mono('house', P.C));
+  SYM['i-tower'] = iconGrid(mono('tower', P.X));
+  SYM['i-tree'] = iconGrid(mono('tree', P.T));
+  SYM['i-paw'] = iconGrid(mono('paw', P.p));
+  SYM['i-sword'] = iconGrid(mono('sword', P.Y));
+  SYM['i-shield'] = iconGrid(mono('shield', P.U));
+  SYM['i-scroll'] = iconGrid(mono('scroll', P.p));
+  // emblems keep using the surrounding text colour
+  ['hammer', 'crate', 'wheat', 'coin', 'sword', 'scroll', 'anvil', 'horse', 'gear', 'home', 'crown', 'star', 'shield', 'log', 'brick', 'ingot', 'key', 'barrel', 'trap', 'flag'].forEach(function (n) { SYM['e-' + n] = iconGrid(mono(n, 'currentColor')); });
+  // fields (16x16)
+  function field16(draw) { var g = new Grid(16, 16); draw(g); g.outline(P.k); return g; }
+  SYM['f-wood'] = field16(function (g) { fieldSprite(g, 0, 0, 2); g.rect(4, 14, 6, 1, P.D); });
+  SYM['f-clay'] = field16(function (g) { fieldSprite(g, 1, 0, 3); g.rect(10, 2, 4, 2, P.C); g.rect(11, 0, 3, 2, P.e); });
+  SYM['f-iron'] = field16(function (g) { fieldSprite(g, 2, 0, 3); g.line(11, 2, 14, 5, P.w); g.rect(10, 1, 3, 1, P.Y); });
+  SYM['f-crop'] = field16(function (g) { fieldSprite(g, 3, 0, 3); });
+  // map
+  SYM['m-town'] = (function () { var g = new Grid(32, 32); hut(g, 4, 22, P.p, P.r); hut(g, 18, 20, P.p, P.u); hut(g, 10, 13, P.p, P.r, 2); banner(g, 26, 8, P.o, 8); g.outline(P.k); return g; })();
+  SYM['m-ruin'] = (function () { var g = new Grid(32, 32); hut(g, 6, 20, '#b8b0a0', '#7a6a52', 2); g.line(4, 28, 12, 24, P.x); g.outline(P.k); return g; })();
+  SYM['m-fort'] = (function () { var g = new Grid(32, 32); g.rect(4, 12, 24, 16, P.Z); crenel(g, 4, 11, 24, P.Z); g.rect(2, 7, 6, 21, P.z); g.rect(24, 7, 6, 21, P.z); crenel(g, 2, 6, 6, P.z); crenel(g, 24, 6, 6, P.z); g.rect(13, 20, 6, 8, P.v); banner(g, 15, 0, P.V, 11); win(g, 4, 12, true); win(g, 26, 12, true); g.outline(P.k); return g; })();
+  SYM['m-wonder'] = (function () { var g = new Grid(32, 32); g.rect(4, 24, 24, 4, '#c8a040'); g.rect(7, 18, 18, 6, '#d8b048'); g.rect(10, 12, 12, 6, '#e8c050'); g.rect(13, 6, 6, 6, '#f2d060'); g.rect(15, 1, 2, 5, P.O); g.outline(P.k); return g; })();
+  SYM['m-gem'] = (function () { var g = new Grid(32, 32); for (var j = 0; j < 8; j++) g.hline(16 - (8 - Math.abs(j - 3) * 2) + 4, 6 + j * 2, (8 - Math.abs(j - 3) * 2) * 2 - 8 + 8, 'currentColor'); g.rect(10, 8, 12, 4, 'currentColor'); g.rect(12, 12, 8, 6, 'currentColor'); g.rect(14, 18, 4, 4, 'currentColor'); g.rect(12, 9, 3, 2, '#ffffff99'); g.outline(P.k); return g; })();
+  SYM['m-oasis'] = (function () { var g = new Grid(32, 32); g.disc(16, 22, 11, 5, P.b); g.disc(16, 21, 9, 3, P.B); fieldSprite(g, 0, 8, 4); g.outline(P.k); return g; })();
+  // navigation (16x16)
+  function nav(draw) { var g = new Grid(16, 16); draw(g); g.outline(P.k); return g; }
+  SYM['n-fields'] = nav(function (g) { fieldSprite(g, 3, 0, 1); g.rect(0, 12, 16, 3, P.G); });
+  SYM['n-village'] = nav(function (g) { hut(g, 1, 10, P.p, P.r); hut(g, 9, 8, P.p, P.u); g.rect(0, 14, 16, 1, P.G); });
+  SYM['n-map'] = nav(function (g) { g.rect(1, 2, 14, 12, P.p); g.vline(5, 2, 12, P.s); g.vline(10, 2, 12, P.s); g.line(2, 11, 6, 6, P.B); g.line(6, 6, 9, 9, P.B); g.line(9, 9, 13, 4, P.B); g.set(13, 4, P.R); });
+  SYM['n-rally'] = nav(function (g) { g.vline(5, 1, 13, P.D); g.rect(6, 1, 7, 5, P.R); g.rect(6, 6, 5, 1, P.R); g.rect(2, 13, 12, 2, P.s); });
+  SYM['n-farm'] = nav(function (g) { g.line(2, 2, 13, 13, P.Y); g.line(13, 2, 2, 13, P.Y); g.rect(1, 12, 3, 3, P.D); g.rect(12, 12, 3, 3, P.D); g.rect(5, 9, 6, 6, P.S); g.hline(6, 8, 4, P.D); });
+  SYM['n-quests'] = nav(function (g) { g.rect(3, 1, 10, 14, P.p); for (var i = 4; i < 13; i += 3) g.hline(5, i, 6, P.S); g.line(8, 11, 9, 13, P.n); g.line(9, 13, 13, 8, P.n); });
+  SYM['n-hero'] = nav(function (g) { g.rect(4, 4, 8, 7, P.f); g.rect(3, 1, 10, 4, P.X); g.rect(7, 0, 2, 1, P.R); g.vline(8, 5, 4, P.X); g.rect(3, 11, 10, 4, P.u); g.set(6, 7, P.k); g.set(10, 7, P.k); });
+  SYM['n-culture'] = nav(function (g) { g.rect(5, 2, 6, 2, P.C); g.rect(3, 4, 10, 9, P.C); g.rect(5, 13, 6, 2, P.c); g.hline(3, 7, 10, P.p); g.hline(3, 9, 10, P.c); });
+  SYM['n-arts'] = nav(function (g) { g.rect(4, 2, 8, 2, P.V); g.rect(2, 4, 12, 3, P.V); g.rect(4, 7, 8, 3, P.v); g.rect(6, 10, 4, 2, P.v); g.set(7, 12, P.v); g.rect(4, 3, 2, 2, '#e8d8ff'); });
+  SYM['n-reports'] = nav(function (g) { g.rect(1, 3, 14, 10, P.p); g.line(1, 3, 8, 8, P.S); g.line(14, 3, 8, 8, P.S); g.disc(8, 10, 2, 2, P.R); });
+  SYM['n-empire'] = nav(function (g) { glyph(g, 1, 4, 'crown', P.o, 2); g.rect(1, 3, 14, 1, P.o); });
+  // fallback unit symbols
+  ['inf', 'cav', 'scout', 'ram', 'cat', 'chief', 'settler'].forEach(function (k) {
+    var map = { inf: 'g1', cav: 'g4', scout: 'g3', ram: 'g7', cat: 'g8', chief: 'g9', settler: 'g10' };
+    SYM['u-' + k] = { symbol: function (id) { var g = drawUnit(map[k]); return g ? g.symbol(id) : ''; } };
+  });
+  function install() {
+    if (typeof document === 'undefined') return;
+    var out = '';
+    for (var id in SYM) {
+      var old = document.getElementById(id); if (old && old.parentNode) old.parentNode.removeChild(old);
+      out += SYM[id].symbol(id);
+    }
+    var holder = document.createElement('div');
+    holder.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">' + out + '</svg>';
+    document.body.insertBefore(holder.firstChild, document.body.firstChild);
+  }
+  try { install(); } catch (e) { }
+  function hero(tribe) { // pixel bust of the hero
+    var tr = TR[tribe] || TR.romans, g = new Grid(24, 24);
+    g.rect(0, 0, 24, 24, '#e8d6a8');
+    g.rect(4, 17, 16, 7, tr.tunic); g.hline(4, 17, 16, sh(tr.tunic, 0.2)); g.rect(10, 17, 4, 3, tr.trim);
+    g.rect(8, 7, 8, 9, P.f); g.rect(9, 15, 6, 2, P.F); g.set(10, 11, P.k); g.set(13, 11, P.k); g.hline(10, 14, 4, P.F);
+    g.rect(7, 4, 10, 4, tr.helm); g.vline(7, 8, 4, tr.helm); g.vline(16, 8, 4, tr.helm); g.vline(11, 8, 4, tr.helm); g.vline(12, 8, 4, tr.helm);
+    if (tribe === 'teutons') { g.rect(5, 2, 2, 4, P.m); g.rect(17, 2, 2, 4, P.m); } else g.rect(10, 1, 4, 3, P.R);
+    return g.svg('%CLS%');
+  }
+  return { hero: hero, building: building, unit: unit, village: village, oasis: oasis, oasisBadge: oasisBadge, shade: sh };
 })();

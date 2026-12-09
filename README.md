@@ -20,3 +20,7 @@ It opens full screen like an app and works offline.
 
 On GitHub Pages the game saves in that browser on that device. To move a game between devices, use
 **Empire → Settings → Back up or restore**: copy the save code on one device and load it on the other.
+
+
+## Fonts
+The pixel fonts Pixelify Sans and VT323 are embedded in index.html. Both are licensed under the SIL Open Font License 1.1.

@@ -126,7 +126,7 @@ function toast(r) {
   d.className = r.color || 'b'; d.textContent = r.title;
   d.onclick = function () { UI.tab = 'reports'; UI.openRep = r.id || null; d.remove(); render(); };
   box.appendChild(d);
-  while (box.children.length > 4) box.firstChild.remove();
+  while (box.children.length > (innerWidth < 760 ? 2 : 4)) box.firstChild.remove();
   setTimeout(function () { d.remove(); }, 7000);
 }
 
@@ -152,7 +152,7 @@ function renderTop() {
     '<div class="store" title="Granary capacity"><svg class="ic" viewBox="0 0 24 24" style="color:#b8892a"><use href="#e-wheat"/></svg><b id="grc" class="num"></b></div>' + resItem(3) +
     '<div class="store free" title="Free crop: production minus upkeep"><small>free crop</small><b id="fcrop" class="num"></b></div></div></div>';
   $('bnav').innerHTML = BNAV.map(function (t) { var lab = TABS.find(function (x) { return x[0] === t; })[1]; return '<button class="' + (UI.tab === t ? 'on' : '') + '" data-act="tab" data-tab="' + t + '">' + navIcon(t) + navBadge(t) + '<span>' + lab + '</span></button>'; }).join('') +
-    '<button class="' + (BNAV.indexOf(UI.tab) < 0 ? 'on' : '') + '" data-act="more"><svg class="ni" viewBox="0 0 64 64" aria-hidden="true"><circle cx="16" cy="32" r="6" fill="currentColor"/><circle cx="32" cy="32" r="6" fill="currentColor"/><circle cx="48" cy="32" r="6" fill="currentColor"/></svg>' + (questsReady() || S.hero.free ? '<span class="nb">!</span>' : '') + '<span>More</span></button>';
+    '<button class="' + (BNAV.indexOf(UI.tab) < 0 ? 'on' : '') + '" data-act="more"><svg class="ni" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="2" y="6" width="3" height="3" fill="#5a3a22"/><rect x="7" y="6" width="3" height="3" fill="#5a3a22"/><rect x="12" y="6" width="3" height="3" fill="#5a3a22"/></svg>' + (questsReady() || S.hero.free ? '<span class="nb">!</span>' : '') + '<span>More</span></button>';
   renderSide();
   updateTop();
 }
@@ -246,7 +246,7 @@ function viewFields(v) {
   }).join('');
   return '<div class="grid"><div><div class="board">' + plots + '<button class="center" data-act="tab" data-tab="village"><span><svg viewBox="0 0 64 64"><use href="#m-town"/></svg><span>' + esc(v.name) + '</span></span></button></div>' +
     '<p class="muted boardnote">Click a field to upgrade it. ' + (isCapital(v) ? 'Capital: fields go to level 20.' : 'Fields go to level 10 (20 in a capital with a Palace).') + '</p></div>' +
-    '<div>' + movesBox(v) + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + movesCard(v, true) + '</div></div>';
+    '<div>' + movesBox(v) + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + '</div></div>';
 }
 function goldBtn(act, cost, attrs, label) { return '<button class="small goldb" data-act="' + act + '" ' + (attrs || '') + ' title="Finish right away">' + (label || 'Finish') + ' ' + coin() + (unlimitedGold() ? '' : cost) + '</button>'; }
 function coin() { return '<svg class="ic coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#e2a72e" stroke="#8c6a10" stroke-width="1.5"/><circle cx="12" cy="12" r="5" fill="none" stroke="#8c6a10" stroke-width="1.5"/></svg>'; }
@@ -426,7 +426,7 @@ function trainPanel(v, bid) {
   units.forEach(function (u) {
     var why = canTrain(v, u.id, great), max = why ? 0 : maxTrainable(v, u.id, great);
     h += '<tr><td><span class="uport">' + uIcon(u.id, 'ubig') + '</span><b>' + esc(u.name) + '</b> <small>(' + fmt(v.units[u.id] || 0) + ' here)</small><br>' + unitStats(u) + '<br>' + costHtml(u.cost.map(function (c) { return c * (great ? 3 : 1); }), v) + ' <span class="num">' + dur(trainTime(v, u, great)) + '</span></td><td class="n">' +
-      (why ? '<small class="muted">' + esc(why) + '</small>' : '<div class="row" style="justify-content:flex-end"><input type="number" min="0" id="tr-' + u.id + suf + '" aria-label="Amount of ' + esc(u.name) + '" placeholder="0"><button class="small ghost" style="color:var(--ink)" data-act="trmax" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' data-max="' + max + '">max ' + max + '</button><button class="small" data-act="train" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + '>Train</button></div>') + '</td></tr>';
+      (why ? '<small class="muted">' + esc(why) + '</small>' : '<div class="row" style="justify-content:flex-end"><input type="number" min="0" id="tr-' + u.id + suf + '" aria-label="Amount of ' + esc(u.name) + '" placeholder="0"><button class="small ghost" style="color:var(--ink)" data-act="trmax" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' data-max="' + max + '">max ' + max + '</button><button class="small" data-act="train" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + '>Train</button><button class="small ghost" style="color:var(--ink)" data-act="npctr" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' title="Exchange resources with the NPC merchant and train">NPC</button></div>') + '</td></tr>';
   });
   h += '</table></div>';
   var q = v.train.filter(function (x) { return x.lane === bid; });
@@ -506,6 +506,49 @@ function modalFlEdit(id) {
     '<label class="row" style="margin-top:12px;gap:8px"><input type="checkbox" id="fl-loss"' + (fl.lossOnly !== false ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Only create reports with losses</label>' +
     '<div class="row" style="margin-top:16px"><button class="ghost" style="color:var(--ink)" data-act="close">Cancel</button><span style="flex:1"></span><button class="ghost" style="color:#8a1f1a" data-act="fldelete" aria-label="Delete list">Delete</button><button data-act="flsave">Save</button></div></div>';
 }
+// ---------- NPC merchant for training ----------
+function npcTrainMax(v, uid, great) {
+  var u = UNIT[uid], mul = great ? 3 : 1, cap = capacity(v), tot = v.res.reduce(function (a, b) { return a + b; }, 0);
+  var per = u.cost.reduce(function (a, b) { return a + b; }, 0) * mul, m = Math.floor(tot / per);
+  for (var r = 0; r < 4; r++) if (u.cost[r]) m = Math.min(m, Math.floor(cap[r] / (u.cost[r] * mul)));
+  if (u.k === 'settler' || u.k === 'chief') m = Math.min(m, expansionCapacity(v, u.k));
+  return Math.max(0, m);
+}
+function npcTrainTarget(v, uid, great, n, prio) {
+  var u = UNIT[uid], mul = great ? 3 : 1, cap = capacity(v), tot = Math.floor(v.res.reduce(function (a, b) { return a + b; }, 0));
+  var t = u.cost.map(function (c) { return c * mul * n; }), rest = tot - t.reduce(function (a, b) { return a + b; }, 0);
+  if (prio != null) { var add = Math.min(rest, cap[prio] - t[prio]); t[prio] += add; rest -= add; }
+  // spread what is left evenly, never above storage
+  for (var guard = 0; rest > 0 && guard < 10; guard++) {
+    var open = [0, 1, 2, 3].filter(function (r) { return t[r] < cap[r]; }); if (!open.length) break;
+    var share = Math.floor(rest / open.length) || 1;
+    open.forEach(function (r) { var a = Math.min(share, cap[r] - t[r], rest); t[r] += a; rest -= a; });
+  }
+  return t;
+}
+function modalNpcTrain(m) {
+  var v = cur(), u = UNIT[m.u], mul = m.g ? 3 : 1, have = maxTrainable(v, m.u, m.g), max = npcTrainMax(v, m.u, m.g);
+  if (m.n == null) m.n = max; m.n = Math.max(0, Math.min(max, m.n));
+  var target = m.mode === 'manual' && m.man ? m.man : npcTrainTarget(v, m.u, m.g, m.n, m.prio);
+  var tot = Math.floor(v.res.reduce(function (a, b) { return a + b; }, 0)), sum = target.reduce(function (a, b) { return a + b; }, 0);
+  var radio = function (val, on) { return '<button class="npcdot' + (on ? ' on' : '') + '" data-act="npcprio" data-p="' + val + '" aria-label="' + (val === 'even' ? 'Distribute evenly' : 'Prioritise ' + RES[val]) + '"></button>'; };
+  var h = '<h2>NPC merchant</h2><div class="npcunit">' + uIcon(m.u, 'ubig') + '<b>' + esc(u.name) + '</b><span class="pill">' + fmt(m.n) + '</span></div>' +
+    '<div class="row npccost">' + [0, 1, 2, 3].map(function (r) { return '<span class="pill">' + ic(r) + ' ' + fmt(u.cost[r] * mul) + '</span>'; }).join('') + '</div>' +
+    '<div class="row" style="align-items:center;justify-content:space-between;margin-top:10px"><div>Currently available: <b>' + fmt(have) + '</b><br>Maximum available: <b>' + fmt(max) + '</b></div>' +
+    '<div class="row"><input type="number" id="npcn" min="0" max="' + max + '" value="' + m.n + '" style="width:7em" aria-label="How many to train"><button class="small" data-act="npcmax" title="Maximum">&gt;|</button></div></div>' +
+    '<input type="range" id="npcslider" min="0" max="' + max + '" value="' + m.n + '" style="width:100%;margin:10px 0" aria-label="How many to train">' +
+    '<div class="row" style="margin-bottom:6px"><button class="small' + (m.mode !== 'manual' ? '' : ' ghost') + '" data-act="npcmode" data-m="auto"' + (m.mode !== 'manual' ? '' : ' style="color:var(--ink)"') + '>Automatic distribution</button><button class="small' + (m.mode === 'manual' ? '' : ' ghost') + '" data-act="npcmode" data-m="manual"' + (m.mode === 'manual' ? '' : ' style="color:var(--ink)"') + '>Manual distribution</button></div>';
+  if (m.mode !== 'manual') {
+    h += '<div class="row" style="justify-content:space-between;align-items:center">Distribute remaining resources evenly: ' + radio('even', m.prio == null) + '</div>' +
+      '<p style="margin:8px 0 4px">Or prioritize remaining resources first to:</p><div class="row" style="justify-content:space-between">' + [0, 1, 2, 3].map(function (r) { return '<span class="row" style="gap:6px">' + ic(r) + radio(r, m.prio === r) + '</span>'; }).join('') + '</div>';
+  } else {
+    h += '<p class="muted" style="margin:4px 0">Type the amounts you want after the exchange. They must add up to ' + fmt(tot) + ' and cover the troops.</p><div class="row">' + [0, 1, 2, 3].map(function (r) { return '<label class="row" style="gap:4px">' + ic(r) + '<input type="number" class="npcman" data-r="' + r + '" value="' + target[r] + '" style="width:7em"></label>'; }).join('') + '</div>' +
+      '<p class="' + (sum === tot ? 'muted' : 'err') + '">Total ' + fmt(sum) + ' / ' + fmt(tot) + '</p>';
+  }
+  h += '<div class="box" style="margin-top:10px"><small>After the exchange:</small><div class="row">' + [0, 1, 2, 3].map(function (r) { return '<span>' + ic(r) + ' ' + fmt(target[r]) + '</span>'; }).join('') + '</div></div>' +
+    msgHtml() + '<div class="row" style="justify-content:center;margin-top:12px"><button data-act="npcredeem"' + (m.n > 0 ? '' : ' disabled') + '>Redeem ' + coin() + GOLD_NPC + '</button></div><p class="muted" style="text-align:center;margin:6px 0 0"><small>Current gold: ' + fmt(S.gold) + '. Exchanges resources and starts training; training time is not changed.</small></p>';
+  return h;
+}
 function renderModal() {
   var box = $('modal');
   if (!UI.modal) { box.innerHTML = ''; return; }
@@ -514,6 +557,7 @@ function renderModal() {
   else if (m.kind === 'slot') body = v.b[m.s] ? modalBuilding(v, m.s) : modalNew(v, m.s);
   else if (m.kind === 'sim') body = modalSim();
   else if (m.kind === 'fledit') body = modalFlEdit(m.fl);
+  else if (m.kind === 'npctrain') body = modalNpcTrain(m);
   else if (m.kind === 'confirm') body = '<h2>' + esc(m.title) + '</h2><p>' + esc(m.text) + '</p><div class="row"><button class="red" data-act="' + m.act + '">' + esc(m.yes) + '</button><button class="ghost" style="color:var(--ink)" data-act="close">Cancel</button></div>';
   var scroll = box.querySelector('.modalwrap') ? box.querySelector('.modalwrap').scrollTop : 0;
   box.innerHTML = '<div class="modalwrap" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true"><button class="x" data-act="close" aria-label="Close">×</button>' + body + '</div></div>';
@@ -819,10 +863,7 @@ function oasisFinder(v, lists) {
 }
 
 // ---------- hero ----------
-function heroSvg() {
-  var c = { romans: '#b0322a', teutons: '#3f6fa8', gauls: '#3a8a4c' }[S.tribe];
-  return '<svg class="hero-pic" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="58" fill="#e8dcb3"/><path d="M22 118c2-26 18-40 38-40s36 14 38 40z" fill="' + c + '"/><circle cx="60" cy="54" r="20" fill="#e9b98d"/><path d="M38 52c0-16 10-26 22-26s22 10 22 26h-8l-2-10H48l-2 10z" fill="#8a8f96"/><path d="M58 14h4l6 14H52z" fill="' + c + '"/><path d="M60 40v18" stroke="#6b7076" stroke-width="4"/><circle cx="53" cy="56" r="2" fill="#2a1a10"/><circle cx="67" cy="56" r="2" fill="#2a1a10"/></svg>';
-}
+function heroSvg() { return ART.hero(S.tribe).replace('%CLS%', 'hero-pic'); }
 function itemIcon(it) {
   var slot = ITEMS[it.k].slot, g = { helmet: 'shield', body: 'shield', right: 'sword', left: 'shield', shoes: 'star', horse: 'star' }[slot];
   return '<span class="itm t' + it.tier + '">' + sym(g) + '</span>';
@@ -1257,6 +1298,16 @@ var A = {
     c.slice(0, 10).forEach(function (t) { fl.entries.push({ id: nid(), x: t.x, y: t.y, u: copy(u) }); });
     done(null, 'Added ' + Math.min(10, c.length) + ' targets');
   },
+  npctr: function (d) { UI.msg = null; UI.modal = { kind: 'npctrain', u: d.u, g: !!d.g, n: null, mode: 'auto', prio: null }; renderModal(); },
+  npcmax: function () { var m = UI.modal; m.n = npcTrainMax(cur(), m.u, m.g); m.man = null; renderModal(); },
+  npcprio: function (d) { var m = UI.modal; m.prio = d.p === 'even' ? null : +d.p; renderModal(); },
+  npcmode: function (d) { var m = UI.modal; m.mode = d.m; m.man = d.m === 'manual' ? npcTrainTarget(cur(), m.u, m.g, m.n, m.prio) : null; renderModal(); },
+  npcredeem: function () {
+    var m = UI.modal, v = cur(), u = UNIT[m.u], mul = m.g ? 3 : 1, target = m.mode === 'manual' ? m.man : npcTrainTarget(v, m.u, m.g, m.n, m.prio);
+    for (var r = 0; r < 4; r++) if (target[r] < u.cost[r] * mul * m.n) { UI.msg = 'The ' + RES[r] + ' amount does not cover ' + m.n + ' ' + u.name; UI.msgOk = false; return renderModal(); }
+    var why = npcTrade(v, target); if (why) { UI.msg = why; UI.msgOk = false; return renderModal(); }
+    why = train(v, m.u, m.n, m.g); UI.modal = null; done(why, 'Exchanged and training ' + m.n + ' ' + u.name);
+  },
   feedit: function (d) { UI.feEdit = +d.e || null; render(); },
   fesave: function (d) {
     var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl && fl.entries.find(function (e) { return e.id === +d.e; }); if (!en) return;
@@ -1395,6 +1446,17 @@ function npcLeft() {
 document.addEventListener('input', function (ev) {
   var el = ev.target;
   if (el.classList.contains('npc')) return npcLeft();
+  if ((el.id === 'npcn' || el.id === 'npcslider') && UI.modal && UI.modal.kind === 'npctrain') {
+    var nm = UI.modal; nm.n = Math.max(0, Math.floor(+el.value || 0)); nm.man = null;
+    var keep = el.id; renderModal(); var back = $(keep); if (back) { back.focus(); if (keep === 'npcn') { try { back.setSelectionRange(99, 99); } catch (e) { } } }
+    return;
+  }
+  if (el.classList.contains('npcman') && UI.modal && UI.modal.kind === 'npctrain') {
+    var mm = UI.modal; mm.man = mm.man || [0, 0, 0, 0]; mm.man[+el.dataset.r] = Math.max(0, Math.floor(+el.value || 0));
+    var tot = Math.floor(cur().res.reduce(function (a, b) { return a + b; }, 0)), sum = mm.man.reduce(function (a, b) { return a + b; }, 0);
+    var tp = document.querySelector('.modal p.err, .modal p.muted:last-of-type'); 
+    return;
+  }
   if (el.classList.contains('sf')) {
     var f = UI.send;
     if (el.id === 'sx') f.x = el.value; else if (el.id === 'sy') f.y = el.value; else if (el.id === 'stype') f.type = el.value;
@@ -1454,7 +1516,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-09-4";
+var BUILD_V = "2026-12-09-5";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
