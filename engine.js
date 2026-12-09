@@ -777,14 +777,27 @@ function attackArrive(m, v, t) {
   if (t.t !== 'oasis') S.intel[key(m.x, m.y)] = { t: S.now, units: copy(defUnits), wall: t.wall || 0 };
   var color = !won ? 'r' : (sumUnits(attLost) || (m.hero && !heroAlive) ? 'y' : 'g');
   var full = loot && carryCap > 0 && (loot[0] + loot[1] + loot[2] + loot[3]) >= carryCap * 0.95;
+  // always say why units were lost
+  var lostN = sumUnits(attLost);
+  if (lostN || (m.hero && !heroAlive)) {
+    var defTxt = Object.keys(defBefore).filter(function (k) { return defBefore[k] > 0; }).map(function (k) { return Math.round(defBefore[k]) + ' ' + UNIT[k].name; }).join(', ') || 'no troops';
+    var why = (lostN ? lostN + ' of your ' + sumUnits(attBefore) + ' troops died ' : 'Your hero died ') + (won ? 'winning the fight against ' : 'and lost the fight against ') + defTxt + (wall ? ' behind a level ' + wall + ' wall' : '') + '.';
+    if (!won) why += ' The defenders were stronger: send more troops (use Needed in the farm list) or the Simulator first.';
+    else if (raid) why += ' A raid always loses some units when the defenders are strong; send more troops so fewer die.';
+    notes.unshift('Why: ' + why);
+  }
+  // farm-list raids that went perfectly make no report; anything with losses is a normal report
+  var ffl = m.fe ? farmListOf(m.fe) : null;
+  if (m.fe && color === 'g' && (!ffl || ffl.lossOnly !== false)) { markFarm(m.fe, color, loot, full, false); return sendReturn(m, survivors, extra); }
   report({
-    kind: m.fe ? 'farm' : (raid ? 'raid' : 'attack'), color: color, title: (v ? v.name : 'Your troops') + (raid ? ' raids ' : ' attacks ') + label,
+    kind: m.fe && color === 'g' ? 'farm' : (raid ? 'raid' : 'attack'), farm: !!m.fe, color: color, title: (v ? v.name : 'Your troops') + (raid ? ' raids ' : ' attacks ') + label + (m.fe && lostN ? ' (farm list, ' + lostN + ' lost)' : ''),
     att: { name: v ? v.name : '', units: attBefore, lost: attLost, hero: m.hero },
     def: [{ name: t.t === 'oasis' ? 'Oasis animals' : (t.name || 'Defenders'), units: defBefore, lost: defLost }], loot: loot, cap: carryCap, notes: notes
   });
   if (m.fe) markFarm(m.fe, color, loot, full, !sumUnits(survivors) && !(m.hero && heroAlive));
   sendReturn(m, survivors, extra);
 }
+function farmListOf(feId) { return S.farmLists.find(function (fl) { return fl.entries.some(function (e) { return e.id === feId; }); }) || null; }
 function markFarm(feId, color, loot, full, wiped) {
   S.farmStat = S.farmStat || { sent: 0, loot: 0 };
   if (loot) S.farmStat.loot += loot.reduce(function (a, b) { return a + b; }, 0);
@@ -1292,7 +1305,9 @@ function sendFarmList(fl) {
   var sent = 0, skipped = 0;
   fl.entries.forEach(function (en) {
     if (en.off) return;
-    var why = sendTroops(v, en.x, en.y, en.u, 'raid', { fe: en.id });
+    if (!sumUnits(en.u)) { skipped++; return; }
+    // the full set troop count goes, or nothing (never a partial raid)
+    var why = sendTroops(v, en.x, en.y, copy(en.u), 'raid', { fe: en.id });
     if (why) skipped++; else sent++;
   });
   fl.lastSent = S.now;

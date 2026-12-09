@@ -496,6 +496,16 @@ function oasisPanel(v) {
   return '<h3>Oases</h3><p>Slots: <b>' + oasesOwned(v) + '</b> used of ' + oasisSlots(v) + ' (levels 10, 15, 20). To annex, clear the animals, then win a normal attack that includes your hero.</p>' +
     (own.length ? '<table>' + own.join('') + '</table>' : '') + (near.length ? '<h3>Within reach (3 fields)</h3><div class="scroll"><table>' + near.join('') + '</table></div>' : '<p class="muted">No free oases within 3 fields.</p>');
 }
+function modalFlEdit(id) {
+  var fl = S.farmLists.find(function (f) { return f.id === id; }); if (!fl) return '<p>List not found.</p>';
+  var def = fl.def || {};
+  return '<h2>Edit farm list</h2><div class="fledit"><label class="fl-f"><span>List name</span><input id="fl-name" maxlength="30" value="' + esc(fl.name) + '"></label>' +
+    '<label class="fl-f"><span>Select village</span><select id="fl-vid">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === fl.vid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+    '<h3 style="margin:14px 0 2px">Set default troops</h3><p class="muted" style="margin:0 0 8px">These troops will be pre-filled in a new entry.</p>' +
+    '<div class="fl-grid">' + raidUnits().map(function (u) { return '<label class="row" style="gap:6px" title="' + esc(u.name) + '">' + uIcon(u.id) + '<input type="number" min="0" class="fldef" data-u="' + u.id + '" value="' + (def[u.id] || 0) + '" aria-label="' + esc(u.name) + '"></label>'; }).join('') + '</div>' +
+    '<label class="row" style="margin-top:12px;gap:8px"><input type="checkbox" id="fl-loss"' + (fl.lossOnly !== false ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Only create reports with losses</label>' +
+    '<div class="row" style="margin-top:16px"><button class="ghost" style="color:var(--ink)" data-act="close">Cancel</button><span style="flex:1"></span><button class="ghost" style="color:#8a1f1a" data-act="fldelete" aria-label="Delete list">Delete</button><button data-act="flsave">Save</button></div></div>';
+}
 function renderModal() {
   var box = $('modal');
   if (!UI.modal) { box.innerHTML = ''; return; }
@@ -503,6 +513,7 @@ function renderModal() {
   if (m.kind === 'field') body = modalField(v, m.i);
   else if (m.kind === 'slot') body = v.b[m.s] ? modalBuilding(v, m.s) : modalNew(v, m.s);
   else if (m.kind === 'sim') body = modalSim();
+  else if (m.kind === 'fledit') body = modalFlEdit(m.fl);
   else if (m.kind === 'confirm') body = '<h2>' + esc(m.title) + '</h2><p>' + esc(m.text) + '</p><div class="row"><button class="red" data-act="' + m.act + '">' + esc(m.yes) + '</button><button class="ghost" style="color:var(--ink)" data-act="close">Cancel</button></div>';
   var scroll = box.querySelector('.modalwrap') ? box.querySelector('.modalwrap').scrollTop : 0;
   box.innerHTML = '<div class="modalwrap" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true"><button class="x" data-act="close" aria-label="Close">×</button>' + body + '</div></div>';
@@ -756,7 +767,7 @@ function planCell(v, x, y, uid, flId, eId) {
 function secsText(s) { return s < 60 ? s + ' s' : s % 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : (s / 60) + ' min'; }
 function viewFarm(v) {
   var lists = S.farmLists.filter(function (f) { return f.vid === v.id; });
-  var h = '<div class="card"><h2>Farm lists — ' + esc(v.name) + '</h2><p class="muted">A list raids every target at once, either when you press Send all or by itself on a timer you set, down to 10 seconds. It keeps running while this page is closed. Targets whose last raid is still on the road are skipped. The <b>Needed</b> column works out how many troops win with at most 5% losses and carry home everything there.</p>' +
+  var h = '<div class="card"><h2>Farm lists — ' + esc(v.name) + '</h2><p class="muted">A list raids every target at once, either when you press Send all or by itself on a timer you set, down to 10 seconds. It keeps running while this page is closed. Every target gets its set troops each time, even while earlier raids are on the road; a target is skipped only when not enough troops are home. The <b>Needed</b> column works out how many troops win with at most 5% losses and carry home everything there.</p>' +
     '<div class="row"><input id="flname" placeholder="List name" aria-label="New list name" maxlength="30"><button data-act="newlist">Create list</button></div>' + msgHtml() + '</div>';
   var ru = raidUnits();
   lists.forEach(function (fl) {
@@ -764,16 +775,16 @@ function viewFarm(v) {
     var rows = fl.entries.map(function (en) {
       var t = tileAt(en.x, en.y), busy = farmEntryBusy(en), last = en.last;
       var goN = 0, backN = 0; S.moves.forEach(function (m) { if (m.fe === en.id) { if (m.type === 'return') backN++; else goN++; } });
-      return '<tr' + (en.off ? ' style="opacity:.5"' : '') + '><td>' + esc(tileLabel(t, en.x, en.y)) + (goN || backN ? '<br><small class="muted">' + goN + ' going · ' + backN + ' returning</small>' : '') + '</td><td class="n num">' + dist(v.x, v.y, en.x, en.y).toFixed(1) + '</td><td>' + unitList(en.u) + '</td><td>' + planCell(v, en.x, en.y, pu, fl.id, en.id) + '</td><td>' + (last ? '<span class="dot ' + last.c + '"></span> ' + fmt(last.loot) + (last.full ? ' <span class="pill gold" style="font-size:11px;padding:0 6px">full</span>' : '') + '<br><small class="muted">' + ago(last.t) + '</small>' : '<small class="muted">never</small>') + (en.n ? '<br><small>Total <b class="num">' + fmt(en.tot) + '</b> · ' + en.n + ' raid' + (en.n === 1 ? '' : 's') + '</small>' : '') + (busy ? '<br><small>on the road</small>' : '') + '</td>' + (en.off && en.lost ? '<td><small class="err">Paused: last raid wiped out ' + ago(en.lost) + '</small></td>' : '<td></td>') + '<td class="n" style="white-space:nowrap"><button class="small ghost" data-act="simfarm" data-fl="' + fl.id + '" data-e="' + en.id + '" title="Simulate this raid">Sim</button> <button class="small ghost" style="color:var(--ink)" data-act="fetoggle" data-fl="' + fl.id + '" data-e="' + en.id + '">' + (en.off ? 'Enable' : 'Pause') + '</button> <button class="small ghost" style="color:var(--ink)" data-act="fedel" data-fl="' + fl.id + '" data-e="' + en.id + '" aria-label="Remove">✕</button></td></tr>';
+      return '<tr' + (en.off ? ' style="opacity:.5"' : '') + '><td>' + esc(tileLabel(t, en.x, en.y)) + (goN || backN ? '<br><small class="muted">' + goN + ' going · ' + backN + ' returning</small>' : '') + '</td><td class="n num">' + dist(v.x, v.y, en.x, en.y).toFixed(1) + '</td><td>' + (UI.feEdit === en.id ? '<div class="row" style="gap:6px">' + ru.map(function (un) { return '<label class="row" style="gap:3px" title="' + esc(un.name) + '">' + uIcon(un.id) + '<input type="number" min="0" class="feed" data-u="' + un.id + '" value="' + (en.u[un.id] || '') + '" style="width:4.5em"></label>'; }).join('') + '</div><div class="row" style="margin-top:4px"><button class="small" data-act="fesave" data-fl="' + fl.id + '" data-e="' + en.id + '">Save</button><button class="small ghost" style="color:var(--ink)" data-act="feedit" data-e="0">Cancel</button></div>' : unitList(en.u) + ' <button class="small ghost" style="color:var(--ink)" data-act="feedit" data-e="' + en.id + '" title="Change the troops for this target">Edit</button>') + '</td><td>' + planCell(v, en.x, en.y, pu, fl.id, en.id) + '</td><td>' + (last ? '<span class="dot ' + last.c + '"></span> ' + fmt(last.loot) + (last.full ? ' <span class="pill gold" style="font-size:11px;padding:0 6px">full</span>' : '') + '<br><small class="muted">' + ago(last.t) + '</small>' : '<small class="muted">never</small>') + (en.n ? '<br><small>Total <b class="num">' + fmt(en.tot) + '</b> · ' + en.n + ' raid' + (en.n === 1 ? '' : 's') + '</small>' : '') + (busy ? '<br><small>on the road</small>' : '') + '</td>' + (en.off && en.lost ? '<td><small class="err">Paused: last raid wiped out ' + ago(en.lost) + '</small></td>' : '<td></td>') + '<td class="n" style="white-space:nowrap"><button class="small ghost" data-act="simfarm" data-fl="' + fl.id + '" data-e="' + en.id + '" title="Simulate this raid">Sim</button> <button class="small ghost" style="color:var(--ink)" data-act="fetoggle" data-fl="' + fl.id + '" data-e="' + en.id + '">' + (en.off ? 'Enable' : 'Pause') + '</button> <button class="small ghost" style="color:var(--ink)" data-act="fedel" data-fl="' + fl.id + '" data-e="' + en.id + '" aria-label="Remove">✕</button></td></tr>';
     }).join('');
     var fa = UI.fadd[fl.id] || {}, secs = farmSecs(fl);
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2>' + esc(fl.name) + ' <small class="muted">(' + fl.entries.length + ')</small>' + (fl.tot ? ' <small class="pill gold" style="font-size:13px">' + ic(0) + ' ' + fmt(fl.tot) + ' looted</small>' : '') + '</h2><div class="row"><button data-act="fsend" data-fl="' + fl.id + '">Send all</button><button class="small ghost" style="color:var(--ink)" data-act="fdel" data-fl="' + fl.id + '">Delete list</button></div></div>' +
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><h2>' + esc(fl.name) + ' <small class="muted">(' + fl.entries.length + ')</small>' + (fl.tot ? ' <small class="pill gold" style="font-size:13px">' + ic(0) + ' ' + fmt(fl.tot) + ' looted</small>' : '') + '</h2><div class="row"><button data-act="fsend" data-fl="' + fl.id + '">Send all</button><button class="small ghost" style="color:var(--ink)" data-act="fledit" data-fl="' + fl.id + '">Edit list</button></div></div>' + (sumUnits(fl.def || {}) ? '<p class="muted" style="margin:0 0 6px"><small>Default troops for new targets: </small>' + unitList(fl.def) + '</p>' : '<p class="muted" style="margin:0 0 6px"><small>No default troops set. Use <b>Edit list</b> to choose what new targets get.</small></p>') + '' +
       '<div class="box"><label class="row" style="margin-bottom:6px"><input type="checkbox" data-act="fstop" data-fl="' + fl.id + '"' + (fl.stopOnLoss !== false ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Pause a target automatically when a raid on it is wiped out</label><div class="row"><label class="row"><input type="checkbox" data-act="fauto" data-fl="' + fl.id + '"' + (fl.auto ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Auto-send every</label><input type="number" min="10" step="5" data-chg="fsecs" data-fl="' + fl.id + '" value="' + secs + '" aria-label="Seconds between sends" style="width:6.5em"> seconds <small class="muted">(' + secsText(secs) + ')</small>' + (fl.auto && fl.next ? '<span class="pill gold">next send ' + tm(fl.next) + '</span>' : '') + '</div>' +
       '<div class="row" style="margin-top:6px">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']].map(function (o) { return '<button class="small ghost' + (secs === o[0] ? ' on' : '') + '" style="color:var(--ink)" data-act="fpreset" data-fl="' + fl.id + '" data-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="row" style="margin:6px 0">Work out <b>Needed</b> using ' + unitSelect(pu, 'data-chg="fpu" data-fl="' + fl.id + '" aria-label="Unit for the calculation"') + (fl.entries.length ? '<button class="small ghost" style="color:var(--ink)" data-act="feuseall" data-fl="' + fl.id + '" data-u="' + pu + '">Use Needed for every target</button>' : '') + '</div>' +
       (rows ? '<div class="scroll"><table><tr><th>Target</th><th class="n">Dist.</th><th>Troops sent</th><th>Needed</th><th>Last raid</th><th></th><th></th></tr>' + rows + '</table></div>' : '<p class="muted">No targets yet. Use the oasis finder below, add coordinates, or add from the map.</p>') +
       '<h3>Add target</h3><div class="row"><label>x <input type="number" class="fa" data-fl="' + fl.id + '" data-f="x" value="' + esc(fa.x == null ? '' : fa.x) + '" style="width:5em"></label><label>y <input type="number" class="fa" data-fl="' + fl.id + '" data-f="y" value="' + esc(fa.y == null ? '' : fa.y) + '" style="width:5em"></label></div>' +
-      '<div class="row" style="margin-top:6px">' + ru.map(function (u) { return '<label class="row" style="gap:4px" title="' + esc(u.name) + '">' + uIcon(u.id) + '<small>' + esc(u.name) + '</small><input type="number" min="0" class="fa" data-fl="' + fl.id + '" data-f="' + u.id + '" value="' + esc(fa[u.id] || '') + '" style="width:5em"></label>'; }).join('') + '</div>' +
+      '<div class="row" style="margin-top:6px">' + ru.map(function (u) { return '<label class="row" style="gap:4px" title="' + esc(u.name) + '">' + uIcon(u.id) + '<small>' + esc(u.name) + '</small><input type="number" min="0" class="fa" data-fl="' + fl.id + '" data-f="' + u.id + '" value="' + esc(fa[u.id] != null ? fa[u.id] : ((fl.def || {})[u.id] || '')) + '" style="width:5em"></label>'; }).join('') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="small" data-act="feadd" data-fl="' + fl.id + '">Add target</button><button class="small ghost" style="color:var(--ink)" data-act="fquick" data-fl="' + fl.id + '" data-what="inactive">Add 10 nearest abandoned villages</button></div><p class="muted" style="margin:4px 0 0"><small>Quick-add uses the troop numbers typed above for every target.</small></p></div>';
   });
   h += oasisFinder(v, lists);
@@ -798,11 +809,11 @@ function oasisFinder(v, lists) {
   var h = '<div class="card"><h2>Oasis finder</h2><p class="muted">Wild oases near ' + esc(v.name) + '. Their stores fill up over time and the animals come back, so the troops needed change. Empty oases can be raided with a handful of troops.</p>' +
     '<div class="row">Within <select data-chg="ofr" aria-label="Radius">' + [5, 8, 10, 15, 20, 30].map(function (n) { return '<option' + (n === r ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select> fields, using ' + unitSelect(pu, 'data-chg="opu" aria-label="Unit"') + '</div>' +
     '<div class="row" style="margin-top:6px">' + chk('ohide', UI.ohide !== false, 'Hide oases already in a list') + chk('onever', UI.onever, 'Only never raided') + chk('oempty', UI.oempty, 'Only without animals') + '</div>' +
-    '<div class="row" style="margin:8px 0">Add to ' + listSel + '<button class="small" data-act="oaddall" data-u="' + pu + '"' + (shown.length ? '' : ' disabled') + '>Add all ' + shown.length + ' shown</button></div>';
+    '<div class="row" style="margin:8px 0">Add to ' + listSel + '<button class="small" data-act="oaddall" data-u="' + pu + '"' + (shown.length ? '' : ' disabled') + '>Add all ' + shown.length + ' shown</button><small class="muted" style="margin-left:6px">New targets get the list\'s default troops (Edit list).</small></div>';
   if (!shown.length) return h + '<p class="muted">No oases match.</p></div>';
   h += '<div class="scroll"><table><tr><th>Oasis</th><th class="n">Dist.</th><th>Bonus</th><th>Animals</th><th>Last raided</th><th>Needed</th><th></th></tr>' + shown.map(function (o) {
     var an = sumUnits(o.t.an), plan = raidPlan(v, o.x, o.y, pu);
-    return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + o.x + '" data-y="' + o.y + '">(' + o.x + '|' + o.y + ')</button></td><td class="n num">' + o.d.toFixed(1) + '</td><td><small>' + OASIS_TYPES[o.t.ot].name + '</small></td><td>' + (an ? '<small>' + unitList(o.t.an) + '</small><br><small class="muted">defence ' + fmt(defenseValue(o.t.an)) + '</small>' : '<span class="ok">Empty</span>') + '</td><td>' + (o.t.lastRaid ? '<small>' + ago(o.t.lastRaid) + '</small>' : '<b>Never</b>') + '</td><td>' + planCell(v, o.x, o.y, pu) + '</td><td class="n"><button class="small" data-act="oadd" data-x="' + o.x + '" data-y="' + o.y + '" data-u="' + pu + '"' + (plan.need === Infinity || plan.need == null ? ' disabled' : '') + '>Add</button></td></tr>';
+    return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + o.x + '" data-y="' + o.y + '">(' + o.x + '|' + o.y + ')</button></td><td class="n num">' + o.d.toFixed(1) + '</td><td><small>' + OASIS_TYPES[o.t.ot].name + '</small></td><td>' + (an ? '<small>' + unitList(o.t.an) + '</small><br><small class="muted">defence ' + fmt(defenseValue(o.t.an)) + '</small>' : '<span class="ok">Empty</span>') + '</td><td>' + (o.t.lastRaid ? '<small>' + ago(o.t.lastRaid) + '</small>' : '<b>Never</b>') + '</td><td>' + planCell(v, o.x, o.y, pu) + '</td><td class="n"><button class="small" data-act="oadd" data-x="' + o.x + '" data-y="' + o.y + '" data-u="' + pu + '">Add</button></td></tr>';
   }).join('') + '</table></div>' + (rows.length > 40 ? '<p class="muted">Showing the nearest 40 of ' + rows.length + '.</p>' : '') + '</div>';
   return h;
 }
@@ -1008,7 +1019,7 @@ function reportDetail(r) {
 }
 function viewReports() {
   var f = UI.rep;
-  var list = S.reports.filter(function (r) { if (f === 'all') return r.kind !== 'farm'; if (f === 'farm') return r.kind === 'farm'; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) >= 0; return ['info', 'adventure'].indexOf(r.kind) >= 0; });
+  var list = S.reports.filter(function (r) { if (f === 'all') return r.kind !== 'farm'; if (f === 'farm') return r.kind === 'farm' || !!r.farm; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) >= 0; return ['info', 'adventure'].indexOf(r.kind) >= 0; });
   var btn = function (k, l) { return '<button class="ttab' + (f === k ? ' on' : '') + '" data-act="rf" data-f="' + k + '">' + l + '</button>'; };
   var h = '<div class="card repcard"><h2>Reports</h2><div class="ttabs">' + btn('all', 'All') + btn('battle', 'Offensive') + btn('farm', 'Farm raids') + btn('other', 'Other') + '</div><div class="row repacts"><button class="small" data-act="readall">Mark all as read</button><button class="small" data-act="clearrep" style="margin-left:auto">Delete these reports</button></div><div class="rlhead"><span>Subject:</span><span>Received</span></div>';
   if (!list.length) h += '<p class="muted">No reports.</p>';
@@ -1218,10 +1229,9 @@ var A = {
     var v = cur(), fl = S.farmLists.find(function (f) { return f.vid === v.id; });
     if (!fl) { fl = { id: nid(), vid: v.id, name: 'Main list', entries: [], auto: false, secs: 300 }; S.farmLists.push(fl); }
     if (fl.entries.some(function (e) { return e.x === +d.x && e.y === +d.y; })) return done('Already in ' + fl.name);
-    var pu = plannerUnit(v, fl.pu), p = raidPlan(v, +d.x, +d.y, pu), u = {};
-    u[pu] = p.need && p.need !== Infinity ? p.need : Math.max(10, p.carry || 10);
+    var u = copy(fl.def || {});
     fl.entries.push({ id: nid(), x: +d.x, y: +d.y, u: u });
-    done(null, 'Added to ' + fl.name + ' with ' + u[pu] + ' ' + UNIT[pu].name + (p.need == null ? ' (scout it to check the defenders)' : ''));
+    done(null, 'Added to ' + fl.name + (sumUnits(u) ? ' with its default troops' : ' with no troops yet: press Edit on it in the farm list to set them'));
   },
   newlist: function () { var v = cur(), n = $('flname').value.trim() || 'List ' + (S.farmLists.length + 1); S.farmLists.push({ id: nid(), vid: v.id, name: n.slice(0, 30), entries: [], auto: false, secs: 300 }); done(null, 'List created'); },
   fdel: function (d) { var id = +d.fl; S.farmLists = S.farmLists.filter(function (f) { return f.id !== id; }); removeEvents(function (e) { return e.type === 'farm' && e.fl === id; }); done(null, 'List deleted'); },
@@ -1230,7 +1240,7 @@ var A = {
   feadd: function (d) {
     var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), fa = UI.fadd[fl.id] || {};
     var x = parseInt(fa.x, 10), y = parseInt(fa.y, 10), u = {};
-    raidUnits().forEach(function (un) { if (+fa[un.id] > 0) u[un.id] = Math.floor(+fa[un.id]); });
+    raidUnits().forEach(function (un) { var val = fa[un.id] != null ? fa[un.id] : (fl.def || {})[un.id]; if (+val > 0) u[un.id] = Math.floor(+val); });
     if (isNaN(x) || isNaN(y) || !inMap(x, y)) return done('Enter coordinates on the map');
     if (!sumUnits(u)) return done('Enter troops for this target');
     var t = tileAt(x, y); if (!t || t.t === 'village' || (t.t === 'oasis' && t.owner)) return done('Nothing to raid there');
@@ -1238,7 +1248,7 @@ var A = {
   },
   fquick: function (d) {
     var v = cur(), fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), fa = UI.fadd[fl.id] || {}, u = {};
-    raidUnits().forEach(function (un) { if (+fa[un.id] > 0) u[un.id] = Math.floor(+fa[un.id]); });
+    raidUnits().forEach(function (un) { var val = fa[un.id] != null ? fa[un.id] : (fl.def || {})[un.id]; if (+val > 0) u[un.id] = Math.floor(+val); });
     if (!sumUnits(u)) return done('Type the troops to send per target in the Add target row first');
     var have = {}; fl.entries.forEach(function (e) { have[key(e.x, e.y)] = 1; });
     var c = [];
@@ -1247,6 +1257,23 @@ var A = {
     c.slice(0, 10).forEach(function (t) { fl.entries.push({ id: nid(), x: t.x, y: t.y, u: copy(u) }); });
     done(null, 'Added ' + Math.min(10, c.length) + ' targets');
   },
+  feedit: function (d) { UI.feEdit = +d.e || null; render(); },
+  fesave: function (d) {
+    var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl && fl.entries.find(function (e) { return e.id === +d.e; }); if (!en) return;
+    var u = {}; document.querySelectorAll('.feed').forEach(function (el) { var n = Math.floor(+el.value || 0); if (n > 0) u[el.dataset.u] = n; });
+    en.u = u; if (en.off && sumUnits(u)) { en.off = false; en.lost = null; } UI.feEdit = null; done(null, sumUnits(u) ? 'Troops updated' : 'Troops cleared: this target will be skipped until you set some');
+  },
+  fledit: function (d) { UI.modal = { kind: 'fledit', fl: +d.fl }; renderModal(); },
+  flsave: function () {
+    var fl = S.farmLists.find(function (f) { return f.id === UI.modal.fl; }); if (!fl) return;
+    fl.name = ($('fl-name').value.trim() || fl.name).slice(0, 30);
+    var nv = +$('fl-vid').value; if (vById(nv) && nv !== fl.vid) { fl.vid = nv; UI.vid = nv; }
+    var def = {}; document.querySelectorAll('.fldef').forEach(function (el) { var n = Math.floor(+el.value || 0); if (n > 0) def[el.dataset.u] = n; });
+    fl.def = def; fl.lossOnly = $('fl-loss').checked;
+    UI.fadd[fl.id] = {}; UI.modal = null; done(null, 'List saved');
+  },
+  fldelete: function () { var id = UI.modal.fl; UI.modal = { kind: 'confirm', title: 'Delete this farm list?', text: 'Its targets are removed too. Raids already on the road still come back.', act: 'fdel2', yes: 'Delete list', fl: id }; renderModal(); },
+  fdel2: function () { var id = UI.modal.fl; S.farmLists = S.farmLists.filter(function (f) { return f.id !== id; }); removeEvents(function (e) { return e.type === 'farm' && e.fl === id; }); UI.modal = null; done(null, 'List deleted'); },
   fetoggle: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); en.off = !en.off; if (!en.off) en.lost = null; done(); },
   fedel: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.entries = fl.entries.filter(function (e) { return e.id !== +d.e; }); done(); },
   ptp: function (d) { var p = UI.pend || (UI.pend = { str: 0, off: 0, def: 0, res: 0 }), sum = p.str + p.off + p.def + p.res; if (sum < S.hero.free && S.hero.pts[d.k] + p[d.k] < 100) p[d.k]++; render(); },
@@ -1282,7 +1309,7 @@ var A = {
   rf: function (d) { UI.rep = d.f; UI.openRep = null; render(); },
   openrep: function (d) { var id = +d.id, r = S.reports.find(function (x) { return x.id === id; }); if (r) r.read = true; UI.openRep = UI.openRep === id ? null : id; render(); },
   readall: function () { S.reports.forEach(function (r) { r.read = true; }); render(); },
-  clearrep: function () { var f = UI.rep; S.reports = S.reports.filter(function (r) { if (f === 'all') return r.kind === 'farm'; if (f === 'farm') return r.kind !== 'farm'; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) < 0; return ['info', 'adventure'].indexOf(r.kind) < 0; }); done(); },
+  clearrep: function () { var f = UI.rep; S.reports = S.reports.filter(function (r) { if (f === 'all') return r.kind === 'farm'; if (f === 'farm') return r.kind !== 'farm' && !r.farm; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) < 0; return ['info', 'adventure'].indexOf(r.kind) < 0; }); done(); },
   setraids: function (d, el) { S.settings.npcRaids = el.checked; done(null, 'Saved'); },
   askend: function () { UI.modal = { kind: 'confirm', title: 'Wake the Natars?', text: 'Wonder sites appear right away and the Natars start attacking your villages every 8 to 16 hours. This cannot be undone.', yes: 'Wake them', act: 'doend' }; renderModal(); },
   doend: function () { UI.modal = null; if (!S.endgame) startEndgame(); done(null, 'The Natars are awake'); },
@@ -1325,8 +1352,7 @@ function addOases(list, uid) {
   var n = 0;
   list.forEach(function (c) {
     if (fl.entries.some(function (e) { return e.x === c[0] && e.y === c[1]; })) return;
-    var p = raidPlan(v, c[0], c[1], uid); if (p.need == null || p.need === Infinity) return;
-    var u = {}; u[uid] = Math.max(1, p.need); fl.entries.push({ id: nid(), x: c[0], y: c[1], u: u }); n++;
+    fl.entries.push({ id: nid(), x: c[0], y: c[1], u: copy(fl.def || {}) }); n++;
   });
   return { n: n, name: fl.name, why: n ? null : 'Nothing new to add' };
 }
@@ -1428,7 +1454,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-09-2";
+var BUILD_V = "2026-12-09-4";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
