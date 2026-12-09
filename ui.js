@@ -182,7 +182,7 @@ function updateTop() {
     var pct = Math.min(100, v.res[r] / cap[r] * 100);
     $('b' + r).style.width = pct + '%'; $('b' + r).className = pct >= 99 ? 'full' : pct >= 85 ? 'warn' : '';
     var n = r === 3 ? pr.gross[3] : pr.net[r];
-    $('p' + r).textContent = '+' + fmt(n) + '/h' + (bonusOn(r) ? ' ★' : '');
+    var pe = $('p' + r); pe.innerHTML = '+' + fmt(n) + '<span class="perh">/h' + (bonusOn(r) ? ' ★' : '') + '</span>'; pe.classList.toggle('bon', bonusOn(r));
   }
   $('whc').textContent = fmt(cap[0]); $('grc').textContent = fmt(cap[3]);
   $('fcrop').textContent = (pr.net[3] >= 0 ? '' : '−') + fmt(Math.abs(pr.net[3]));
@@ -1153,7 +1153,7 @@ function viewOverview() {
   var tab = UI.ov || 'overview', h = '<div class="card ovcard"><h2>Village overview</h2>' + ovTabs('ov', [['overview', 'Overview'], ['resources', 'Resources'], ['culture', 'Culture points'], ['troops', 'Troops']], tab);
   var vs = S.villages, dash = '<span class="muted">-</span>', dot = '<span class="muted">•</span>';
   if (tab === 'overview') {
-    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th><th class="c">Attacks</th><th class="c">Building</th><th class="c">Troops</th><th class="c">Merchants</th></tr>' + vs.map(function (v) {
+    h += '<div class="scroll"><table class="ovt ovmain"><tr><th>Village</th><th class="c"><span class="lg">Attacks</span><span class="sm">Att.</span></th><th class="c"><span class="lg">Building</span><span class="sm">Bld.</span></th><th class="c"><span class="lg">Troops</span><span class="sm">Trp.</span></th><th class="c"><span class="lg">Merchants</span><span class="sm">Mer.</span></th></tr>' + vs.map(function (v) {
       var inAtt = 0, back = 0, out = 0;
       S.moves.forEach(function (m) {
         if (m.owner === 'n' && m.target === v.id) inAtt++;
@@ -1163,7 +1163,7 @@ function viewOverview() {
       var att = (inAtt ? '<span class="ovi mv-inatt"><span class="mvic">' + MV_ICON.swords + '</span>' + inAtt + '</span>' : '') + (back ? '<span class="ovi mv-reinf" title="' + back + ' returning"><span class="mvic">' + MV_ICON.shield + '</span></span>' : '') + (out ? '<span class="ovi mv-outatt" title="' + out + ' outgoing"><span class="mvic">' + MV_ICON.swords + '</span></span>' : '');
       var bq = v.queue.length, tr = {}; v.train.forEach(function (q) { if (q.done < q.n) tr[q.uid] = 1; });
       var mt = merchantsTotal(v), mf = mt - merchantsBusy(v);
-      return '<tr><td>' + ovName(v) + '</td><td class="c">' + (att || dash) + '</td><td class="c">' + (bq ? new Array(bq + 1).join('<svg class="ic"><use href="#e-hammer"/></svg>') : dash) + '</td><td class="c">' + (Object.keys(tr).length ? Object.keys(tr).map(function (k) { return uIcon(k); }).join('') : dash) + '</td><td class="c num"><b class="' + (mf === mt && mt ? 'ok' : '') + '">' + mf + '/' + mt + '</b></td></tr>';
+      return '<tr><td>' + ovName(v) + '</td><td class="c">' + (att || dash) + '</td><td class="c">' + (bq ? '<span class="ovcnt"><svg class="ic"><use href="#e-hammer"/></svg>' + (bq > 1 ? '×' + bq : '') + '</span>' : dash) + '</td><td class="c">' + (Object.keys(tr).length ? '<span class="ovcnt">' + Object.keys(tr).slice(0, 3).map(function (k) { return uIcon(k); }).join('') + (Object.keys(tr).length > 3 ? '+' : '') + '</span>' : dash) + '</td><td class="c num"><b class="' + (mf === mt && mt ? 'ok' : '') + '">' + mf + '/' + mt + '</b></td></tr>';
     }).join('') + '</table></div>';
   } else if (tab === 'resources') {
     var sub = UI.ovr || 'res';
@@ -1607,7 +1607,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-09-9";
+var BUILD_V = "2026-12-09-11";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

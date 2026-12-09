@@ -725,6 +725,32 @@ input[type=range]{accent-color:#5c9a2a;height:24px}
 .ovblock{border:2px solid var(--px);margin:0 0 10px;background:#fbf2da}.ovbh{text-align:center;padding:4px;background:#e8d6a8;border-bottom:2px solid var(--px)}
 .ovfoot{justify-content:space-between;padding:6px 10px;border-top:1px dashed #c8a868}
 svg.ovb{width:34px;height:34px}
+/* keep everything inside the screen */
+html,body{max-width:100%;overflow-x:hidden}
+#app,main,.top,.resbar-wrap{max-width:100vw}
+.res{overflow:hidden;min-width:0}.res *{white-space:nowrap}
+.ovt .ic{width:16px!important;height:16px!important;vertical-align:-3px}
+.ovcnt{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.ovt .sm{display:none}
+@media(max-width:760px){
+ .card,.modal{margin:6px 4px 12px!important;box-shadow:inset 2px 2px 0 #fff8e0,inset -2px -2px 0 #d8c08a,0 0 0 2px #c08a4a,0 0 0 4px var(--px),3px 3px 0 4px #0005!important;padding:12px 10px!important}
+ main{padding-left:6px!important;padding-right:6px!important}
+ .res{padding:2px 4px!important}.res .bar{width:100%!important}
+ .res small,.res .rate{font-size:12px!important;letter-spacing:0}
+ .ovt th,.ovt td{padding:4px 3px!important;font-size:14px}
+ .ovmain{table-layout:fixed;width:100%}
+ .ovmain th:first-child,.ovmain td:first-child{width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .ovt .lg{display:none}.ovt .sm{display:inline}
+ .ovt .ui{width:18px!important;height:18px!important}
+ .ttab{padding:5px 8px!important;font-size:13px!important}
+ .ovsub .small{padding:3px 6px!important;font-size:13px!important}
+ .ovfoot{flex-wrap:wrap;gap:4px 10px;font-size:13px}
+ .attrbar{width:96px!important}
+ .perh{display:none}
+ .bon{color:#a8740e!important;font-weight:700}
+ .vsel{max-width:46vw;font-size:15px!important}
+ .stats-top .pill{padding:2px 6px!important}
+}
 /* toasts and popups */
 .toast div,.updbar{background:#f3e6c4!important;border:3px solid var(--px)!important;box-shadow:4px 4px 0 #0005!important;font-family:'Pixelify Sans',monospace}
 .mvbox{box-shadow:inset 2px 2px 0 #fff3d0,inset -2px -2px 0 #c8a868,4px 4px 0 #0004!important}
