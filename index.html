@@ -640,14 +640,14 @@ h1,h2,h3,.card h2,.modal h2{font-family:'Pixelify Sans',monospace;font-variant:n
 .card::before,.card::after,.modal::before{display:none!important}
 .box,.stat,.bcard,.qcard,.chest,.rbody,.rside,.rloot,.mvbox,.cfbox{background:#efdcae!important;border:2px solid var(--px)!important;box-shadow:inset 2px 2px 0 #fff3d0,inset -2px -2px 0 #c8a868!important}
 /* buttons: flat colours with a pixel bevel */
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname){background:#5c9a2a!important;border:2px solid var(--px)!important;color:#fff;text-shadow:2px 2px 0 #2a4a10;box-shadow:inset 2px 2px 0 #9ad85a,inset -2px -2px 0 #3a6a18!important;font-weight:700;transition:none!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):hover{background:#6aac32!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):active{box-shadow:inset 2px 2px 0 #3a6a18,inset -2px -2px 0 #9ad85a!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost{background:#f3e6c4!important;color:#3b2410!important;text-shadow:none;box-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #c8a868!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost:hover{background:#fff3d6!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost.on{background:#ffd860!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).red{background:#a8322a!important;box-shadow:inset 2px 2px 0 #e86a5a,inset -2px -2px 0 #6a1a12!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):disabled{background:#c8bca0!important;color:#7a6a50!important;text-shadow:none;box-shadow:none!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown){background:#5c9a2a!important;border:2px solid var(--px)!important;color:#fff;text-shadow:2px 2px 0 #2a4a10;box-shadow:inset 2px 2px 0 #9ad85a,inset -2px -2px 0 #3a6a18!important;font-weight:700;transition:none!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown):hover{background:#6aac32!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown):active{box-shadow:inset 2px 2px 0 #3a6a18,inset -2px -2px 0 #9ad85a!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).ghost{background:#f3e6c4!important;color:#3b2410!important;text-shadow:none;box-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #c8a868!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).ghost:hover{background:#fff3d6!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).ghost.on{background:#ffd860!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).red{background:#a8322a!important;box-shadow:inset 2px 2px 0 #e86a5a,inset -2px -2px 0 #6a1a12!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown):disabled{background:#c8bca0!important;color:#7a6a50!important;text-shadow:none;box-shadow:none!important}
 input,select{background:#fffaf0;border:2px solid var(--px)!important;box-shadow:inset 2px 2px 0 #d8c8a0;color:#2b1d12}
 input[type=checkbox],input[type=radio]{accent-color:#5c9a2a}
 th{background:#d8c08a!important;color:#2b1d12;border-bottom:2px solid var(--px)!important}
@@ -778,13 +778,13 @@ h1{color:#e8c25a!important;text-shadow:3px 3px 0 #1a120a!important}
 .box,.stat,.bcard,.qcard,.chest,.rbody,.rside,.rloot,.mvbox,.cfbox{background:#e6d3a2!important;box-shadow:inset 2px 2px 0 #f6e8c4,inset -2px -2px 0 #b8955a!important}
 .tribe.on{box-shadow:inset 0 0 0 3px var(--crim2),0 0 0 3px var(--gold2),0 0 0 6px var(--px),0 0 18px #e8c25a88!important}
 /* buttons: crimson with gold edge */
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname){background:var(--crim)!important;color:#f6e6bf;text-shadow:2px 2px 0 #3a0f0c;box-shadow:inset 0 0 0 2px var(--gold),inset 3px 3px 0 1px #b8483a,inset -3px -3px 0 1px #4a100c!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):hover{background:#922820!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):active{box-shadow:inset 0 0 0 2px var(--gold),inset 3px 3px 0 1px #4a100c!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost{background:#e9d6a6!important;color:#2b1d12!important;text-shadow:none;box-shadow:inset 2px 2px 0 #fff4d8,inset -2px -2px 0 #a8844a!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).ghost.on{background:var(--gold2)!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname).red{background:#3a0f0c!important;box-shadow:inset 0 0 0 2px #e0702a!important}
-button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname):disabled{background:#b8aa88!important;color:#6a5a40!important;text-shadow:none;box-shadow:none!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown){background:var(--crim)!important;color:#f6e6bf;text-shadow:2px 2px 0 #3a0f0c;box-shadow:inset 0 0 0 2px var(--gold),inset 3px 3px 0 1px #b8483a,inset -3px -3px 0 1px #4a100c!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown):hover{background:#922820!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown):active{box-shadow:inset 0 0 0 2px var(--gold),inset 3px 3px 0 1px #4a100c!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).ghost{background:#e9d6a6!important;color:#2b1d12!important;text-shadow:none;box-shadow:inset 2px 2px 0 #fff4d8,inset -2px -2px 0 #a8844a!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).ghost.on{background:var(--gold2)!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown).red{background:#3a0f0c!important;box-shadow:inset 0 0 0 2px #e0702a!important}
+button:not(.nbtn,.plot,.slot,.center,.rline,.mvline,.vrow,.ttab,.tile,.x,.sbtn,.tribe,.pill,.wallbtn,.ob,.npcdot,.ovname,.vslot,.fpatch,.ftown):disabled{background:#b8aa88!important;color:#6a5a40!important;text-shadow:none;box-shadow:none!important}
 input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--crim)}
 th{background:#d8c08a!important}
 tr:nth-child(even)>td{background:#f3e4bf}
@@ -988,6 +988,59 @@ body[data-text=large] main,body[data-text=large] #side,body[data-text=large] .mo
 .mbadge{display:inline-block;background:var(--crim);color:#f6e6bf;border:2px solid var(--gold);padding:0 6px;font-size:12px;margin-left:6px}
 .menu .hero-mini{width:64px;height:64px;flex:none;border:3px solid var(--px)}
 .menu-profile .skills{margin-top:12px}
+
+/* ===== terrain on the map (#30) ===== */
+.tile .ter{position:absolute;inset:0;pointer-events:none;opacity:.55}
+.tile .ter.tr0{background:#2f5a22}.tile .ter.tr1{background:#a08a4a}.tile .ter.tr2{background:#7d8287}.tile .ter.tr3{background:#c9d46a;opacity:.35}
+.tile.k-c15 .ter,.tile.k-c9 .ter{opacity:.15}
+.dc.hl{width:56%;height:28%;left:22%;top:50%;background:#8a7440;border-radius:50% 50% 0 0}
+.dc.mt{width:54%;height:46%;left:23%;top:28%;background:#5c6066;clip-path:polygon(50% 0,100% 100%,0 100%)}.dc.mt::after{content:"";position:absolute;left:35%;top:0;width:30%;height:28%;background:#eef2f4;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.dc.gr{width:44%;height:26%;left:28%;top:46%;background:repeating-linear-gradient(90deg,#d8b84a 0 2px,transparent 2px 5px)}
+.itm.t4{background:linear-gradient(135deg,#3a8fd0,#9fe3ff);box-shadow:0 0 6px #7fd6ff}
+
+/* ===== #36 village and fields scenes ===== */
+.vscene,.fscene{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border:3px solid var(--px,#2a1a0c);box-shadow:inset 0 0 0 2px #8a6a3a;background:#5f7a3a;margin:6px 0}
+.vscene .vbg,.fscene .vbg,.vscene .vtop,.fscene .vtop{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vscene .vtop,.fscene .vtop{pointer-events:none;z-index:2}
+.vscene .vslot{position:absolute;z-index:3;transform:translate(-50%,-70%);width:10.5%;aspect-ratio:1;padding:0;margin:0;border:0;background:transparent;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;color:#fff;cursor:pointer;min-height:0}
+.vscene .vslot svg.bart{width:100%;height:auto;flex:1 1 auto;filter:drop-shadow(0 3px 2px #0007)}
+.vscene .vslot .nm{display:none;position:absolute;top:100%;z-index:5;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;line-height:1.1;background:#1a120acc;color:#f6e6bf;padding:1px 4px;border-radius:3px;pointer-events:none;font-family:'Silkscreen',ui-monospace,monospace}
+.vscene .vslot .lv{position:absolute;top:-6px;right:-6px;z-index:2;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px;border-radius:50%;background:#fff;color:#2a2a2a;border:2px solid #8f8f8f}
+.vscene .vslot .lv.bok{border-color:#5fae37}.vscene .vslot .lv.bq{background:#ffe7a0;border-color:#d39a1e}.vscene .vslot .lv.bmax{background:#f0c24a;border-color:#a8740e}
+.vscene .vslot.empty{width:6.5%;transform:translate(-50%,-50%);border:2px dashed #f6e6bfcc;border-radius:50%;background:#3a2a1440;color:#f6e6bf;font-size:18px;font-weight:700;justify-content:center}
+.vscene .vslot:hover .nm,.vscene .vslot:focus-visible .nm,.vscene .vslot.muster .nm{display:block}
+.vscene .vslot.empty:hover{background:#f6e6bf55}
+.vscene .vslot.muster.empty{width:9%;border-radius:8px}
+.vscene .vslot.busy svg.bart{animation:bob 1.6s ease-in-out infinite}
+.vscene .vslot:focus-visible,.fscene .fpatch:focus-visible,.fscene .ftown:focus-visible{outline:3px solid #ffd860;outline-offset:2px}
+.vscene .vwall{z-index:4;font-size:12px;min-height:28px;padding:3px 10px;top:1%}
+.vscene .veil,.vscene .embers{z-index:2}
+.fscene .fpatch{position:absolute;z-index:3;transform:translate(-50%,-50%);width:15%;padding:0;margin:0;border:0;background:transparent;box-shadow:none;cursor:pointer;line-height:0;min-height:0}
+.fscene .fpatch svg.fart{width:100%;height:auto;display:block;filter:drop-shadow(0 2px 2px #0006)}
+.fscene .fpatch:hover svg.fart{filter:drop-shadow(0 0 4px #ffd860)}
+.fscene .fpatch b{position:absolute;top:-4px;right:2px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px;line-height:1;border-radius:50%;background:#fff;color:#2a2a2a;border:2px solid #8f8f8f}
+.fscene .fpatch b.bok{border-color:#5fae37}.fscene .fpatch b.bq{background:#ffe7a0;border-color:#d39a1e}.fscene .fpatch b.bmax{background:#f0c24a;border-color:#a8740e}
+.fscene .fpatch.busy svg.fart{animation:bob 1.6s ease-in-out infinite}
+.fscene .ftown{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-62%);width:11%;padding:0;margin:0;border:0;background:transparent;box-shadow:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;min-height:0}
+.fscene .ftown svg{width:100%;height:auto}
+.fscene .ftown span{font-size:10px;white-space:nowrap;background:#1a120acc;color:#f6e6bf;padding:1px 4px;border-radius:3px;font-family:'Silkscreen',ui-monospace,monospace}
+@media(max-width:520px){.vscene .vslot .nm{display:none}.vscene .vslot .lv,.fscene .fpatch b{min-width:17px;height:17px;font-size:10px;border-width:1px;top:-4px;right:-4px}.vscene .vslot.empty{font-size:13px}.vscene .vwall{font-size:10px;min-height:24px;padding:2px 8px}.fscene .ftown span{display:none}}
+
+/* ===== #37 dark fantasy scenes in opened windows ===== */
+.dscene{position:relative;display:block;overflow:hidden;background:#1a1410;border:3px solid #2a1a0c;box-shadow:inset 0 0 0 2px #8a6a3a,0 3px 0 #0005;line-height:0}
+.dscene .dsky{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 18%,#5a5a64 0,transparent 60%),linear-gradient(180deg,#262a34 0,#4a4438 58%,#2e2418 59%,#1a130c 100%)}
+.dscene>svg,.dscene>img{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;filter:contrast(1.15) saturate(.78) brightness(.9) drop-shadow(0 4px 3px #000c)}
+.dscene .drain{position:absolute;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(105deg,transparent 0 9px,#c8d4e01f 9px 10px);background-size:60px 60px;animation:drain .7s linear infinite}
+.dscene .dvig{position:absolute;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 42%,#000d 100%)}
+@keyframes drain{to{background-position:-16px 60px}}
+.uscene{float:left;width:112px;height:112px;margin:2px 12px 6px 0}
+.uscene>svg{padding:6px}
+.bscene{width:100%;height:160px;margin:2px 0 12px}
+.bscene>svg{width:auto;height:100%;margin:0 auto;padding:10px 0 4px}
+.bscene>svg.fart{width:auto;height:100%}
+table.traint td{vertical-align:top}
+@media(max-width:520px){.uscene{width:84px;height:84px;margin-right:8px}.bscene{height:120px}table.traint tr{display:block;border-bottom:1px solid #b9a46a;padding:6px 0}table.traint td{display:block;width:auto!important}table.traint td.n{text-align:left;padding-top:4px;clear:both}table.traint td.n .row{justify-content:flex-start!important}}
+@media(prefers-reduced-motion:reduce){.dscene .drain{animation:none}}
 </style>
 </body>
 </html>

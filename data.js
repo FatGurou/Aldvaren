@@ -6,63 +6,71 @@ var PROTECTION_HOURS = 72;
 var RES = ['wood', 'clay', 'iron', 'crop'];
 var RES_NAME = ['Timber', 'Clay', 'Iron', 'Grain'];
 
-// T4-style field production per hour at 1x
-var FIELD_PROD = [3, 7, 13, 21, 31, 46, 70, 98, 140, 203, 280, 392, 525, 693, 889, 1120, 1400, 1820, 2240, 2800, 3430];
-var STORE_CAP = [800, 1200, 1700, 2300, 3100, 4000, 5000, 6300, 7800, 9600, 11800, 14400, 17600, 21400, 25900, 31300, 37900, 45700, 55100, 66400, 80000];
-var CRANNY_CAP = [0, 200, 260, 340, 440, 560, 720, 920, 1200, 1540, 2000];
+// Aldvaren's own tables. Field output per hour at 1x: each level adds about 30% more than the last.
+var FIELD_PROD = [4, 8, 14, 22, 33, 48, 68, 95, 130, 180, 245, 330, 440, 580, 760, 990, 1280, 1650, 2120, 2720, 3480];
+// storage: 1,000 x 1.245^level, rounded to 100 (800 with no storehouse)
+var STORE_CAP = (function () { var a = [800]; for (var l = 1; l <= 20; l++) a.push(Math.round(1000 * Math.pow(1.245, l) / 100) * 100); return a; })();
+// hidden cellar: 120 per level plus 8 x level squared, rounded to 10
+var CRANNY_CAP = (function () { var a = [0]; for (var l = 1; l <= 10; l++) a.push(Math.round((120 * l + 8 * l * l) / 10) * 10); return a; })();
+var FIELD_K = 1.58, FIELD_TK = 1.55, FIELD_TK2 = 1.28; // field cost growth, time growth to level 10, time growth after
 
 // unit: a=attack, di=def vs infantry, dc=def vs cavalry, sp=speed (fields/h at 1x), cap=carry,
 // cost, up=upkeep, t=train seconds at 1x, b=building, k=kind, req=research prerequisites
 function U(id, name, a, di, dc, sp, cap, cost, up, t, b, k, req) {
   return { id: id, name: name, a: a, di: di, dc: dc, sp: sp, cap: cap, cost: cost, up: up, t: t, b: b, k: k, req: req || null };
 }
+// prodMul: income, forgeMul: how much each Forge level counts, mightPerPoint: champion fighting strength per Might point
+// champ: the people's own champion bonus (never touched by skills)
 var TRIBES = {
   romans: {
-    name: 'The Highmarch', wall: 'cityWall', merchantCap: 500, merchantSpeed: 16, heroPerPoint: 100, loyaltyHit: [20, 30],
-    blurb: 'Build a field and a building at the same time. Strongest wall, the Stone Rampart (+3% a level), Royal Stud, champion gets 100 strength per point. Strong infantry, slow and pricey training.',
+    name: 'The Highmarch', wall: 'cityWall', merchantCap: 650, merchantSpeed: 17, mightPerPoint: 100, loyaltyHit: [22, 28], prodMul: 1.1, forgeMul: 1,
+    champ: 'might', champText: 'Royal Blood: the champion gains 100 fighting strength per Might point (others gain 80).',
+    blurb: 'The best raiders. Three strong cavalry for attack, infantry to hold the walls. Rich lands (+10% income) but expensive troops. The Stone Rampart gives the most defence (+3.5% a level) but rams break it easily.',
     units: [
-      U('r1', 'Shieldwarden', 50, 40, 55, 7, 50, [100, 80, 130, 30], 1, 1600, 'barracks', 'inf'),
-      U('r2', 'Citadel Guard', 30, 65, 35, 6, 20, [100, 120, 150, 60], 1, 1760, 'barracks', 'inf', { academy: 1, smithy: 1 }),
-      U('r3', 'Bladesworn', 75, 40, 25, 7, 50, [150, 160, 210, 80], 1, 1920, 'barracks', 'inf', { academy: 5, smithy: 1 }),
-      U('r4', 'Outrider', 0, 20, 10, 16, 0, [140, 160, 20, 40], 2, 1360, 'stable', 'scout', { academy: 5, stable: 1 }),
-      U('r5', 'Lance Knight', 130, 65, 50, 15, 100, [480, 380, 280, 80], 3, 2640, 'stable', 'cav', { academy: 5, stable: 5 }),
-      U('r6', 'Knight of the Sun', 195, 80, 105, 10, 70, [550, 640, 800, 180], 4, 3520, 'stable', 'cav', { academy: 15, stable: 10 }),
-      U('r7', 'Iron Ram', 60, 30, 75, 4, 0, [900, 360, 500, 70], 3, 4600, 'workshop', 'ram', { academy: 10, workshop: 1 }),
-      U('r8', 'Flame Engine', 75, 60, 10, 3, 0, [950, 1350, 600, 90], 6, 9000, 'workshop', 'cat', { academy: 15, workshop: 10 }),
-      U('r9', 'Herald of the Crown', 50, 40, 30, 4, 0, [30750, 27200, 45000, 37500], 5, 90700, 'residence', 'chief', { academy: 20, rally: 10 }),
-      U('r10', 'Settler', 0, 80, 80, 5, 3000, [4600, 4200, 5800, 4400], 1, 26900, 'residence', 'settler')
+      U('r1', 'Shieldwarden', 55, 45, 40, 6, 45, [120, 100, 150, 40], 1, 1500, 'barracks', 'inf'),
+      U('r2', 'Citadel Guard', 20, 70, 60, 5, 20, [115, 135, 165, 60], 1, 1650, 'barracks', 'inf', { academy: 1, smithy: 1 }),
+      U('r3', 'Bladesworn Rider', 165, 30, 25, 15, 110, [400, 320, 300, 90], 2, 2300, 'stable', 'cav', { academy: 5, stable: 3 }),
+      U('r4', 'Outrider', 0, 20, 15, 17, 0, [160, 180, 30, 40], 2, 1400, 'stable', 'scout', { academy: 5, stable: 1 }),
+      U('r5', 'Lance Knight', 210, 45, 40, 14, 130, [560, 440, 330, 100], 3, 2900, 'stable', 'cav', { academy: 5, stable: 5 }),
+      U('r6', 'Knight of the Sun', 270, 70, 80, 11, 100, [650, 720, 900, 200], 4, 3700, 'stable', 'cav', { academy: 15, stable: 10 }),
+      U('r7', 'Iron Ram', 65, 30, 70, 4, 0, [1000, 420, 560, 80], 3, 4800, 'workshop', 'ram', { academy: 10, workshop: 1 }),
+      U('r8', 'Flame Engine', 80, 55, 10, 3, 0, [1080, 1500, 680, 100], 6, 9200, 'workshop', 'cat', { academy: 15, workshop: 10 }),
+      U('r9', 'Herald of the Crown', 50, 40, 30, 4, 0, [34000, 30500, 50000, 42000], 5, 92000, 'residence', 'chief', { academy: 20, rally: 10 }),
+      U('r10', 'Settler', 0, 80, 80, 5, 3000, [5200, 4800, 6500, 5000], 1, 28000, 'residence', 'settler')
     ]
   },
   teutons: {
-    name: 'Stoneborn Clans', wall: 'earthWall', merchantCap: 1000, merchantSpeed: 12, heroPerPoint: 80, loyaltyHit: [20, 25],
-    blurb: 'Cheap, fast-training raiders with the best carry. Merchants carry 1,000. A champion riding with raiders ignores 20% of enemy hidden cellars. Mead Hall festivals boost attack. Weak but sturdy Earthen Dyke.',
+    name: 'Stoneborn Clans', wall: 'earthWall', merchantCap: 800, merchantSpeed: 13, mightPerPoint: 80, loyaltyHit: [20, 24], prodMul: 0.9, forgeMul: 1.5,
+    champ: 'smith', champText: 'Dwarf-forged: armour, shields and weapons give the champion 20% more. Once their Dawnspire reaches level 80, adventures can also bring Runeforged items.',
+    blurb: 'Dwarven clans. The strongest Forge (every level counts 1.5 times), cheap troops, but poorer lands (-10% income). The Earthen Dyke gives medium defence (+2.5% a level) and is the hardest wall to ram.',
     units: [
-      U('t1', 'Cudgeler', 40, 20, 5, 7, 60, [95, 75, 40, 40], 1, 720, 'barracks', 'inf'),
-      U('t2', 'Pikeward', 10, 35, 60, 7, 40, [145, 70, 85, 40], 1, 1120, 'barracks', 'inf', { barracks: 3, academy: 1 }),
-      U('t3', 'Axe Thane', 65, 30, 30, 7, 50, [130, 120, 170, 70], 1, 1200, 'barracks', 'inf', { academy: 3, smithy: 1 }),
-      U('t4', 'Tunnel Scout', 0, 10, 5, 9, 0, [160, 100, 50, 50], 1, 1120, 'barracks', 'scout', { academy: 1, main: 5 }),
-      U('t5', 'Crag Rider', 90, 100, 40, 14, 110, [370, 270, 290, 75], 2, 2400, 'stable', 'cav', { academy: 5, stable: 3 }),
-      U('t6', 'Ironclad Rider', 150, 50, 75, 12, 80, [450, 515, 480, 80], 3, 2960, 'stable', 'cav', { academy: 15, stable: 10 }),
-      U('t7', 'Battering Ram', 65, 30, 80, 4, 0, [1000, 300, 350, 70], 3, 4200, 'workshop', 'ram', { academy: 10, workshop: 1 }),
-      U('t8', 'Stone Thrower', 50, 60, 10, 3, 0, [900, 1200, 600, 60], 6, 9000, 'workshop', 'cat', { academy: 15, workshop: 10 }),
-      U('t9', 'Clan Elder', 40, 60, 40, 4, 0, [35500, 26600, 25000, 27200], 4, 70500, 'residence', 'chief', { academy: 20, rally: 5 }),
-      U('t10', 'Settler', 10, 80, 80, 5, 3000, [5800, 4400, 4600, 5200], 1, 31000, 'residence', 'settler')
+      U('t1', 'Cudgeler', 40, 20, 10, 6, 40, [80, 65, 40, 35], 1, 750, 'barracks', 'inf'),
+      U('t2', 'Pikeward', 15, 40, 65, 6, 35, [120, 65, 75, 35], 1, 1150, 'barracks', 'inf', { barracks: 3, academy: 1 }),
+      U('t3', 'Axe Thane', 70, 35, 30, 6, 45, [115, 105, 150, 60], 1, 1250, 'barracks', 'inf', { academy: 3, smithy: 1 }),
+      U('t4', 'Tunnel Scout', 0, 15, 10, 9, 0, [135, 90, 45, 45], 1, 1150, 'barracks', 'scout', { academy: 1, main: 5 }),
+      U('t5', 'Crag Rider', 155, 105, 50, 12, 100, [320, 230, 250, 65], 2, 2500, 'stable', 'cav', { academy: 5, stable: 3 }),
+      U('t6', 'Ironclad Rider', 250, 55, 80, 11, 75, [390, 440, 410, 70], 3, 3000, 'stable', 'cav', { academy: 15, stable: 10 }),
+      U('t7', 'Battering Ram', 70, 35, 75, 3, 0, [850, 260, 300, 60], 3, 4300, 'workshop', 'ram', { academy: 10, workshop: 1 }),
+      U('t8', 'Stone Thrower', 60, 60, 10, 3, 0, [780, 1020, 510, 55], 6, 9200, 'workshop', 'cat', { academy: 15, workshop: 10 }),
+      U('t9', 'Clan Elder', 40, 60, 40, 4, 0, [30000, 22500, 21500, 23000], 4, 72000, 'residence', 'chief', { academy: 20, rally: 5 }),
+      U('t10', 'Settler', 10, 80, 80, 5, 3000, [4900, 3800, 3900, 4400], 1, 30000, 'residence', 'settler')
     ]
   },
   gauls: {
-    name: 'Eldwood Kin', wall: 'palisade', merchantCap: 750, merchantSpeed: 24, heroPerPoint: 80, loyaltyHit: [20, 25],
-    blurb: 'Fastest troops and merchants (24 fields/h). Hidden cellars hide 1.5x, Snare Lodge catches attackers, cheaper settlers. A mounted champion rides 5 fields/h faster.',
+    name: 'Eldwood Kin', wall: 'palisade', merchantCap: 600, merchantSpeed: 22, mightPerPoint: 80, loyaltyHit: [20, 25], prodMul: 1.1, forgeMul: 1,
+    champ: 'stag', champText: 'Swift Stag: a mounted champion rides 3 fields an hour faster, and reviving costs 10% less.',
+    blurb: 'The elves of the deep woods. The fastest infantry and cavalry, rich lands (+10% income) and strong defence, but only middling attack. The Thornwall gives +3% defence a level.',
     units: [
-      U('g1', 'Thornguard', 15, 40, 50, 7, 35, [100, 130, 55, 30], 1, 1040, 'barracks', 'inf'),
-      U('g2', 'Glade Blade', 70, 35, 20, 7, 45, [140, 150, 185, 60], 1, 1440, 'barracks', 'inf', { academy: 3, smithy: 1 }),
-      U('g3', 'Wayfinder', 0, 20, 10, 17, 0, [170, 150, 20, 40], 2, 1360, 'stable', 'scout', { academy: 5, stable: 1 }),
-      U('g4', 'Storm Rider', 110, 25, 40, 19, 75, [320, 415, 210, 55], 2, 2480, 'stable', 'cav', { academy: 5, stable: 3 }),
-      U('g5', 'Grove Warden', 45, 115, 55, 16, 35, [360, 330, 280, 120], 2, 2560, 'stable', 'cav', { academy: 5, stable: 5 }),
-      U('g6', 'Stag Knight', 150, 65, 165, 13, 65, [485, 600, 650, 165], 3, 3120, 'stable', 'cav', { academy: 15, stable: 10 }),
-      U('g7', 'Root Ram', 50, 30, 105, 4, 0, [950, 555, 330, 75], 3, 5000, 'workshop', 'ram', { academy: 10, workshop: 1 }),
-      U('g8', 'Trebuchet', 70, 45, 10, 3, 0, [960, 1450, 630, 90], 6, 9000, 'workshop', 'cat', { academy: 15, workshop: 10 }),
-      U('g9', 'Lorekeeper', 40, 50, 50, 5, 0, [30750, 45400, 31000, 37500], 4, 90700, 'residence', 'chief', { academy: 20, rally: 10 }),
-      U('g10', 'Settler', 0, 80, 80, 5, 3000, [4400, 5600, 4200, 3900], 1, 22700, 'residence', 'settler')
+      U('g1', 'Thornguard', 20, 45, 55, 8, 35, [105, 125, 60, 35], 1, 1050, 'barracks', 'inf'),
+      U('g2', 'Glade Blade', 60, 35, 25, 8, 45, [140, 150, 180, 60], 1, 1400, 'barracks', 'inf', { academy: 3, smithy: 1 }),
+      U('g3', 'Wayfinder', 0, 20, 10, 19, 0, [165, 145, 25, 40], 2, 1350, 'stable', 'scout', { academy: 5, stable: 1 }),
+      U('g4', 'Storm Rider', 140, 20, 30, 20, 70, [320, 400, 210, 60], 2, 2450, 'stable', 'cav', { academy: 5, stable: 3 }),
+      U('g5', 'Grove Warden', 110, 100, 100, 17, 35, [350, 320, 290, 110], 2, 2600, 'stable', 'cav', { academy: 5, stable: 5 }),
+      U('g6', 'Stag Knight', 210, 70, 150, 15, 60, [480, 580, 640, 160], 3, 3150, 'stable', 'cav', { academy: 15, stable: 10 }),
+      U('g7', 'Root Ram', 50, 35, 100, 4, 0, [920, 540, 340, 75], 3, 5000, 'workshop', 'ram', { academy: 10, workshop: 1 }),
+      U('g8', 'Trebuchet', 70, 50, 10, 3, 0, [950, 1400, 640, 90], 6, 9200, 'workshop', 'cat', { academy: 15, workshop: 10 }),
+      U('g9', 'Lorekeeper', 40, 50, 50, 5, 0, [31000, 43000, 30500, 36000], 4, 88000, 'residence', 'chief', { academy: 20, rally: 10 }),
+      U('g10', 'Settler', 0, 80, 80, 5, 3000, [4300, 5300, 4100, 3800], 1, 23000, 'residence', 'settler')
     ]
   }
 };
@@ -77,17 +85,18 @@ var NATAR_UNITS = [
   U('n7', 'War Mammoth', 250, 120, 150, 5, 0, [0, 0, 0, 0], 4, 0, null, 'cav'),
   U('n8', 'Ballista', 60, 45, 10, 3, 0, [0, 0, 0, 0], 5, 0, null, 'cat')
 ];
+// wildland monsters: our own numbers. Mixed basic troops with Forge upgrades can clear all of them except the Wyvern.
 var ANIMALS = [
-  U('a1', 'Kobold', 10, 25, 20, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
-  U('a2', 'Great Spider', 20, 35, 40, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
-  U('a3', 'Bog Wyrm', 60, 40, 60, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
-  U('a4', 'Gloomwing', 80, 66, 50, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
-  U('a5', 'Dire Boar', 50, 70, 33, 20, 0, [0, 0, 0, 0], 2, 0, null, 'inf'),
-  U('a6', 'Grave Hound', 100, 80, 70, 20, 0, [0, 0, 0, 0], 2, 0, null, 'inf'),
-  U('a7', 'Moss Troll', 250, 140, 200, 20, 0, [0, 0, 0, 0], 3, 0, null, 'inf'),
-  U('a8', 'Basilisk', 450, 380, 240, 20, 0, [0, 0, 0, 0], 3, 0, null, 'inf'),
-  U('a9', 'Shadow Stalker', 200, 170, 250, 20, 0, [0, 0, 0, 0], 3, 0, null, 'inf'),
-  U('a10', 'Wyvern', 600, 440, 520, 20, 0, [0, 0, 0, 0], 5, 0, null, 'inf')
+  U('a1', 'Kobold', 12, 22, 18, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
+  U('a2', 'Great Spider', 22, 38, 32, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
+  U('a3', 'Bog Wyrm', 55, 45, 55, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
+  U('a4', 'Gloomwing', 75, 60, 55, 20, 0, [0, 0, 0, 0], 1, 0, null, 'inf'),
+  U('a5', 'Dire Boar', 45, 75, 40, 20, 0, [0, 0, 0, 0], 2, 0, null, 'inf'),
+  U('a6', 'Grave Hound', 95, 85, 75, 20, 0, [0, 0, 0, 0], 2, 0, null, 'inf'),
+  U('a7', 'Moss Troll', 230, 150, 190, 20, 0, [0, 0, 0, 0], 3, 0, null, 'inf'),
+  U('a8', 'Basilisk', 400, 250, 210, 20, 0, [0, 0, 0, 0], 3, 0, null, 'inf'),
+  U('a9', 'Shadow Stalker', 210, 180, 240, 20, 0, [0, 0, 0, 0], 3, 0, null, 'inf'),
+  U('a10', 'Wyvern', 700, 900, 900, 20, 0, [0, 0, 0, 0], 5, 0, null, 'inf')
 ];
 var UNIT = {};
 (function () {
@@ -111,7 +120,7 @@ var OASIS_TYPES = {
 // buildings: cost at level 1, k = cost multiplier, t = seconds at 1x for level 1, tk = time multiplier
 // pop = population per level, cp = culture base, req = prerequisites
 function B(id, name, cost, max, t, pop, cp, req, desc, extra) {
-  var o = { id: id, name: name, cost: cost, k: 1.28, max: max, t: t, tk: 1.22, pop: pop, cp: cp, req: req || {}, desc: desc };
+  var o = { id: id, name: name, cost: cost, k: 1.26, max: max, t: t, tk: 1.2, pop: pop, cp: cp, req: req || {}, desc: desc };
   if (extra) for (var k in extra) o[k] = extra[k];
   return o;
 }
@@ -138,9 +147,9 @@ var BUILD = {
   bakery: B('bakery', 'Bakery', [1200, 1480, 870, 1600], 5, 3200, 4, 1, { main: 5, field3: 10, grainMill: 5 }, 'Another +5% grain per level.'),
   greatWarehouse: B('greatWarehouse', 'Great Storehouse', [650, 800, 450, 200], 20, 9000, 1, 1, { main: 10 }, 'Three times a storehouse. Only in a Dawnspire village.', { multi: true, wwOnly: true }),
   greatGranary: B('greatGranary', 'Great Granary', [400, 500, 350, 100], 20, 9000, 1, 1, { main: 10 }, 'Three times a granary. Only in a Dawnspire village.', { multi: true, wwOnly: true }),
-  cityWall: B('cityWall', 'Stone Rampart', [70, 90, 170, 70], 20, 2000, 0, 1, {}, '+3% defence per level.', { fixed: 40, wallBonus: 1.03 }),
-  earthWall: B('earthWall', 'Earthen Dyke', [120, 200, 0, 80], 20, 2000, 0, 1, {}, '+2% defence per level. Nearly indestructible: rams do a fifth of the damage.', { fixed: 40, wallBonus: 1.02 }),
-  palisade: B('palisade', 'Thornwall', [160, 100, 80, 60], 20, 2000, 0, 1, {}, '+2.5% defence per level.', { fixed: 40, wallBonus: 1.025 }),
+  cityWall: B('cityWall', 'Stone Rampart', [70, 90, 170, 70], 20, 2000, 0, 1, {}, '+3.5% defence per level, the most of any wall, but rams break it 1.5 times as fast.', { fixed: 40, wallBonus: 1.035, ramMul: 1.5 }),
+  earthWall: B('earthWall', 'Earthen Dyke', [120, 200, 0, 80], 20, 2000, 0, 1, {}, '+2.5% defence per level. The sturdiest wall: rams do only a quarter of their damage.', { fixed: 40, wallBonus: 1.025, ramMul: 0.25 }),
+  palisade: B('palisade', 'Thornwall', [160, 100, 80, 60], 20, 2000, 0, 1, {}, '+3% defence per level.', { fixed: 40, wallBonus: 1.03, ramMul: 1 }),
   embassy: B('embassy', "Envoys' Hall", [180, 130, 150, 80], 20, 2000, 3, 4, { main: 1 }, 'Diplomatic hall. Needed before a Throne Keep.'),
   tournament: B('tournament', 'Training Grounds', [1750, 2250, 1530, 240], 20, 3500, 1, 1, { rally: 15 }, 'Troops march 10% faster per level on any trip longer than 20 fields.'),
   treasury: B('treasury', 'Relic Vault', [2880, 2740, 2580, 990], 20, 4000, 4, 7, { main: 10 }, 'Construction plans only count while you own a Relic Vault at level 10.'),
@@ -154,10 +163,10 @@ var BUILD = {
   wonder: B('wonder', 'The Dawnspire', [66700, 69050, 72200, 13200], 100, 18000, 1, 0, {}, 'Reach level 100 to win the game.', { fixed: 41, k: 1.0275, tk: 1.012, wwOnly: true })
 };
 var FIELD_BASE = [
-  { name: 'Woodcutter', cost: [40, 100, 50, 60], t: 260 },
-  { name: 'Clay Pit', cost: [80, 40, 80, 50], t: 220 },
-  { name: 'Iron Mine', cost: [100, 80, 30, 60], t: 450 },
-  { name: 'Grain Field', cost: [70, 90, 70, 20], t: 150 }
+  { name: 'Woodcutter', cost: [45, 95, 55, 55], t: 240 },
+  { name: 'Clay Pit', cost: [85, 45, 75, 55], t: 240 },
+  { name: 'Iron Mine', cost: [95, 85, 40, 55], t: 420 },
+  { name: 'Grain Field', cost: [75, 85, 75, 25], t: 180 }
 ];
 // valley distributions: counts of [wood, clay, iron, crop]
 var VALLEYS = [
@@ -166,10 +175,11 @@ var VALLEYS = [
   { d: [4, 4, 3, 7], w: 4 }, { d: [3, 4, 4, 7], w: 4 }, { d: [4, 3, 4, 7], w: 4 },
   { d: [3, 3, 3, 9], w: 9 }, { d: [1, 1, 1, 15], w: 4 }
 ];
-var CP_NEEDED = [0, 0, 500, 2600, 6700, 12900, 21600, 32900, 46000, 63000, 83500, 108000, 136000, 168000];
+// renown needed for village n: 700 x (n-1)^2.1 rounded to 100 (village 2 at 600)
+var CP_NEEDED = (function () { var a = [0, 0, 600]; for (var n = 3; n <= 13; n++) a.push(Math.round(700 * Math.pow(n - 1, 2.1) / 100) * 100); return a; })();
 var CELEBRATIONS = {
-  small: { name: 'Small feast', cost: [6400, 6650, 5940, 1340], hours: 24, cp: 500, th: 1 },
-  great: { name: 'Great feast', cost: [29700, 33250, 32000, 6700], hours: 60, cp: 2000, th: 10 }
+  small: { name: 'Small feast', cost: [5500, 6000, 5000, 2000], hours: 20, cp: 450, th: 1 },
+  great: { name: 'Great feast', cost: [26000, 30000, 27000, 9000], hours: 54, cp: 1800, th: 10 }
 };
 
 // hero items: v = value per tier (1..3)
@@ -190,10 +200,10 @@ var ITEMS = {
   shoeSpurs: { slot: 'shoes', name: 'Spurs', v: [3, 4, 5], d: function (x) { return '+' + x + ' champion speed when riding'; } },
   horse: { slot: 'horse', name: 'Horse', v: [14, 17, 20], d: function (x) { return 'Champion rides at ' + x + ' fields per hour'; } }
 };
-var ITEM_TIER = ['', 'Small', 'Fine', 'Masterwork'];
+var ITEM_TIER = ['', 'Small', 'Fine', 'Masterwork', 'Runeforged']; // Runeforged: Stoneborn only, after their Dawnspire reaches level 80
 var HORSE_NAMES = ['', 'Palfrey', 'Courser', 'Destrier'];
 // each people rides its own mount: Highmarch horses, Stoneborn mountain goats, Eldwood stags
-var MOUNT_NAMES = { romans: HORSE_NAMES, teutons: ['', 'Mountain Goat', 'Ram Goat', 'Iron-horned Goat'], gauls: ['', 'Young Stag', 'Swift Stag', 'Great Stag'] };
+var MOUNT_NAMES = { romans: HORSE_NAMES, teutons: ['', 'Mountain Goat', 'Ram Goat', 'Iron-horned Goat', 'Runeforged Goat'], gauls: ['', 'Young Stag', 'Swift Stag', 'Great Stag'] };
 // the champion's weapon for each troop type: [name, picture]
 var WEAPONS = {
   r1: ['Arming Sword', 'sword'], r2: ['Halberd', 'halberd'], r3: ['Longsword', 'longsword'], r5: ['Knight\'s Lance', 'lance'], r6: ['Sunblade', 'sunblade'],
@@ -227,7 +237,7 @@ var MEAD = { cost: [12000, 8000, 10000, 16000], hours: 72 };
 
 // ===== lore: one short line for every unit, building and relic =====
 var LORE = {
-  r1: 'The first wall of the Highmarch is a line of shields.', r2: 'Sworn to the citadel gates; they have never yielded one.', r3: 'Oathbound swordsmen who strike first and ask later.',
+  r1: 'The first wall of the Highmarch is a line of shields.', r2: 'Sworn to the citadel gates; they have never yielded one.', r3: 'Oathbound riders who strike first and ask later.',
   r4: 'Fast riders who read the land like a letter.', r5: 'Their charge is a single gleaming line of steel.', r6: 'Knights in sun-gilded armour, last heirs of the Old Kings.',
   r7: 'An iron-capped trunk swung by twenty strong arms.', r8: 'Hurls pots of burning pitch over any wall.', r9: 'Speaks with the authority of the Crown; towns listen.', r10: 'Families carrying the Highmarch banner to new land.',
   t1: 'Clan youths with heavy cudgels and lighter purses.', t2: 'Long pikes planted in stone ground do not move.', t3: 'Thanes swear by their axes, and their axes keep the oath.',
@@ -280,7 +290,7 @@ var SKILL_BRANCHES = [
     { id: 'feast', name: 'Feastmaster', d: function (r) { return '+' + 5 * r + '% renown'; } },
     { id: 'provisioner', name: 'Provisioner', d: function (r) { return '-' + 3 * r + '% troop grain upkeep'; }, cap: true }] },
   { id: 'wayfarer', name: 'Wayfarer', d: 'Adventures', skills: [
-    { id: 'secondWind', name: 'Second Wind', d: function (r) { return 'Reviving costs ' + 10 * r + '% less'; } },
+    { id: 'secondWind', name: 'Second Wind', d: function (r) { return 'Reviving takes ' + 10 * r + '% less time'; } },
     { id: 'fortune', name: 'Fortune', d: function (r) { return '+' + 10 * r + '% adventure rewards'; } },
     { id: 'mender', name: 'Mender', d: function (r) { return '+' + 5 * r + ' health per day'; } },
     { id: 'treasure', name: 'Treasure Hunter', d: function (r) { return '+' + 10 * r + '% item finds on adventures'; } },

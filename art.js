@@ -382,10 +382,278 @@ var ART = (function () {
     }
     return finish(g, id);
   }
+  // ---------- #38: every building has its own shape, in the style of each people, and grows with level ----------
+  var MAT = {
+    romans: { k: 'romans', wall: '#e2dac6', wallD: '#b8ae96', wallL: '#f6f0e0', roof: '#a8322a', roofD: '#7a1f1a', roofL: '#c8503e', trim: '#d8a632', wood: '#8a5a2b', woodD: '#5a3a22', win: '#ffe070', flag: '#a8322a' },
+    teutons: { k: 'teutons', wall: '#8a8478', wallD: '#66615a', wallL: '#a8a294', roof: '#5f636b', roofD: '#3e4147', roofL: '#80848c', turf: '#4f7a32', turfL: '#6fa13a', trim: '#b07a3a', wood: '#7a4f22', woodD: '#4a3018', win: '#ffb347', flag: '#4a6a8a' },
+    gauls: { k: 'gauls', wall: '#a8784a', wallD: '#7a5230', wallL: '#c8985a', roof: '#3f7a32', roofD: '#2a5a22', roofL: '#6fa13a', trim: '#c4c9cf', wood: '#6b4a2a', woodD: '#4a3220', win: '#ffd27a', flag: '#3f6a2c' }
+  };
+  function mWalls(g, m, x, y, w, h) {
+    g.rect(x, y, w, h, m.wall);
+    if (m.k === 'teutons') { for (var r = 0; r < h; r += 3) { g.hline(x, y + r, w, m.wallD); for (var c = (r / 3) % 2 ? 2 : 0; c < w; c += 4) g.set(x + c, y + r + 1, m.wallD), g.set(x + c, y + r + 2, m.wallD); } g.hline(x, y, w, m.wallL); }
+    else if (m.k === 'gauls') { for (var c2 = 1; c2 < w; c2 += 2) g.vline(x + c2, y, h, sh(m.wall, -0.1)); for (var c3 = 0; c3 < w; c3 += 5) g.vline(x + c3, y, h, m.woodD); g.hline(x, y, w, m.woodD); }
+    else { for (var r2 = 3; r2 < h - 1; r2 += 3) g.hline(x, y + r2, w, sh(m.wall, -0.06)); for (var q = 0; q < h; q += 2) { g.set(x, y + q, m.wallL); g.set(x + w - 1, y + q, m.wallD); } g.hline(x, y, w, m.wallL); }
+    g.hline(x, y + h - 1, w, sh(m.wall, -0.25)); g.vline(x + w - 1, y + 1, h - 1, sh(m.wall, -0.15));
+  }
+  function mRoof(g, m, x, y, w, rh) { // roof sitting on row y over x..x+w
+    if (m.k === 'gauls') { curvedRoof(g, x, y, w, rh, m.roof); for (var i = x; i < x + w; i += 3) g.set(i, y - 1 - (i % 2) - Math.min(rh - 2, 1), m.roofL); return; }
+    if (m.k === 'teutons') {
+      for (var j = 0; j < rh; j++) { var ins = Math.round((rh - 1 - j) * 1.4); g.hline(x - 1 + ins, y - rh + j, w + 2 - ins * 2, j % 2 ? m.roofD : m.roof); for (var s = x + ins + (j % 2); s < x + w - ins; s += 4) g.set(s, y - rh + j, m.roofL); }
+      var t0 = Math.round((rh - 1) * 1.4); g.hline(x - 1 + t0, y - rh - 1, w + 2 - t0 * 2, m.turf); g.set(x + t0 + 1, y - rh - 2, m.turfL); g.set(x + w - t0 - 2, y - rh - 2, m.turfL);
+      g.hline(x - 1, y - 1, w + 2, m.roofD); return;
+    }
+    for (var k = 0; k < rh; k++) { var inset = Math.round((rh - 1 - k) * (w / 2 + 1) / rh); g.hline(x - 1 + inset, y - rh + k, w + 2 - inset * 2, k % 2 ? m.roofD : m.roof); if (k % 2 === 0) for (var d = x + inset + 1; d < x + w - inset; d += 3) g.set(d, y - rh + k, m.roofL); }
+    g.hline(x - 1, y - 1, w + 2, m.roofD);
+  }
+  function mDoor(g, m, x, y, w, h) {
+    if (m.k === 'teutons') { archDoor(g, x, y, w, h); return; }
+    var c = m.k === 'gauls' ? P.D : m.woodD;
+    g.rect(x, y + 1, w, h - 1, c); g.hline(x + 1, y, w - 2, c); if (w > 3) g.vline(x + (w >> 1), y + 1, h - 1, P.k);
+    g.set(x + w - 2, y + (h >> 1) + 1, m.k === 'gauls' ? '#ffd27a' : m.trim);
+  }
+  function mWin(g, m, x, y) { if (m.k === 'teutons') { g.rect(x, y, 1, 2, m.win); g.set(x + 1, y, sh(m.win, -0.3)); } else { g.rect(x, y, 2, 2, m.win); g.hline(x - (m.k === 'romans' ? 1 : 0), y + 2, m.k === 'romans' ? 4 : 2, m.k === 'romans' ? m.wallL : m.woodD); } }
+  function mTower(g, m, x, y, w, h) { // tower body from y down to the ground row 28, with its own top
+    mWalls(g, m, x, y, w, 28 - y);
+    if (m.k === 'teutons') { g.hline(x - 1, y - 1, w + 2, m.wallL); for (var i = 0; i < w + 2; i += 2) g.rect(x - 1 + i, y - 3, 1, 2, m.wallL); }
+    else if (m.k === 'gauls') { for (var j = 0; j < 5; j++) { var hw = Math.round((w + 2) / 2 * (j + 1) / 5); g.hline(x + (w >> 1) - hw, y - 5 + j, hw * 2, j % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), y - 6, m.roofL); }
+    else { var rh = Math.max(4, w); for (var k = 0; k < rh; k++) { var hw2 = Math.round((w / 2 + 1) * (k + 1) / rh); g.hline(x + Math.floor(w / 2) - hw2, y - rh + k, hw2 * 2 + (w % 2), k % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), y - rh - 1, m.trim); }
+  }
+  function uFlag(g, x, y, col, h) { g.vline(x, y, h || 8, P.D); g.rect(x + 1, y, 4, 3, col); g.set(x + 1, y + 3, col); g.set(x + 4, y + 1, sh(col, 0.25)); }
+  function uCrate(g, x, y) { g.rect(x, y, 4, 4, P.W); g.hline(x, y, 4, P.w); g.hline(x, y + 3, 4, P.w); g.vline(x, y, 4, P.w); g.vline(x + 3, y, 4, P.w); g.set(x + 1, y + 1, P.w); g.set(x + 2, y + 2, P.w); }
+  function uSack(g, x, y) { g.rect(x, y + 1, 3, 3, '#d8c08a'); g.set(x + 1, y, '#b89a5a'); g.hline(x, y + 3, 3, '#b89a5a'); }
+  function uBarrel(g, x, y) { g.rect(x, y, 4, 5, P.w); g.vline(x, y + 1, 3, P.D); g.hline(x, y + 1, 4, P.x); g.hline(x, y + 3, 4, P.x); g.set(x + 2, y + 2, P.W); }
+  function uHay(g, x, y) { g.rect(x, y, 5, 4, '#d8b84a'); g.hline(x, y, 5, '#f2d870'); g.vline(x + 2, y, 4, '#a8862a'); }
+  function uLogs(g, x, y, n) { for (var i = 0; i < n; i++) { g.rect(x + i * 3, y, 3, 3, P.w); g.set(x + i * 3 + 1, y + 1, P.W); } for (var j = 0; j < n - 1; j++) { g.rect(x + 1 + j * 3, y - 3, 3, 3, P.w); g.set(x + 2 + j * 3, y - 2, P.W); } }
+  function uFire(g, x, y, w) { g.rect(x, y, w, 2, '#e0702a'); g.hline(x + 1, y - 1, w - 2, '#ffb347'); g.set(x + (w >> 1), y - 2, '#fff0b0'); }
+  function uAnvil(g, x, y) { g.hline(x, y, 6, P.Z); g.hline(x + 1, y + 1, 5, P.Z); g.rect(x + 2, y + 2, 2, 2, P.Z); g.hline(x + 1, y + 4, 4, P.Z); g.set(x + 1, y, P.A); }
+  var HORSE_PAL = { c: '#c0783a', d: '#8a4a20', n: '#3a2010', m: '#f4f0e8', e: '#1a1a1a' };
+  function uHorse(g, x, y) { g.spr(x, y, ['..n.n.', '..ccn.', '.cccnn', 'ceccnn', 'cccccn', 'mcd.cc', 'mm..cc'], null, HORSE_PAL); }
+  function uWheel(g, x, y) { g.disc(x, y, 2, 2, P.w); g.set(x, y, P.D); g.set(x - 2, y, P.D); g.set(x + 2, y, P.D); g.set(x, y - 2, P.D); g.set(x, y + 2, P.D); }
+  function uBush(g, x, y, w) { g.disc(x + (w >> 1), y, w >> 1, 2, P.T); g.set(x + 1, y - 1, P.G); g.set(x + w - 2, y - 1, P.G); }
+  function uStone(g, x, y, w, h) { g.rect(x, y, w, h, P.X); g.hline(x, y, w, P.Y); g.vline(x + w - 1, y, h, P.x); }
+  function uSmoke(g, x, y) { smoke(g, x, y); }
+  function uSilo(g, m, x, w, top) {
+    mWalls(g, m, x, top, w, 28 - top); g.vline(x, top, 28 - top, m.wallL); g.vline(x + w - 2, top, 28 - top, m.wallD);
+    for (var b = top + 3; b < 27; b += 4) g.hline(x, b, w, m.k === 'gauls' ? m.woodD : m.trim);
+    if (m.k === 'teutons') { g.disc(x + (w >> 1), top, (w >> 1), 3, m.roof); g.hline(x + 1, top - 3, w - 2, m.turf); }
+    else if (m.k === 'gauls') { for (var j = 0; j < 6; j++) { var hw = Math.round((w / 2 + 2) * (j + 1) / 6); g.hline(x + (w >> 1) - hw, top - 6 + j, hw * 2, j % 2 ? m.roofD : m.roof); } }
+    else { var rh = Math.round(w * 0.6) + 1; for (var k = 0; k < rh; k++) { var hw2 = Math.round((w / 2 + 1) * (k + 1) / rh); g.hline(x + (w >> 1) - hw2, top - rh + k, hw2 * 2, k % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), top - rh - 1, m.trim); }
+  }
+  function uBack(g, m, side) { // a hint of the people's land behind: a rock for the Stoneborn, a tree for the Eldwood
+    if (m.k === 'teutons') { var cx = side === 'L' ? 4 : 27; for (var y = 12; y < 28; y++) { var hw = Math.round(1 + (y - 12) * 0.28); g.hline(cx - hw, y, hw * 2 + 1, y % 4 ? SB.rock : SB.rock2); } g.hline(cx - 1, 11, 3, SB.turf); }
+    else if (m.k === 'gauls') tree(g, side === 'L' ? 4 : 27, 4, 5, 6, 14, 2);
+  }
+  var UNIQ = {
+    main: function (g, m, st) {
+      if (st >= 3) { mTower(g, m, 1, 14, 5); mTower(g, m, 26, 14, 5); }
+      mWalls(g, m, 5, 17, 22, 11); mRoof(g, m, 5, 17, 22, m.k === 'romans' ? 6 : 4);
+      mTower(g, m, 13, 7, 6); mWin(g, m, 15, 10);
+      mDoor(g, m, 13, 21, 6, 7); g.hline(11, 27, 10, m.wallL); mWin(g, m, 8, 20); mWin(g, m, 22, 20);
+      if (st >= 2) { uFlag(g, 9, 6, m.flag, 8); uFlag(g, 22, 6, m.flag, 8); }
+    },
+    warehouse: function (g, m, st) {
+      uBack(g, m, 'L'); mWalls(g, m, 6, 17, 21, 11); mRoof(g, m, 6, 17, 21, 5);
+      g.rect(9, 19, 15, 9, '#3a2a18'); uCrate(g, 10, 24); uCrate(g, 14, 24); uCrate(g, 12, 20); uSack(g, 19, 24); uSack(g, 19, 20);
+      if (st >= 2) { uCrate(g, 1, 24); uCrate(g, 2, 20); uSack(g, 27, 25); }
+      if (st >= 3) { g.vline(26, 6, 11, P.D); g.hline(22, 6, 8, P.D); g.vline(29, 7, 4, P.k); uCrate(g, 27, 11); }
+    },
+    greatWarehouse: function (g, m, st) {
+      mWalls(g, m, 1, 16, 30, 12); mRoof(g, m, 1, 16, 30, 6);
+      g.rect(3, 19, 11, 9, '#3a2a18'); g.rect(18, 19, 11, 9, '#3a2a18'); uCrate(g, 4, 24); uCrate(g, 8, 24); uCrate(g, 6, 20); uCrate(g, 19, 24); uCrate(g, 23, 24); uSack(g, 25, 20); uSack(g, 20, 20);
+      g.vline(16, 4, 6, P.D); g.hline(13, 4, 7, P.D); g.vline(19, 5, 3, P.k); uCrate(g, 18, 8 - (st >= 3 ? 1 : 0));
+      if (st >= 2) uFlag(g, 2, 4, m.flag, 7);
+    },
+    granary: function (g, m, st) {
+      if (st >= 3) uSilo(g, m, 2, 7, 19);
+      uSilo(g, m, 10, 11, 12); mDoor(g, m, 14, 23, 4, 5);
+      if (st >= 2) uSilo(g, m, 22, 8, 17);
+      uSack(g, 7, 25); uSack(g, 20, 25);
+    },
+    greatGranary: function (g, m, st) { uSilo(g, m, 1, 9, 15); uSilo(g, m, 22, 9, 15); uSilo(g, m, 10, 12, 9); mDoor(g, m, 14, 23, 4, 5); uSack(g, 10, 25); uSack(g, 19, 25); if (st >= 2) uFlag(g, 16, 0, m.flag, 5); },
+    barracks: function (g, m, st) {
+      if (st >= 3) mTower(g, m, 1, 12, 5);
+      mWalls(g, m, 5, 18, 17, 10); mRoof(g, m, 5, 18, 17, 4); mDoor(g, m, 11, 22, 4, 6); mWin(g, m, 7, 21); mWin(g, m, 17, 21);
+      // straw training dummy and a weapon rack in the yard
+      g.vline(26, 18, 10, P.w); g.hline(23, 20, 7, P.w); g.rect(25, 15, 3, 3, '#d8b84a'); g.rect(25, 19, 3, 4, '#d8b84a');
+      if (st >= 2) { g.hline(22, 26, 2, P.D); g.vline(23, 20, 7, P.A); g.vline(22, 21, 6, P.Y); uFlag(g, 13, 7, m.flag, 8); }
+    },
+    greatBarracks: function (g, m, st) {
+      mTower(g, m, 1, 12, 5); mTower(g, m, 26, 12, 5);
+      mWalls(g, m, 6, 17, 20, 11); mRoof(g, m, 6, 17, 20, 5); mDoor(g, m, 14, 21, 4, 7); mWin(g, m, 9, 20); mWin(g, m, 21, 20);
+      g.vline(10, 25, 3, P.w); g.rect(9, 23, 3, 2, '#d8b84a'); g.vline(22, 25, 3, P.w); g.rect(21, 23, 3, 2, '#d8b84a');
+      uFlag(g, 15, 3, m.flag, 8); if (st >= 2) { uFlag(g, 3, 3, m.flag, 5); uFlag(g, 28, 3, m.flag, 5); }
+    },
+    academy: function (g, m, st) {
+      uBack(g, m, 'L');
+      mWalls(g, m, 6, 17, 14, 11); mRoof(g, m, 6, 17, 14, 4); mDoor(g, m, 11, 22, 4, 6); mWin(g, m, 8, 20);
+      mWalls(g, m, 19, 9, 8, 19); g.disc(23, 9, 4, 3, m.k === 'gauls' ? m.roof : m.k === 'teutons' ? m.roof : '#2f5fa8'); g.rect(19, 9, 8, 1, m.trim);
+      g.line(25, 6, 29, 3, P.x); g.set(29, 3, P.Y); // stargazing glass
+      g.disc(23, 15, 2, 2, m.win); g.rect(21, 21, 4, 3, P.p); g.vline(23, 21, 3, P.S); // round window and an open book
+      if (st >= 2) mWin(g, m, 22, 25);
+      if (st >= 3) { g.rect(2, 22, 3, 6, P.u); g.rect(3, 19, 2, 3, P.r); }
+    },
+    smithy: function (g, m, st) {
+      // open-fronted forge under a roof on posts, glowing hearth, anvil, chimney with sparks
+      mWalls(g, m, 4, 14, 19, 3); mRoof(g, m, 4, 14, 19, 4);
+      g.rect(5, 17, 17, 11, '#2a1a10'); g.vline(4, 14, 14, m.wood); g.vline(22, 14, 14, m.wood);
+      g.rect(6, 23, 7, 5, P.x); uFire(g, 7, 22, 5); g.set(9, 19, '#ffb347');
+      uAnvil(g, 14, 23); mWalls(g, m, 24, 6, 5, 22); g.rect(25, 7, 3, 2, '#e0702a'); uSmoke(g, 26, 4); g.set(28, 2, '#ffb347'); g.set(24, 1, '#ffb347');
+      if (st >= 2) { uBarrel(g, 1, 23); g.vline(19, 19, 4, P.A); g.vline(20, 19, 3, P.A); }
+      if (st >= 3) { g.set(23, 3, '#ffd27a'); g.set(29, 5, '#ffd27a'); g.rect(1, 19, 3, 3, P.x); }
+    },
+    stable: function (g, m, st) {
+      uBack(g, m, 'R');
+      mWalls(g, m, 3, 16, 21, 12); mRoof(g, m, 3, 16, 21, m.k === 'romans' ? 8 : 5);
+      g.rect(5, 19, 7, 9, '#2a1a10'); g.rect(15, 19, 7, 9, '#2a1a10');
+      uHorse(g, 5, 19); if (st >= 2) uHorse(g, 15, 19); g.rect(5, 25, 7, 3, m.wood); g.rect(15, 25, 7, 3, m.wood); g.hline(5, 25, 7, m.woodD); g.hline(15, 25, 7, m.woodD);
+      uHay(g, 25, 24); if (st >= 3) { g.vline(13, 4, 5, P.D); g.hline(11, 5, 5, m.trim); }
+      g.hline(24, 22, 6, P.w);
+    },
+    greatStable: function (g, m, st) {
+      mWalls(g, m, 1, 15, 30, 13); mRoof(g, m, 1, 15, 30, 6);
+      [3, 12, 21].forEach(function (x, i) { g.rect(x, 18, 7, 10, '#2a1a10'); if (i < 2 || st >= 2) uHorse(g, x, 18); g.rect(x, 25, 7, 3, m.wood); g.hline(x, 25, 7, m.woodD); });
+      uFlag(g, 15, 1, m.flag, 7); if (st >= 3) { uHay(g, 26, 9); }
+    },
+    workshop: function (g, m, st) {
+      // a siege yard: a small shed, a catapult being built and timber
+      mWalls(g, m, 1, 19, 10, 9); mRoof(g, m, 1, 19, 10, 3); mDoor(g, m, 4, 23, 4, 5);
+      g.hline(13, 24, 14, P.w); g.hline(13, 25, 14, P.D); uWheel(g, 15, 26); uWheel(g, 25, 26);
+      g.line(16, 24, 20, 16, P.w); g.line(24, 24, 20, 16, P.w); g.line(20, 18, 28, 10, P.W); g.rect(27, 8, 3, 3, P.X);
+      if (st >= 2) uLogs(g, 1, 13, 3);
+      if (st >= 3) { g.vline(30, 6, 18, P.D); g.hline(26, 6, 5, P.D); }
+    },
+    residence: function (g, m, st) {
+      uBush(g, 1, 26, 6); uBush(g, 25, 26, 6);
+      mWalls(g, m, 8, 13, 16, 15); mRoof(g, m, 8, 13, 16, 6);
+      mWin(g, m, 10, 16); mWin(g, m, 20, 16); mWin(g, m, 10, 21); mWin(g, m, 20, 21); mDoor(g, m, 14, 22, 4, 6);
+      g.rect(20, 4, 3, 5, m.k === 'gauls' ? P.X : m.wallD); uSmoke(g, 21, 2);
+      if (st >= 2) g.hline(13, 19, 6, m.trim);
+      if (st >= 3) { mWalls(g, m, 24, 19, 6, 9); mRoof(g, m, 24, 19, 6, 3); }
+    },
+    palace: function (g, m, st) {
+      mTower(g, m, 2, 11, 6); mTower(g, m, 24, 11, 6);
+      mWalls(g, m, 8, 9, 16, 19); if (m.k !== 'gauls') { for (var i = 8; i < 24; i += 2) g.rect(i, 7, 1, 2, m.wallL); } else mRoof(g, m, 8, 9, 16, 4);
+      mDoor(g, m, 13, 20, 6, 8); mWin(g, m, 10, 13); mWin(g, m, 20, 13); mWin(g, m, 4, 16); mWin(g, m, 26, 16);
+      uFlag(g, 16, st >= 3 ? 0 : 2, m.flag, 6); if (st >= 2) { g.rect(15, 15, 2, 3, m.trim); g.hline(14, 14, 4, m.trim); }
+    },
+    townhall: function (g, m, st) {
+      // a meeting hall with a porch of pillars and a bell tower
+      mWalls(g, m, 4, 17, 24, 11); mRoof(g, m, 4, 17, 24, 4);
+      g.rect(6, 20, 20, 8, sh(m.wall, -0.2)); for (var c = 7; c < 26; c += 4) { g.vline(c, 19, 9, m.wallL); g.vline(c + 1, 19, 9, m.wallD); }
+      g.hline(5, 27, 22, m.wallL); mWalls(g, m, 13, 6, 6, 8); g.rect(14, 8, 4, 4, '#2a1a10'); g.rect(15, 9, 2, 2, P.o);
+      g.hline(12, 5, 8, m.roof); g.hline(13, 4, 6, m.roof); g.hline(14, 3, 4, m.roof); g.set(16, 2, m.trim);
+      if (st >= 2) { uFlag(g, 3, 7, m.flag, 7); uFlag(g, 27, 7, m.flag, 7); }
+      if (st >= 3) g.disc(16, 16, 2, 2, P.m);
+    },
+    heroMansion: function (g, m, st) {
+      mWalls(g, m, 3, 17, 19, 11); mRoof(g, m, 3, 17, 19, 5); mDoor(g, m, 10, 22, 5, 6); mWin(g, m, 5, 20); mWin(g, m, 18, 20);
+      // the champion's shield and crossed blades over the door
+      g.line(7, 11, 17, 19, P.Y); g.line(17, 11, 7, 19, P.Y); g.spr(9, 12, ['######', '#oo###', '#o####', '.####.', '..##..'], m.flag);
+      // a statue on a plinth
+      uStone(g, 24, 24, 6, 4); g.rect(26, 17, 2, 7, P.Y); g.rect(25, 15, 4, 2, P.Y); g.set(26, 14, P.Y); g.vline(29, 13, 8, P.Y);
+      if (st >= 2) uFlag(g, 12, 3, m.flag, 6); if (st >= 3) g.set(26, 14, P.o);
+    },
+    sawmill: function (g, m, st) {
+      g.rect(0, 26, 32, 2, P.B); g.hline(0, 26, 32, P.l);
+      mWalls(g, m, 3, 17, 16, 10); mRoof(g, m, 3, 17, 16, 4); mDoor(g, m, 9, 21, 4, 6);
+      g.disc(24, 19, 6, 6, P.D); g.disc(24, 19, 4, 4, P.W); g.line(18, 19, 30, 19, P.D); g.line(24, 13, 24, 25, P.D); g.line(20, 15, 28, 23, P.D); g.line(28, 15, 20, 23, P.D);
+      if (st >= 2) { g.disc(5, 8, 3, 3, P.A); g.set(5, 8, P.x); }
+      if (st >= 3) uLogs(g, 1, 14, 2);
+    },
+    brickyard: function (g, m, st) {
+      // a beehive kiln with a fire mouth and stacks of bricks
+      g.disc(12, 22, 9, 8, '#c0623a'); g.disc(12, 22, 7, 6, '#d07a4a'); for (var r = 16; r < 28; r += 3) g.hline(4, r, 16, '#8a3e22');
+      g.rect(9, 23, 6, 5, '#2a1a10'); uFire(g, 10, 26, 4); g.rect(16, 7, 3, 8, '#8a3e22'); uSmoke(g, 17, 5);
+      for (var s = 0; s < (st >= 2 ? 3 : 2); s++) for (var b = 0; b < 3; b++) g.rect(22 + (b % 2), 25 - s * 2 - (b > 1 ? 6 : 0), 4, 2, b % 2 ? '#a84a2a' : '#c0623a');
+      if (st >= 3) uBack(g, m, 'R');
+      g.hline(22, 27, 8, '#8a3e22');
+    },
+    ironFoundry: function (g, m, st) {
+      // a tall smelting furnace, molten iron, ore heap and bellows
+      for (var y = 6; y < 28; y++) { var hw = 4 + Math.round((y - 6) * 0.25); g.hline(16 - hw, y, hw * 2, y % 3 ? '#7a7e86' : '#5a5e66'); g.set(16 - hw, y, '#9a9ea6'); }
+      g.hline(12, 5, 8, '#ff7a2a'); g.hline(13, 4, 6, '#ffd27a'); g.set(15, 2, '#ffb347'); g.set(17, 1, '#ffb347');
+      g.rect(14, 20, 4, 4, '#2a1a10'); g.rect(15, 21, 2, 2, '#ff7a2a'); g.line(18, 23, 22, 25, '#ff7a2a'); g.rect(21, 25, 5, 2, P.Z); g.hline(22, 25, 3, '#ffb347');
+      g.disc(5, 26, 4, 2, P.Z); g.set(4, 25, P.A); g.set(6, 26, '#a85a3a');
+      if (st >= 2) { g.rect(25, 18, 5, 4, P.w); g.line(24, 20, 21, 21, P.D); }
+      if (st >= 3) { g.rect(26, 26, 4, 2, P.A); g.rect(27, 24, 3, 2, P.A); }
+    },
+    grainMill: function (g, m, st) {
+      g.rect(12, 12, 8, 16, m.wall); mWalls(g, m, 12, 12, 8, 16); mRoof(g, m, 12, 12, 8, 4); mDoor(g, m, 14, 22, 4, 6);
+      var sc = m.k === 'gauls' ? '#e8dcc0' : P.W;
+      g.line(16, 9, 6, 1, sc); g.line(16, 9, 26, 1, sc); g.line(16, 9, 6, 17, sc); g.line(16, 9, 26, 17, sc);
+      g.rect(5, 1, 3, 3, P.p); g.rect(25, 1, 3, 3, P.p); g.rect(5, 15, 3, 3, P.p); g.rect(25, 15, 3, 3, P.p); g.rect(15, 8, 2, 2, P.D);
+      uSack(g, 6, 25); if (st >= 2) uSack(g, 22, 25); if (st >= 3) uSack(g, 25, 25);
+    },
+    bakery: function (g, m, st) {
+      uBack(g, m, 'L');
+      mWalls(g, m, 5, 18, 15, 10); mRoof(g, m, 5, 18, 15, 5); mDoor(g, m, 10, 22, 4, 6); mWin(g, m, 16, 21);
+      g.disc(25, 23, 5, 5, '#c08a5a'); g.hline(20, 27, 11, '#8a5a3a'); g.rect(23, 24, 4, 4, '#2a1a10'); uFire(g, 24, 26, 2); g.rect(26, 16, 2, 3, '#8a5a3a'); uSmoke(g, 26, 14);
+      g.disc(8, 13, 2, 1, '#d89a4a');
+      if (st >= 2) { g.hline(1, 24, 4, P.D); g.disc(2, 23, 1, 1, '#d89a4a'); g.disc(4, 23, 1, 1, '#c07a2a'); }
+      if (st >= 3) uFlag(g, 18, 9, m.flag, 5);
+    },
+    embassy: function (g, m, st) {
+      mWalls(g, m, 4, 16, 24, 12); mRoof(g, m, 4, 16, 24, 4);
+      for (var c = 6; c < 27; c += 5) { g.vline(c, 18, 10, m.wallL); g.vline(c + 1, 18, 10, m.wallD); }
+      mDoor(g, m, 14, 22, 4, 6);
+      uFlag(g, 8, 4, '#a8322a', 8); uFlag(g, 15, 2, '#2f5fa8', 9); uFlag(g, 22, 4, '#3f8a3a', 8);
+      if (st >= 2) uFlag(g, 27, 6, m.trim, 6); if (st >= 3) uFlag(g, 3, 6, '#6a3a8a', 6);
+    },
+    treasury: function (g, m, st) {
+      // a squat vault with thick walls, a round iron door and a gold dome
+      mWalls(g, m, 5, 15, 22, 13); g.hline(4, 14, 24, m.wallL); g.hline(4, 15, 24, m.wallD);
+      g.disc(16, 13, 6, 4, P.o); g.rect(10, 13, 13, 2, P.o); g.hline(13, 10, 6, P.O); g.vline(16, 6, 3, P.o);
+      g.disc(16, 22, 4, 4, P.x); g.disc(16, 22, 3, 3, P.X); g.set(16, 22, P.Z); g.hline(13, 22, 7, P.Z);
+      g.rect(5, 18, 2, 8, P.Z); g.rect(25, 18, 2, 8, P.Z);
+      if (st >= 2) { g.disc(3, 27, 2, 1, P.o); g.set(3, 26, P.O); }
+      if (st >= 3) { g.rect(26, 24, 5, 4, P.w); g.hline(26, 24, 5, P.o); g.set(28, 23, P.O); }
+    },
+    tradeOffice: function (g, m, st) {
+      mWalls(g, m, 3, 17, 17, 11); mRoof(g, m, 3, 17, 17, 5); mDoor(g, m, 9, 22, 4, 6); mWin(g, m, 5, 20); mWin(g, m, 15, 20);
+      // hanging scales sign
+      g.hline(15, 11, 6, P.D); g.vline(18, 11, 5, P.D); g.hline(15, 14, 7, P.o); g.vline(15, 15, 2, P.o); g.vline(21, 15, 2, P.o); g.hline(14, 17, 3, P.o); g.hline(20, 17, 3, P.o);
+      // a loaded cart
+      g.rect(21, 21, 9, 4, P.w); g.hline(21, 21, 9, P.D); uCrate(g, 22, 17); uSack(g, 26, 18); uWheel(g, 24, 26); g.line(30, 23, 31, 25, P.D);
+      if (st >= 3) uFlag(g, 4, 6, m.flag, 6);
+    },
+    stonemason: function (g, m, st) {
+      uBack(g, m, 'R');
+      mWalls(g, m, 2, 18, 13, 10); mRoof(g, m, 2, 18, 13, 4); mDoor(g, m, 6, 22, 4, 6);
+      uStone(g, 16, 23, 6, 5); uStone(g, 18, 19, 4, 4);
+      // a half-carved statue
+      uStone(g, 24, 24, 5, 4); g.rect(25, 14, 3, 10, P.Y); g.rect(24, 16, 5, 3, P.Y); g.rect(25, 12, 3, 2, P.Y);
+      g.line(22, 14, 23, 17, P.D); g.set(22, 13, P.A);
+      if (st >= 2) uStone(g, 9, 26, 4, 2); if (st >= 3) g.set(26, 13, P.o);
+    },
+    brewery: function (g, m, st) {
+      mWalls(g, m, 3, 16, 20, 12); mRoof(g, m, 3, 16, 20, 5); mDoor(g, m, 10, 21, 5, 7); mWin(g, m, 5, 20); mWin(g, m, 18, 20);
+      // a mug sign and barrels
+      g.hline(17, 11, 7, P.D); g.vline(23, 11, 3, P.D); g.rect(21, 13, 4, 4, P.o); g.rect(21, 12, 4, 1, P.m); g.vline(25, 14, 2, P.o);
+      uBarrel(g, 24, 23); uBarrel(g, 27, 23); if (st >= 2) uBarrel(g, 26, 18); if (st >= 3) { uBarrel(g, 0, 23); g.line(9, 13, 6, 10, P.m); g.line(14, 13, 17, 10, P.m); }
+    },
+    trapper: function (g, m, st) {
+      uBack(g, m, 'L');
+      // a log lodge with antlers over the door, a hanging net and traps
+      g.rect(6, 17, 18, 11, P.w); for (var r = 17; r < 28; r += 2) g.hline(6, r, 18, P.D); g.vline(6, 17, 11, P.W); g.vline(23, 17, 11, P.W);
+      mRoof(g, m, 6, 17, 18, 5); mDoor(g, m, 13, 22, 4, 6);
+      g.spr(11, 9, ['#.#..#.#', '##....##', '.#....#.', '..####..'], P.p);
+      for (var n = 0; n < 5; n++) { g.set(25 + n, 18 + (n % 2), P.S); g.vline(25 + n, 19, 5, n % 2 ? P.S : null); } g.vline(25, 15, 4, P.D);
+      g.spr(25, 26, ['#.#.#', '#####'], P.x);
+      if (st >= 2) g.spr(1, 26, ['#.#.#', '#####'], P.x); if (st >= 3) { g.rect(2, 20, 3, 2, '#8a5a3a'); g.set(1, 20, '#8a5a3a'); }
+    }
+  };
+  function drawUnique(id, tribe, st) {
+    var g = new Grid(32, 32), m = MAT[tribe] || MAT.romans;
+    UNIQ[id](g, m, st);
+    return finish(g, id);
+  }
   function curTribe() { try { return (typeof S !== 'undefined' && S && S.tribe) || 'romans'; } catch (e) { return 'romans'; } }
-  function building(id, cls, tribe) {
+  // lvl picks the growth stage: 1 (levels 1-4), 2 (5-9), 3 (10 and up); no level shows stage 2
+  function bStage(lvl) { return lvl == null ? 2 : lvl >= 10 ? 3 : lvl >= 5 ? 2 : 1; }
+  function building(id, cls, tribe, lvl) {
     tribe = tribe || curTribe();
-    var key = id + '|' + tribe; if (!BCACHE[key]) BCACHE[key] = drawBuilding(id, tribe).svg('%CLS%');
+    var st = bStage(lvl), key = id + '|' + tribe + '|' + st;
+    if (!BCACHE[key]) BCACHE[key] = (UNIQ[id] && tribe !== 'natars' ? drawUnique(id, tribe, st) : drawBuilding(id, tribe)).svg('%CLS%');
     return BCACHE[key].replace('%CLS%', cls || 'bart');
   }
 
@@ -402,7 +670,7 @@ var ART = (function () {
   };
   // h: helmet style, w: weapon, s: shield, m: mount, x: special
   var USPEC = {
-    r1: { h: 'crest', w: 'sword', s: 1 }, r2: { h: 'crest', w: 'halberd', s: 1, heavy: 1 }, r3: { h: 'crest', w: 'longsword' },
+    r1: { h: 'crest', w: 'sword', s: 1 }, r2: { h: 'crest', w: 'halberd', s: 1, heavy: 1 }, r3: { h: 'crest', w: 'longsword', m: 'horse' },
     r4: { h: 'cap', w: 'spear', m: 'horse', light: 1 }, r5: { h: 'crest', w: 'lance', m: 'horse' }, r6: { h: 'crest', w: 'sunblade', m: 'horse', s: 1, heavy: 1, barding: 1 },
     r7: { x: 'ram' }, r8: { x: 'cat' }, r9: { x: 'chief', h: 'crown' }, r10: { x: 'settler' },
     t1: { h: 'none', w: 'club' }, t2: { h: 'horn', w: 'pike', s: 1 }, t3: { h: 'horn', w: 'axe', s: 1 },

@@ -3,7 +3,7 @@
 var UI = { tab: 'fields', vid: null, modal: null, mx: null, my: null, sel: null, rep: 'all', openRep: null, send: { x: '', y: '', type: 'raid', u: {}, hero: false, cages: 0 }, fadd: {}, msg: null, msgOk: false, booting: true, cloud: 'off', savedAt: 0 };
 var SAVE_KEY = 'dominion-solo-v1';
 var $ = function (id) { return document.getElementById(id); };
-var TABS = [['fields', 'Fields'], ['village', 'Village'], ['map', 'Map'], ['rally', 'Muster field'], ['farm', 'Farm lists'], ['quests', 'Quests'], ['hero', 'Champion'], ['culture', 'Renown'], ['chron', 'Chronicle'], ['arts', 'Relics'], ['reports', 'Reports'], ['overview', 'Overview'], ['empire', 'Empire'], ['menu', 'Menu']];
+var TABS = [['fields', 'Fields'], ['village', 'Village'], ['map', 'Map'], ['rally', 'Muster field'], ['farm', 'Patrols'], ['quests', 'Quests'], ['hero', 'Champion'], ['culture', 'Renown'], ['chron', 'Chronicle'], ['arts', 'Relics'], ['reports', 'Reports'], ['overview', 'Overview'], ['empire', 'Empire'], ['menu', 'Menu']];
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function fmt(n) { return Math.floor(n || 0).toLocaleString('en-US'); }
@@ -158,7 +158,7 @@ function renderTop() {
   var v = cur();
   var resItem = function (r) { return '<div class="res" title="' + RES_NAME[r] + '">' + ic(r) + '<div class="rv"><b id="r' + r + '" class="num"></b><div class="bar"><i id="b' + r + '"></i></div><small id="p' + r + '" class="num"></small></div></div>'; };
   $('top').innerHTML = '<div class="top-in"><div class="brandrow"><span class="brand">Aldvaren</span>' +
-    '<select class="vsel" id="vsel" aria-label="Village">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === v.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + x.x + '|' + x.y + ')</option>'; }).join('') + '</select>' +
+    '<select class="vsel" id="vsel" aria-label="Village">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === v.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + x.x + ', ' + x.y + ')</option>'; }).join('') + '</select>' +
     '<div class="stats-top"><button class="pill goldpill" id="goldp" data-act="tab" data-tab="empire" title="Gold"></button><span class="pill" id="popp" title="Population"></span><span class="pill" id="cpp" title="Renown"></span></div><span id="alerts" class="row"></span></div>' +
     '<nav class="mainnav" aria-label="Main">' + TABS.map(function (t) { return '<button class="nbtn' + (UI.tab === t[0] ? ' on' : '') + '" data-act="tab" data-tab="' + t[0] + '" aria-label="' + t[1] + '">' + navIcon(t[0]) + navBadge(t[0]) + '<span>' + t[1] + '</span></button>'; }).join('') + '</nav></div>' +
     '<div class="resbar-wrap"><div class="resbar"><div class="store" title="Warehouse capacity"><svg class="ic" viewBox="0 0 24 24" style="color:#8a5a2b"><use href="#e-crate"/></svg><b id="whc" class="num"></b></div>' + resItem(0) + resItem(1) + resItem(2) +
@@ -183,7 +183,7 @@ function renderSide() {
     '<div class="row" style="margin-top:8px"><button class="small" data-act="tab" data-tab="hero">Adventures (' + S.adventures.length + ')</button>' + (h.free ? '<button class="small goldb" data-act="tab" data-tab="hero">' + h.free + ' points</button>' : '') + '</div></div>';
   var vl = '<div class="card sidev"><h3 style="margin:0 0 6px">Villages <small class="muted">' + S.villages.length + ' / ' + villagesAllowed() + '</small></h3>' + S.villages.map(function (x) {
     var inc = S.moves.some(function (m) { return m.owner === 'n' && m.target === x.id; });
-    return '<button class="vrow' + (x.id === v.id ? ' on' : '') + '" data-act="switch" data-vid="' + x.id + '">' + (inc ? '<svg class="ic" viewBox="0 0 24 24" style="color:var(--red)"><use href="#e-sword"/></svg>' : '<span class="vdot"></span>') + '<span class="vn">' + esc(x.name) + '</span><small class="num muted">(' + x.x + '|' + x.y + ')</small>' + (x.queue.length ? '<small class="vq" title="Constructions">' + x.queue.length + '</small>' : '') + '</button>';
+    return '<button class="vrow' + (x.id === v.id ? ' on' : '') + '" data-act="switch" data-vid="' + x.id + '">' + (inc ? '<svg class="ic" viewBox="0 0 24 24" style="color:var(--red)"><use href="#e-sword"/></svg>' : '<span class="vdot"></span>') + '<span class="vn">' + esc(x.name) + '</span><small class="num muted">(' + x.x + ', ' + x.y + ')</small>' + (x.queue.length ? '<small class="vq" title="Constructions">' + x.queue.length + '</small>' : '') + '</button>';
   }).join('') + '</div>';
   el.innerHTML = hero + vl;
 }
@@ -217,6 +217,150 @@ function ring(n, rx, ry, off) { var a = []; for (var i = 0; i < n; i++) { var t 
 var FIELD_POS = ring(6, 22, 22, Math.PI / 6).concat(ring(12, 40, 40, 0));
 var SLOT_POS = ring(8, 19, 21, Math.PI / 8).concat(ring(12, 38, 37, Math.PI / 12));
 
+// ---------- #36 scenes: the walled village and the fields around it ----------
+var TER_BASE = ['#2f5222', '#8f7e48', '#6d7468', '#7fa64a'];
+// the land around a village, square by square from the real map around (vx, vy)
+function sceneLand(vx, vy, W, H, cols, rows, inside) {
+  var g = '', cw = W / cols, ch = H / rows;
+  for (var c = 0; c < cols; c++) for (var r = 0; r < rows; r++) {
+    var mx = vx + c - Math.floor(cols / 2), my = vy + Math.floor(rows / 2) - r, t = inMap(mx, my) ? terrainAt(mx, my) : 3;
+    var x0 = c * cw, y0 = r * ch;
+    g += '<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + (cw + 1).toFixed(1) + '" height="' + (ch + 1).toFixed(1) + '" fill="' + TER_BASE[t] + '"/>';
+    var rng = seeded(S.seed * 7 + (mx + 300) * 1009 + (my + 300) * 31);
+    var n = t === 0 ? 9 : t === 2 ? 4 : 6;
+    for (var i = 0; i < n; i++) {
+      var x = x0 + rng() * cw, y = y0 + rng() * ch;
+      if (inside && inside(x, y)) continue;
+      if (t === 0) { var s = 9 + rng() * 9; g += '<rect x="' + (x - 1.5).toFixed(1) + '" y="' + (y + s - 2).toFixed(1) + '" width="3" height="5" fill="#4a3018"/><path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + (s / 2).toFixed(1) + ' ' + s.toFixed(1) + 'h-' + s.toFixed(1) + 'z" fill="' + (rng() < 0.5 ? '#1f4019' : '#2c5a22') + '"/><path d="M' + x.toFixed(1) + ' ' + (y + 3).toFixed(1) + 'l' + (s / 3).toFixed(1) + ' ' + (s * 0.6).toFixed(1) + 'h-' + (s / 1.5).toFixed(1) + 'z" fill="#3c7a2e"/>'; }
+      else if (t === 1) { var hw = 14 + rng() * 12; g += '<path d="M' + (x - hw).toFixed(1) + ' ' + (y + 6).toFixed(1) + 'q' + hw.toFixed(1) + ' -' + (hw * 0.9).toFixed(1) + ' ' + (hw * 2).toFixed(1) + ' 0z" fill="#7a6838"/><path d="M' + (x - hw * 0.4).toFixed(1) + ' ' + (y - 2).toFixed(1) + 'h' + (hw * 0.5).toFixed(1) + '" stroke="#b08a50" stroke-width="2"/>'; }
+      else if (t === 2) { var m = 12 + rng() * 16; g += '<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + m.toFixed(1) + ' ' + (m * 1.1).toFixed(1) + 'h-' + (m * 2).toFixed(1) + 'z" fill="#55595e"/><path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + (m * 0.35).toFixed(1) + ' ' + (m * 0.4).toFixed(1) + 'h-' + (m * 0.7).toFixed(1) + 'z" fill="#eef2f4"/>'; }
+      else { if (rng() < 0.4) g += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="24" height="12" fill="#c9b04a"/><path d="M' + x.toFixed(1) + ' ' + (y + 4).toFixed(1) + 'h24M' + x.toFixed(1) + ' ' + (y + 8).toFixed(1) + 'h24" stroke="#a88f2a" stroke-width="1.5"/>'; else g += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="4" height="4" fill="#6b9440"/><rect x="' + (x + 6).toFixed(1) + '" y="' + (y + 2).toFixed(1) + '" width="2" height="2" fill="#e8d870"/>'; }
+    }
+  }
+  return g;
+}
+// a people's wall around an ellipse; it gets taller and gains towers as it levels up
+function wallRingSvg(tr, cx, cy, rx, ry, lvl, small) {
+  var e = function (dy, col, w, dash) { return '<ellipse cx="' + cx + '" cy="' + (cy + dy).toFixed(1) + '" rx="' + rx + '" ry="' + ry + '" fill="none" stroke="' + col + '" stroke-width="' + w.toFixed(1) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>'; };
+  if (!lvl) return e(0, '#ffffff88', 2, '6 6');
+  var k = small ? 0.5 : 1, h = (5 + lvl * 0.8) * k, g = '', n = lvl >= 20 ? 10 : lvl >= 14 ? 8 : lvl >= 7 ? 4 : 0;
+  if (tr === 'romans') g += e(4 * k, '#5a5348', h + 4 * k) + e(0, '#d8cfb8', h) + e(-h / 2, '#efe8d6', 3 * k, '6 5');
+  else if (tr === 'teutons') g += e(5 * k, '#4a3520', h + 10 * k) + e(0, '#7a5a3a', h + 6 * k) + e(-h / 2, '#6f9440', 4 * k) + e(0, '#8a8f80', 4 * k, '4 10');
+  else {
+    g += e(4 * k, '#1c3314', h + 4 * k) + e(0, '#3f5f22', h) + e(-h / 3, '#6a4a26', 2.5 * k, '2 5');
+    var spikes = Math.round(40 + lvl * 2);
+    for (var t = 0; t < spikes; t++) { var a = t / spikes * Math.PI * 2, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry - h / 2; g += '<path d="M' + (x - 3 * k).toFixed(1) + ' ' + y.toFixed(1) + 'l' + (3 * k).toFixed(1) + ' -' + (5 + lvl * 0.15) * k + 'l' + (3 * k).toFixed(1) + ' ' + (5 + lvl * 0.15) * k + 'z" fill="#2a4a1a"/>'; }
+  }
+  for (var i = 0; i < n; i++) {
+    var a2 = -Math.PI / 2 + (i + 0.5) / n * Math.PI * 2; if (Math.abs(a2 - Math.PI / 2) < 0.35) continue;
+    var tx = cx + Math.cos(a2) * rx, ty = cy + Math.sin(a2) * ry, s2 = k * (0.8 + lvl / 40);
+    if (tr === 'romans') g += '<g transform="translate(' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ') scale(' + s2.toFixed(2) + ')"><rect x="-11" y="-26" width="22" height="30" fill="#d8cfb8" stroke="#5a5348" stroke-width="2"/><path d="M-14 -26l14 -16l14 16z" fill="#a8322a" stroke="#5a1a14" stroke-width="2"/><rect x="-3" y="-18" width="6" height="8" fill="#2a2520"/></g>';
+    else if (tr === 'teutons') g += '<g transform="translate(' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ') scale(' + s2.toFixed(2) + ')"><rect x="-13" y="-20" width="26" height="24" fill="#8a8f80" stroke="#3a3a34" stroke-width="2"/><rect x="-13" y="-26" width="6" height="6" fill="#8a8f80" stroke="#3a3a34" stroke-width="2"/><rect x="-3" y="-26" width="6" height="6" fill="#8a8f80" stroke="#3a3a34" stroke-width="2"/><rect x="7" y="-26" width="6" height="6" fill="#8a8f80" stroke="#3a3a34" stroke-width="2"/></g>';
+    else g += '<g transform="translate(' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ') scale(' + s2.toFixed(2) + ')"><rect x="-2" y="-30" width="4" height="32" fill="#6a4a26"/><rect x="-12" y="-34" width="24" height="8" fill="#8a5a2b" stroke="#3a2410" stroke-width="2"/><path d="M-13 -34l13 -10l13 10z" fill="#3f6a2c"/></g>';
+  }
+  var gc = tr === 'romans' ? ['#d8cfb8', '#a8322a'] : tr === 'teutons' ? ['#8a8f80', '#b07a3a'] : ['#8a5a2b', '#3f6a2c'];
+  g += '<g transform="translate(' + cx + ' ' + (cy + ry) + ') scale(' + k + ')"><rect x="-26" y="-30" width="52" height="34" fill="' + gc[0] + '" stroke="#2a2520" stroke-width="2"/><path d="M-10 4v-16a10 10 0 0 1 20 0v16z" fill="#2a1a10"/><rect x="-30" y="-36" width="60" height="7" fill="' + gc[1] + '" stroke="#2a2520" stroke-width="2"/></g>';
+  return g;
+}
+var VS = { W: 640, H: 480 };
+VS.cx = VS.W / 2; VS.cy = VS.H * 0.44; VS.rx = VS.W * 0.4; VS.ry = VS.H * 0.36;
+// building plots: 19 = Great Hall in the plaza, 20-26 the inner ring, 27-38 the outer ring (none in front of the gate)
+var VSLOT = (function () {
+  var p = { 19: [0, -0.06] }, s = 20;
+  for (var i = 0; i < 7; i++) { var a = i / 7 * Math.PI * 2 - Math.PI / 2 + 0.45; p[s++] = [Math.cos(a) * 0.36, Math.sin(a) * 0.34]; }
+  for (var j = 0; j < 13; j++) { var b = j / 13 * Math.PI * 2 - Math.PI / 2 + 0.24; var q = [Math.cos(b) * 0.76, Math.sin(b) * 0.72]; if (Math.abs(q[0]) < 0.2 && q[1] > 0.6) continue; if (s <= 38) p[s++] = q; }
+  var o = {}; for (var k in p) o[k] = [(VS.cx + p[k][0] * VS.rx) / VS.W * 100, (VS.cy + p[k][1] * VS.ry) / VS.H * 100];
+  return o;
+})();
+function vInside(x, y, pad) { return Math.pow((x - VS.cx) / (VS.rx + pad), 2) + Math.pow((y - VS.cy) / (VS.ry + pad), 2) < 1; }
+function viewVillage(v) {
+  var tr = S.tribe, W = VS.W, H = VS.H, cx = VS.cx, cy = VS.cy, rx = VS.rx, ry = VS.ry, wl = v.b[40], wlv = wl ? wl.lvl : 0;
+  var g = sceneLand(v.x, v.y, W, H, 9, 7, function (x, y) { return vInside(x, y, 26) || (Math.abs(x - cx) < 30 && y > cy); });
+  g += '<rect x="' + (cx - 14) + '" y="' + (cy + ry) + '" width="28" height="' + (H - cy - ry) + '" fill="#a88a5a"/><rect x="' + (cx - 14) + '" y="' + (cy + ry) + '" width="28" height="' + (H - cy - ry) + '" fill="none" stroke="#7a6038" stroke-width="2" stroke-dasharray="3 6"/>';
+  g += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" fill="' + (tr === 'teutons' ? '#8a8a76' : tr === 'gauls' ? '#5f8a3a' : '#8fb352') + '"/>';
+  g += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (rx * 0.55) + '" ry="' + (ry * 0.55) + '" fill="none" stroke="#b49a6a" stroke-width="16"/><ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (rx * 0.55) + '" ry="' + (ry * 0.55) + '" fill="none" stroke="#8a7448" stroke-width="2" stroke-dasharray="4 4"/>';
+  g += '<rect x="' + (cx - 8) + '" y="' + (cy - ry) + '" width="16" height="' + (ry * 2) + '" fill="#b49a6a"/><rect x="' + (cx - rx) + '" y="' + (cy - 8) + '" width="' + (rx * 2) + '" height="16" fill="#b49a6a"/>';
+  g += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="34" ry="24" fill="#c8b07a" stroke="#8a7448" stroke-width="2"/>';
+  var btn = '';
+  var place = function (s, xy, wide) {
+    var b = v.b[s], st = 'left:' + xy[0].toFixed(1) + '%;top:' + xy[1].toFixed(1) + '%' + (wide ? ';width:' + wide + '%' : '');
+    if (!b) return '<button class="vslot empty" style="' + st + '" data-act="slot" data-s="' + s + '" aria-label="Empty building site">+</button>';
+    return '<button class="vslot' + (queuedLevels(v, 'b', s) ? ' busy' : '') + '" style="' + st + '" data-act="slot" data-s="' + s + '" title="' + esc(BUILD[b.id].name) + ' ' + b.lvl + '"><span class="lv ' + badgeCls(v, 'b', s) + '">' + b.lvl + '</span>' + bldArt(b.id, null, b.lvl) + '<span class="nm">' + shortName(b.id) + '</span></button>';
+  };
+  for (var s = 19; s <= 38; s++) { var pos = VSLOT[s]; if (s === 19 && v.ww) pos = [50, (VS.cy - 0.6 * VS.ry) / H * 100]; btn += place(s, pos, s === 19 && !v.ww ? 15 : 0); }
+  if (v.ww) btn += place(41, [50, 44], 20);
+  // the Muster Field outside the gate
+  var mx = (cx + 78) / W * 100, my = (cy + ry + 30) / H * 100, rb = v.b[39];
+  btn += '<button class="vslot muster' + (rb ? '' : ' empty') + (queuedLevels(v, 'b', 39) ? ' busy' : '') + '" style="left:' + mx.toFixed(1) + '%;top:' + my.toFixed(1) + '%" data-act="slot" data-s="39" title="Muster Field">' + (rb ? '<span class="lv ' + badgeCls(v, 'b', 39) + '">' + rb.lvl + '</span>' + bldArt('rally', null, rb.lvl) : '') + '<span class="nm">Muster Field</span></button>';
+  var wallName = BUILD[tribe().wall].name;
+  btn += '<button class="wallbtn vwall" data-act="slot" data-s="40">' + (wl ? esc(BUILD[wl.id].name) + ' ' + wl.lvl : 'Build a ' + esc(wallName)) + '</button>';
+  var list = Object.keys(v.b).map(function (k) { return v.b[k]; }).filter(function (b) { return b.lvl > 0; }).sort(function (a, b) { return b.lvl - a.lvl; });
+  return '<div class="grid"><div><div class="vscene">' + '<svg class="vbg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' + g + '</svg>' +
+    '<svg class="vtop" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' + wallRingSvg(tr, cx, cy, rx, ry, wlv) + '</svg>' + ambience(v.ww ? 18 : 10) + btn + '</div>' +
+    '<p class="muted boardnote">Tap a building to open it, a + to build, the wall sign or gate for the ' + esc(wallName) + '. The land outside is what lies around ' + esc(v.name) + ' on the map.</p></div><div>' + movesBox(v) + queueCard(v) +
+    '<div class="card"><h2>' + esc(v.name) + '</h2><div class="row"><input id="vname" value="' + esc(v.name) + '" aria-label="Village name" maxlength="30"><button class="small" data-act="rename">Rename</button></div>' +
+    '<p class="muted">Coordinates (' + v.x + ', ' + v.y + ') · Population ' + fmt(population(v)) + ' · Renown ' + fmt(cpRate(v)) + '/day' + (isCapital(v) ? ' · Capital' : '') + (v.ww ? ' · Dawnspire village' : '') + '</p>' +
+    '<p>' + list.map(function (b) { return esc(BUILD[b.id].name) + ' ' + b.lvl; }).join(' · ') + '</p></div>' + '</div></div>';
+}
+// one field as a patch of land; stage 1 (levels 0-3), 2 (4-7), 3 (8+)
+function fieldArt(t, l) {
+  var st = l >= 8 ? 3 : l >= 4 ? 2 : 1, g = '';
+  if (t === 0) {
+    g += '<ellipse cx="50" cy="44" rx="46" ry="30" fill="#3c6a2a"/>';
+    var tr = [[22, 30], [38, 22], [58, 26], [74, 34], [30, 48], [64, 50], [46, 40], [80, 52]].slice(0, 2 + st * 2);
+    tr.forEach(function (p) { g += '<rect x="' + (p[0] - 1.5) + '" y="' + (p[1] + 8) + '" width="3" height="5" fill="#4a3018"/><path d="M' + p[0] + ' ' + (p[1] - 8) + 'l8 16h-16z" fill="#1f4019"/><path d="M' + p[0] + ' ' + (p[1] - 5) + 'l5 10h-10z" fill="#3c7a2e"/>'; });
+    if (st >= 2) g += '<rect x="44" y="50" width="16" height="10" fill="#a8743a" stroke="#3a2410"/><path d="M42 50l10 -8l10 8z" fill="#6b4a2a"/>';
+    if (st >= 3) g += '<rect x="18" y="60" width="18" height="4" fill="#8a5a2b"/><rect x="20" y="56" width="18" height="4" fill="#a8743a"/>';
+  } else if (t === 1) {
+    g += '<ellipse cx="50" cy="44" rx="' + (34 + st * 4) + '" ry="' + (22 + st * 3) + '" fill="#b0603a"/><ellipse cx="50" cy="46" rx="' + (18 + st * 4) + '" ry="' + (11 + st * 2) + '" fill="#7a3a20"/>';
+    for (var q = 0; q < st * 2; q++) g += '<rect x="' + (70 + (q % 2) * 7) + '" y="' + (22 + Math.floor(q / 2) * 6) + '" width="6" height="5" fill="#d07a4a" stroke="#5a2a14"/>';
+    if (st >= 3) g += '<path d="M14 30h12v-10l-6 -4l-6 4z" fill="#8a4a2a" stroke="#3a1a0a"/>';
+  } else if (t === 2) {
+    g += '<path d="M' + (12 - st * 2) + ' 66L' + (40 - st) + ' ' + (18 - st * 3) + 'L58 26L' + (88 + st * 2) + ' 66z" fill="#6e7378" stroke="#3a3d40" stroke-width="2"/><path d="M44 66v-12a8 8 0 0 1 16 0v12z" fill="#1a1a1a" stroke="#6b4a2a" stroke-width="3"/>';
+    if (st >= 2) g += '<rect x="66" y="56" width="14" height="8" fill="#6b4a2a"/><rect x="68" y="51" width="10" height="5" fill="#9aa0a8"/>';
+    if (st >= 3) g += '<path d="M20 66l6 -6h10l6 6" fill="#9aa0a8" stroke="#3a3d40"/><path d="M78 30v-14h8" stroke="#5a3a1a" stroke-width="3" fill="none"/>';
+  } else {
+    var w = 56 + st * 12, h = 32 + st * 6, x = 50 - w / 2, y = 42 - h / 2;
+    g += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + (st === 1 ? '#7fa64a' : '#d8b84a') + '" stroke="' + (st === 1 ? '#4f7a2a' : '#8a6a20') + '" stroke-width="2"/>';
+    for (var r = 1; r < 5; r++) g += '<path d="M' + x + ' ' + (y + r * h / 5) + 'h' + w + '" stroke="' + (st === 1 ? '#5f8a3a' : '#b8952a') + '" stroke-width="2"/>';
+    if (st >= 2) g += '<rect x="' + (x + w - 12) + '" y="' + (y - 10) + '" width="3" height="12" fill="#5a3a1a"/><rect x="' + (x + w - 17) + '" y="' + (y - 8) + '" width="13" height="3" fill="#5a3a1a"/>';
+    if (st >= 3) g += '<rect x="' + (x + 2) + '" y="' + (y - 14) + '" width="16" height="12" fill="#a8322a" stroke="#3a1a0a"/><path d="M' + x + ' ' + (y - 14) + 'l10 -6l10 6z" fill="#6b2a1a"/>';
+  }
+  return '<svg class="fart" viewBox="0 0 100 72" aria-hidden="true" shape-rendering="crispEdges">' + g + '</svg>';
+}
+var FSLOT = (function () {
+  var o = [];
+  for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; o.push([50 + Math.cos(a) * 21, 50 + Math.sin(a) * 23]); }
+  for (var j = 0; j < 12; j++) { var b = j / 12 * Math.PI * 2 + 0.26; o.push([50 + Math.cos(b) * 39, 50 + Math.sin(b) * 40]); }
+  return o;
+})();
+function viewFields(v) {
+  var W = 640, H = 480, cx = W / 2, cy = H / 2, wl = v.b[40];
+  var g = sceneLand(v.x, v.y, W, H, 9, 7, function (x, y) { return Math.pow((x - cx) / (W * 0.49), 2) + Math.pow((y - cy) / (H * 0.49), 2) < 1; });
+  g += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (W * 0.47) + '" ry="' + (H * 0.47) + '" fill="#86a85a"/>';
+  [0, 1, 2, 3].forEach(function (k) { var a = k * Math.PI / 2 + Math.PI / 4; g += '<path d="M' + cx + ' ' + cy + 'L' + (cx + Math.cos(a) * W).toFixed(0) + ' ' + (cy + Math.sin(a) * H).toFixed(0) + '" stroke="#b49a6a" stroke-width="10"/>'; });
+  g += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (W * 0.085) + '" ry="' + (H * 0.075) + '" fill="' + (S.tribe === 'teutons' ? '#8a8a76' : S.tribe === 'gauls' ? '#5f8a3a' : '#8fb352') + '"/>';
+  var plots = v.ft.map(function (t, i) {
+    var p = FSLOT[i];
+    return '<button class="fpatch t' + t + (queuedLevels(v, 'f', i) ? ' busy' : '') + '" style="left:' + p[0].toFixed(1) + '%;top:' + p[1].toFixed(1) + '%" data-act="field" data-i="' + i + '" aria-label="' + FIELD_BASE[t].name + ' level ' + v.f[i] + '" title="' + FIELD_BASE[t].name + ' ' + v.f[i] + '">' + fieldArt(t, v.f[i]) + '<b class="' + badgeCls(v, 'f', i) + '">' + v.f[i] + '</b></button>';
+  }).join('');
+  var town = '<svg class="vtop" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' + wallRingSvg(S.tribe, cx, cy, W * 0.085, H * 0.075, wl ? wl.lvl : 0, true) + '</svg>';
+  return '<div class="grid"><div><div class="fscene"><svg class="vbg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' + g + '</svg>' + town +
+    '<button class="ftown" data-act="tab" data-tab="village" title="Open ' + esc(v.name) + '">' + bldArt('main') + '<span>' + esc(v.name) + '</span></button>' + plots + '</div>' +
+    '<p class="muted boardnote">Tap a field to upgrade it; fields grow as they level. ' + (isCapital(v) ? 'Capital: fields go to level 20.' : 'Fields go to level 10 (20 in a capital with a Throne Keep).') + '</p></div>' +
+    '<div>' + movesBox(v) + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + '</div></div>';
+}
+
+// ---------- dark fantasy scenes for opened windows (#35/#37) ----------
+// ART_PACK maps art ids (e.g. 'unit-r1', 'bld-main', 'field-0') to picture files once the artist's images arrive.
+var ART_PACK = window.ART_PACK || {};
+function darkScene(inner, cls, packId) {
+  var img = packId && ART_PACK[packId] ? '<img src="' + ART_PACK[packId] + '" alt="">' : '';
+  return '<span class="dscene ' + (cls || '') + '" aria-hidden="true"><span class="dsky"></span>' + (img || inner) + '<span class="drain"></span><span class="dvig"></span></span>';
+}
+function unitPortrait(id) { return darkScene(uIcon(id, 'upa'), 'uscene', 'unit-' + id); }
+function bldBanner(id, lvl) { return darkScene(bldArt(id, 'bart', lvl), 'bscene', 'bld-' + id); }
+function fieldBanner(t, l) { return darkScene(fieldArt(t, l), 'bscene', 'field-' + t); }
 // ---------- building art ----------
 var BART = { main: ['hall', '#2c5d8f', 'hammer'], warehouse: ['barn', '#9a6a2a', 'crate'], granary: ['barn', '#b8892a', 'wheat'], cranny: ['mound', '#6b5228'], rally: ['flag', '#a3322a'],
   marketplace: ['stall', '#c96b2c', 'coin'], barracks: ['house', '#a3322a', 'sword'], academy: ['hall', '#6b4fa0', 'scroll'], smithy: ['house', '#5b5f66', 'anvil'], stable: ['barn', '#a3322a', 'horse'],
@@ -225,8 +369,8 @@ var BART = { main: ['hall', '#2c5d8f', 'hammer'], warehouse: ['barn', '#9a6a2a',
   greatWarehouse: ['barn', '#7a5520', 'crate'], greatGranary: ['barn', '#9a7420', 'wheat'], embassy: ['hall', '#2c6aa0', 'flag'], tournament: ['arena', '#a3322a'], treasury: ['hall', '#b9801a', 'key'],
   tradeOffice: ['stall', '#9a6a2a', 'coin'], greatBarracks: ['house', '#6e1712', 'sword'], greatStable: ['barn', '#6e1712', 'horse'], stonemason: ['house', '#8a8f96', 'hammer'], brewery: ['house', '#8a5a2b', 'barrel'],
   trapper: ['house', '#3f6a2c', 'trap'], horseTrough: ['trough', '#2c6aa0'], wonder: ['wonder', '#c9971f'], cityWall: ['wall', '#9a8f80'], earthWall: ['wall', '#7a5a3a'], palisade: ['wall', '#8a5a2b'] };
-function bldArt(id, cls) {
-  return ART.building(id, cls);
+function bldArt(id, cls, lvl) {
+  return ART.building(id, cls, null, lvl);
   var a = BART[id] || ['house', '#777'], c = a[1], e = a[2], g = '<ellipse cx="32" cy="57" rx="27" ry="5" fill="#0003"/>';
   var emb = function (x, y, s, col) { return e ? '<use href="#e-' + e + '" x="' + x + '" y="' + y + '" width="' + s + '" height="' + s + '" style="color:' + (col || '#fff') + '"/>' : ''; };
   var wall = '#f1e4c3', st = '#6d5320';
@@ -253,14 +397,6 @@ function badgeCls(v, kind, slot) {
   if (!u.cost) return 'bmax';
   return u.ok ? 'bok' : '';
 }
-function viewFields(v) {
-  var plots = v.ft.map(function (t, i) {
-    return '<button class="plot t' + t + (queuedLevels(v, 'f', i) ? ' busy' : '') + '" style="left:' + FIELD_POS[i][0] + '%;top:' + FIELD_POS[i][1] + '%" data-act="field" data-i="' + i + '" aria-label="' + FIELD_BASE[t].name + ' level ' + v.f[i] + '" title="' + FIELD_BASE[t].name + ' ' + v.f[i] + '"><svg class="art"><use href="#f-' + RES[t] + '"/></svg><b class="' + badgeCls(v, 'f', i) + '">' + v.f[i] + '</b></button>';
-  }).join('');
-  return '<div class="grid"><div><div class="board">' + plots + '<button class="center" data-act="tab" data-tab="village"><span><svg viewBox="0 0 64 64"><use href="#m-town"/></svg><span>' + esc(v.name) + '</span></span></button></div>' +
-    '<p class="muted boardnote">Click a field to upgrade it. ' + (isCapital(v) ? 'Capital: fields go to level 20.' : 'Fields go to level 10 (20 in a capital with a Throne Keep).') + '</p></div>' +
-    '<div>' + movesBox(v) + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + '</div></div>';
-}
 function goldBtn(act, cost, attrs, label) { return '<button class="small goldb" data-act="' + act + '" ' + (attrs || '') + ' title="Finish right away">' + (label || 'Finish') + ' ' + coin() + (unlimitedGold() ? '' : cost) + '</button>'; }
 function coin() { return '<svg class="ic coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#e2a72e" stroke="#8c6a10" stroke-width="1.5"/><circle cx="12" cy="12" r="5" fill="none" stroke="#8c6a10" stroke-width="1.5"/></svg>'; }
 function queueCard(v) {
@@ -274,7 +410,7 @@ function queueCard(v) {
   if (v.researching) items.push('<tr><td>Research: ' + esc(UNIT[v.researching.uid].name) + '</td><td class="n">' + tm(v.researching.end) + '</td><td class="n">' + goldBtn('finr', GOLD_FINISH) + '</td></tr>');
   if (v.smithing) items.push('<tr><td>Forge: ' + esc(UNIT[v.smithing.uid].name) + ' → ' + v.smithing.lvl + '</td><td class="n">' + tm(v.smithing.end) + '</td><td class="n">' + goldBtn('fins', GOLD_FINISH) + '</td></tr>');
   if (v.celebration) items.push('<tr><td>' + CELEBRATIONS[v.celebration.kind].name + '</td><td class="n">' + tm(v.celebration.end) + '</td><td></td></tr>');
-  h += items.length ? '<table>' + items.join('') + '</table>' : '<p class="muted">Nothing is being built. Queue up to ' + maxQueue() + ' constructions' + (S.tribe === 'romans' ? ' (the Highmarch build a field and a building at once)' : '') + '.</p>';
+  h += items.length ? '<table>' + items.join('') + '</table>' : '<p class="muted">Nothing is being built. Queue up to ' + maxQueue() + ' constructions' + '.</p>';
   if (v.queue.length) h += '<div class="row" style="margin-top:8px">' + goldBtn('finall', finishAllCost(v), '', v.queue.length > 1 ? 'Finish all ' + v.queue.length + ' constructions now' : 'Finish construction now') + '</div>';
   return h + msgHtml() + '</div>';
 }
@@ -339,7 +475,7 @@ function movesCard(v, compact) {
   if (compact && !inc.length && !out.length) return '';
   var row = function (m, dir) {
     var who = m.owner === 'n' ? '<b style="color:var(--red)">Ashen ' + (m.type === 'raid' ? 'raid' : 'attack') + '</b>' : moveLabel(m);
-    var where = m.type === 'return' || m.type === 'tradeback' ? 'from (' + m.fx + '|' + m.fy + ')' : (dir === 'in' && m.owner === 'n' ? 'from (' + m.fx + '|' + m.fy + ')' : 'to ' + esc(tileLabel(tileAt(m.x, m.y), m.x, m.y)));
+    var where = m.type === 'return' || m.type === 'tradeback' ? 'from (' + m.fx + ', ' + m.fy + ')' : (dir === 'in' && m.owner === 'n' ? 'from (' + m.fx + ', ' + m.fy + ')' : 'to ' + esc(tileLabel(tileAt(m.x, m.y), m.x, m.y)));
     var what = m.units && !(m.owner === 'n') ? unitList(m.units) + (m.hero ? ', champion' : '') : (m.owner === 'n' ? fmt(sumUnits(m.units)) + ' troops' : (m.res ? m.res.map(fmt).join(' / ') : ''));
     if (m.loot) what += ' — carrying ' + fmt(m.loot.reduce(function (a, b) { return a + b; }, 0));
     return '<tr><td>' + who + '<br><small class="muted">' + where + '</small></td><td>' + what + '</td><td class="n">' + tm(m.arrive) + '</td></tr>';
@@ -360,29 +496,11 @@ function ambience(n) {
 function dayPhase(d) { var hr = (d || new Date()).getHours() + (d || new Date()).getMinutes() / 60; return hr >= 6.5 && hr < 18 ? 'day' : hr >= 18 && hr < 20 ? 'dusk' : hr >= 5 && hr < 6.5 ? 'dawn' : 'night'; }
 function applyDayPhase() { try { var ph = PREFS.dayNight === 'day' ? 'day' : dayPhase(); if (typeof musicUpdate === 'function' && MUS.ctx) setTimeout(musicUpdate, 0); if (document.body.dataset.time !== ph) document.body.dataset.time = ph; } catch (e) { } }
 applyDayPhase(); setInterval(applyDayPhase, 60000);
-function viewVillage(v) {
-  var slots = '';
-  for (var s = 19; s <= 38; s++) {
-    var p = SLOT_POS[s - 19], b = v.b[s];
-    if (!b) slots += '<button class="slot empty" style="left:' + p[0] + '%;top:' + p[1] + '%" data-act="slot" data-s="' + s + '" aria-label="Empty building site">+</button>';
-    else slots += '<button class="slot' + (queuedLevels(v, 'b', s) ? ' busy' : '') + '" style="left:' + p[0] + '%;top:' + p[1] + '%" data-act="slot" data-s="' + s + '" title="' + esc(BUILD[b.id].name) + ' ' + b.lvl + '"><span class="lv ' + badgeCls(v, 'b', s) + '">' + b.lvl + '</span>' + bldArt(b.id) + '<span class="nm">' + shortName(b.id) + '</span></button>';
-  }
-  var rp = v.ww ? [50, 88] : [50, 50], rb = v.b[39];
-  slots += '<button class="slot' + (rb ? '' : ' empty') + (queuedLevels(v, 'b', 39) ? ' busy' : '') + '" style="left:' + rp[0] + '%;top:' + rp[1] + '%" data-act="slot" data-s="39" title="Muster Field">' + (rb ? '<span class="lv">' + rb.lvl + '</span>' + bldArt('rally') + '<span class="nm">Muster Field</span>' : 'Muster Field') + '</button>';
-  if (v.ww) { var w = v.b[41]; slots += '<button class="slot big' + (queuedLevels(v, 'b', 41) ? ' busy' : '') + '" style="left:50%;top:50%" data-act="slot" data-s="41"><span class="lv">' + w.lvl + '</span>' + bldArt('wonder') + '<span class="nm">Dawnspire</span></button>'; }
-  var wl = v.b[40];
-  slots += '<button class="wallbtn" data-act="slot" data-s="40">' + (wl ? esc(BUILD[wl.id].name) + ' ' + wl.lvl : 'Build a wall') + '</button>';
-  var list = Object.keys(v.b).map(function (s) { return v.b[s]; }).filter(function (b) { return b.lvl > 0; }).sort(function (a, b) { return b.lvl - a.lvl; });
-  return '<div class="grid"><div><div class="plaza">' + ambience(v.ww ? 18 : 10) + slots + '</div></div><div>' + movesBox(v) + queueCard(v) +
-    '<div class="card"><h2>' + esc(v.name) + '</h2><div class="row"><input id="vname" value="' + esc(v.name) + '" aria-label="Village name" maxlength="30"><button class="small" data-act="rename">Rename</button></div>' +
-    '<p class="muted">Coordinates (' + v.x + '|' + v.y + ') · Population ' + fmt(population(v)) + ' · Renown ' + fmt(cpRate(v)) + '/day' + (isCapital(v) ? ' · Capital' : '') + (v.ww ? ' · Dawnspire village' : '') + '</p>' +
-    '<p>' + list.map(function (b) { return esc(BUILD[b.id].name) + ' ' + b.lvl; }).join(' · ') + '</p></div>' + '</div></div>';
-}
 
 // ---------- modals ----------
 function npcBtn(v, cost, act, attrs, label) {
   if (!npcCovers(v, cost)) return '';
-  return '<button class="small goldb" data-act="' + act + '" ' + attrs + ' title="Swap your resources with the NPC merchant so this is covered, then go ahead">' + coin() + (unlimitedGold() ? '' : GOLD_NPC + ' ') + (label || 'Exchange and build') + '</button>';
+  return '<button class="small goldb" data-act="' + act + '" ' + attrs + ' title="Swap your resources with the Caravan so this is covered, then go ahead">' + coin() + (unlimitedGold() ? '' : GOLD_NPC + ' ') + (label || 'Exchange and build') + '</button>';
 }
 function upgradeBox(v, kind, slot) {
   var info = upgradeInfo(v, kind, slot);
@@ -393,7 +511,7 @@ function upgradeBox(v, kind, slot) {
 function modalField(v, i) {
   var t = v.ft[i], l = v.f[i];
   var mult = production(v).gross[t] / Math.max(1, (function () { var s = 0; for (var k = 0; k < 18; k++) if (v.ft[k] === t) s += FIELD_PROD[v.f[k]]; return s; })());
-  return '<h2>' + FIELD_BASE[t].name + ' <span class="muted">level ' + l + '</span></h2><p>Produces ' + ic(t) + ' <b>' + fmt(FIELD_PROD[l] * SPEED) + '/h</b> base' + (l < 20 ? ', ' + fmt(FIELD_PROD[l + 1] * SPEED) + '/h at level ' + (l + 1) : '') + ' (before bonuses).</p>' + upgradeBox(v, 'f', i) + msgHtml();
+  return '<h2>' + FIELD_BASE[t].name + ' <span class="muted">level ' + l + '</span></h2>' + fieldBanner(t, l) + '<p>Produces ' + ic(t) + ' <b>' + fmt(FIELD_PROD[l] * SPEED) + '/h</b> base' + (l < 20 ? ', ' + fmt(FIELD_PROD[l + 1] * SPEED) + '/h at level ' + (l + 1) : '') + ' (before bonuses).</p>' + upgradeBox(v, 'f', i) + msgHtml();
 }
 function modalNew(v, slot) {
   var ids;
@@ -405,7 +523,7 @@ function modalNew(v, slot) {
     if (d.tribe && d.tribe !== S.tribe) return;
     if (miss.indexOf('already built') >= 0) return;
     var c = buildCost('b', id, 1), ok = !miss.length && canAfford(v, c) && v.queue.length < maxQueue();
-    var card = '<div class="bcard' + (miss.length ? ' locked' : '') + '">' + bldArt(id) + '<div><h3>' + esc(d.name) + '</h3>' + loreLine(id) + '<p class="muted">' + esc(d.desc) + '</p>' +
+    var card = '<div class="bcard' + (miss.length ? ' locked' : '') + '">' + bldArt(id, null, 1) + '<div><h3>' + esc(d.name) + '</h3>' + loreLine(id) + '<p class="muted">' + esc(d.desc) + '</p>' +
       (miss.length ? '<p class="req">Needs ' + esc(miss.join(', ')) + '</p>' : '<div class="row">' + costHtml(c, v) + '<span class="num">' + dur(buildTime(v, 'b', id, 1)) + '</span><button class="small" data-act="newb" data-s="' + slot + '" data-id="' + id + '"' + (ok ? '' : ' disabled') + '>Build</button>' + (v.queue.length < maxQueue() ? npcBtn(v, c, 'npcnewb', 'data-s="' + slot + '" data-id="' + id + '"') : '') + '</div>') + '</div></div>';
     (miss.length ? later : ready).push(card);
   });
@@ -414,11 +532,11 @@ function modalNew(v, slot) {
 }
 function modalBuilding(v, slot) {
   var b = v.b[slot]; if (!b) return modalNew(v, slot);
-  var d = BUILD[b.id], h = '<h2>' + esc(d.name) + ' <span class="muted">level ' + b.lvl + '</span></h2>' + loreLine(b.id) + '<p>' + esc(d.desc) + '</p>' + msgHtml() + upgradeBox(v, 'b', slot);
+  var d = BUILD[b.id], h = '<h2>' + esc(d.name) + ' <span class="muted">level ' + b.lvl + '</span></h2>' + bldBanner(b.id, b.lvl) + loreLine(b.id) + '<p>' + esc(d.desc) + '</p>' + msgHtml() + upgradeBox(v, 'b', slot);
   switch (b.id) {
-    case 'main': h += '<p>Construction time is ' + Math.round(Math.pow(0.964, Math.max(0, b.lvl - 1)) * 100) + '% of normal.</p>'; break;
+    case 'main': h += '<p>Construction time is ' + Math.round(hallSpeed(b.lvl) * 100) + '% of normal.</p>'; break;
     case 'warehouse': case 'granary': case 'greatWarehouse': case 'greatGranary': h += '<p>Stores ' + fmt(STORE_CAP[b.lvl] * (b.id.indexOf('great') === 0 ? 3 : 1)) + ' per resource at this level.</p>'; break;
-    case 'cranny': h += '<p>Hides ' + fmt(CRANNY_CAP[b.lvl] * (S.tribe === 'gauls' ? 1.5 : 1)) + ' of each resource from raiders.</p>'; break;
+    case 'cranny': h += '<p>Hides ' + fmt(CRANNY_CAP[b.lvl]) + ' of each resource from raiders.</p>'; break;
     case 'cityWall': case 'earthWall': case 'palisade': h += '<p>Defence bonus: +' + Math.round((Math.pow(d.wallBonus, b.lvl) - 1) * 100) + '%.</p>'; break;
     case 'barracks': case 'stable': case 'workshop': case 'greatBarracks': case 'greatStable': h += trainPanel(v, b.id); break;
     case 'tournament': h += '<p>Trips longer than 20 fields: the part beyond 20 fields is ' + (b.lvl * 10) + '% faster.</p>'; break;
@@ -435,7 +553,7 @@ function modalBuilding(v, slot) {
     case 'marketplace': h += marketPanel(v); break;
     case 'townhall': h += celebrationPanel(v); break;
     case 'heroMansion': h += oasisPanel(v); break;
-    case 'rally': h += '<p><button data-act="tab" data-tab="rally">Open the muster field</button> <button class="ghost" data-act="tab" data-tab="farm" style="color:var(--ink)">Farm lists</button></p>'; break;
+    case 'rally': h += '<p><button data-act="tab" data-tab="rally">Open the muster field</button> <button class="ghost" data-act="tab" data-tab="farm" style="color:var(--ink)">Patrols</button></p>'; break;
     case 'wonder': h += '<div class="box">Construction plans held: <b>' + S.plans + '</b>. Level cap: <b>' + wwMax() + '</b>. Every 5 levels the Ashen Host send an army against this village; keep it heavily defended.</div>'; break;
   }
   return h;
@@ -445,11 +563,11 @@ function unitStats(u) { return loreLine(u.id) + '<small class="muted">' + sym('s
 function trainPanel(v, bid) {
   var great = bid === 'greatBarracks' || bid === 'greatStable', src = bid === 'greatBarracks' ? 'barracks' : bid === 'greatStable' ? 'stable' : bid;
   var units = myUnits().filter(function (u) { return u.b === src; }), suf = great ? '-g' : '';
-  var h = '<h3>Train troops' + (great ? ' (3x cost)' : '') + '</h3><div class="scroll"><table>';
+  var h = '<h3>Train troops' + (great ? ' (3x cost)' : '') + '</h3><div class="scroll"><table class="traint">';
   units.forEach(function (u) {
     var why = canTrain(v, u.id, great), max = why ? 0 : maxTrainable(v, u.id, great);
-    h += '<tr><td><span class="uport">' + uIcon(u.id, 'ubig') + '</span><b>' + esc(u.name) + '</b> <small>(' + fmt(v.units[u.id] || 0) + ' here)</small><br>' + unitStats(u) + '<br>' + costHtml(u.cost.map(function (c) { return c * (great ? 3 : 1); }), v) + ' <span class="num">' + dur(trainTime(v, u, great)) + '</span></td><td class="n">' +
-      (why ? '<small class="muted">' + esc(why) + '</small>' : '<div class="row" style="justify-content:flex-end"><input type="number" min="0" id="tr-' + u.id + suf + '" aria-label="Amount of ' + esc(u.name) + '" placeholder="0"><button class="small ghost" style="color:var(--ink)" data-act="trmax" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' data-max="' + max + '">max ' + max + '</button><button class="small" data-act="train" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + '>Train</button><button class="small ghost" style="color:var(--ink)" data-act="npctr" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' title="Exchange resources with the NPC merchant and train">NPC</button></div>') + '</td></tr>';
+    h += '<tr><td>' + unitPortrait(u.id) + '<b>' + esc(u.name) + '</b> <small>(' + fmt(v.units[u.id] || 0) + ' here)</small><br>' + unitStats(u) + '<br>' + costHtml(u.cost.map(function (c) { return c * (great ? 3 : 1); }), v) + ' <span class="num">' + dur(trainTime(v, u, great)) + '</span></td><td class="n">' +
+      (why ? '<small class="muted">' + esc(why) + '</small>' : '<div class="row" style="justify-content:flex-end"><input type="number" min="0" id="tr-' + u.id + suf + '" aria-label="Amount of ' + esc(u.name) + '" placeholder="0"><button class="small ghost" style="color:var(--ink)" data-act="trmax" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' data-max="' + max + '">max ' + max + '</button><button class="small" data-act="train" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + '>Train</button><button class="small ghost" style="color:var(--ink)" data-act="npctr" data-u="' + u.id + '"' + (great ? ' data-g="1"' : '') + ' title="Exchange resources with the Caravan and train">Caravan</button></div>') + '</td></tr>';
   });
   h += '</table></div>';
   var q = v.train.filter(function (x) { return x.lane === bid; });
@@ -463,14 +581,14 @@ function expansionPanel(v) {
 function researchPanel(v) {
   var h = '<h3>Research</h3>';
   if (v.researching) h += '<p>Researching <b>' + esc(UNIT[v.researching.uid].name) + '</b>: ' + tm(v.researching.end) + ' ' + goldBtn('finr', GOLD_FINISH) + '</p>';
-  h += '<div class="scroll"><table>';
+  h += '<div class="scroll"><table class="traint">';
   myUnits().forEach(function (u) {
     if (!u.req) return;
     var st;
     if (researched(v, u.id)) st = '<span class="ok">Researched</span>';
     else if (v.researching && v.researching.uid === u.id) st = tm(v.researching.end);
     else { var miss = reqMissing(v, u.id); st = miss.length ? '<small class="muted">Needs ' + esc(miss.join(', ')) + '</small>' : costHtml(researchCost(u.id), v) + ' <span class="num">' + dur(researchTime(v, u.id)) + '</span> <button class="small" data-act="research" data-u="' + u.id + '"' + (v.researching ? ' disabled' : '') + '>Research</button>' + (v.researching ? '' : ' ' + npcBtn(v, researchCost(u.id), 'npcres', 'data-u="' + u.id + '"', 'Exchange and research')); }
-    h += '<tr><td><span class="uport">' + uIcon(u.id, 'ubig') + '</span><b>' + esc(u.name) + '</b><br>' + unitStats(u) + '</td><td>' + st + '</td></tr>';
+    h += '<tr><td>' + unitPortrait(u.id) + '<b>' + esc(u.name) + '</b><br>' + unitStats(u) + '</td><td>' + st + '</td></tr>';
   });
   return h + '</table></div>';
 }
@@ -481,7 +599,7 @@ function smithPanel(v) {
   myUnits().forEach(function (u) {
     if (u.k === 'settler' || u.k === 'chief' || !researched(v, u.id)) return;
     var l = v.smith[u.id] || 0, c = smithCost(u.id, l);
-    h += '<tr><td><b>' + esc(u.name) + '</b> level ' + l + ' <small class="muted">(+' + Math.round((Math.pow(1.015, l) - 1) * 100) + '%)</small></td><td>' + (l >= bLevel(v, 'smithy') ? '<small class="muted">Raise the forge to go higher</small>' : costHtml(c, v) + ' <span class="num">' + dur(smithTime(v, u.id, l)) + '</span> <button class="small" data-act="smith" data-u="' + u.id + '"' + (v.smithing ? ' disabled' : '') + '>Upgrade</button>' + (v.smithing ? '' : ' ' + npcBtn(v, c, 'npcsmith', 'data-u="' + u.id + '"', 'Exchange and upgrade'))) + '</td></tr>';
+    h += '<tr><td><b>' + esc(u.name) + '</b> level ' + l + ' <small class="muted">(+' + Math.round((smithMul({ x: l }, 'x') / smithMul({ x: 0 }, 'x') - 1) * 100) + '%)</small></td><td>' + (l >= bLevel(v, 'smithy') ? '<small class="muted">Raise the forge to go higher</small>' : costHtml(c, v) + ' <span class="num">' + dur(smithTime(v, u.id, l)) + '</span> <button class="small" data-act="smith" data-u="' + u.id + '"' + (v.smithing ? ' disabled' : '') + '>Upgrade</button>' + (v.smithing ? '' : ' ' + npcBtn(v, c, 'npcsmith', 'data-u="' + u.id + '"', 'Exchange and upgrade'))) + '</td></tr>';
   });
   return h + '</table></div>';
 }
@@ -490,11 +608,11 @@ function marketPanel(v) {
   var free = merchantsTotal(v) - merchantsBusy(v);
   var h = '<h3>Send resources</h3><p>Merchants: <b>' + free + '</b> free of ' + merchantsTotal(v) + ', each carries ' + fmt(merchantCap(v)) + '.</p>';
   if (others.length) {
-    h += '<div class="row"><select id="mk-to" aria-label="Target village">' + others.map(function (o) { return '<option value="' + o.id + '">' + esc(o.name) + ' (' + o.x + '|' + o.y + ')</option>'; }).join('') + '</select></div><div class="row" style="margin-top:6px">' +
+    h += '<div class="row"><select id="mk-to" aria-label="Target village">' + others.map(function (o) { return '<option value="' + o.id + '">' + esc(o.name) + ' (' + o.x + ', ' + o.y + ')</option>'; }).join('') + '</select></div><div class="row" style="margin-top:6px">' +
       [0, 1, 2, 3].map(function (r) { return '<label class="row" style="gap:4px">' + ic(r) + '<input type="number" min="0" id="mk-' + r + '" aria-label="' + RES_NAME[r] + '"></label>'; }).join('') + '<button data-act="market">Send</button></div>';
   } else h += '<p class="muted">Found or conquer a second village to trade between villages.</p>';
   var total = v.res.reduce(function (a, b) { return a + Math.floor(b); }, 0);
-  h += '<h3>NPC trader</h3><p class="muted">Redistribute everything in this village at a 1:1 rate. Total: <b class="num">' + fmt(total) + '</b>. Remaining to place: <b id="npc-left" class="num">0</b></p><div class="row">' +
+  h += '<h3>Caravan</h3><p class="muted">Redistribute everything in this village at a 1:1 rate. Total: <b class="num">' + fmt(total) + '</b>. Remaining to place: <b id="npc-left" class="num">0</b></p><div class="row">' +
     [0, 1, 2, 3].map(function (r) { return '<label class="row" style="gap:4px">' + ic(r) + '<input type="number" min="0" class="npc" id="npc-' + r + '" value="' + Math.floor(v.res[r]) + '" aria-label="' + RES_NAME[r] + '"></label>'; }).join('') +
     '</div><div class="row" style="margin-top:6px"><button class="ghost" style="color:var(--ink)" data-act="npceven">Split evenly</button><button data-act="npc">Trade ' + coin() + (unlimitedGold() ? '' : GOLD_NPC) + '</button></div>';
   return h;
@@ -504,7 +622,7 @@ function celebrationPanel(v) {
   if (v.celebration) h += '<p>' + CELEBRATIONS[v.celebration.kind].name + ' running: ' + tm(v.celebration.end) + '</p>';
   for (var k in CELEBRATIONS) {
     var c = CELEBRATIONS[k];
-    h += '<div class="box"><b>' + c.name + '</b> — +' + fmt(c.cp) + ' renown (needs Moot Hall ' + c.th + ')<br>' + costHtml(c.cost, v) + ' <span class="num">' + dur(c.hours * HOUR / SPEED * Math.pow(0.964, bLevel(v, 'townhall') - 1)) + '</span> <button class="small" data-act="celebrate" data-k="' + k + '"' + (v.celebration || bLevel(v, 'townhall') < c.th ? ' disabled' : '') + '>Hold</button></div>';
+    h += '<div class="box"><b>' + c.name + '</b> — +' + fmt(c.cp) + ' renown (needs Moot Hall ' + c.th + ')<br>' + costHtml(c.cost, v) + ' <span class="num">' + dur(c.hours * HOUR / SPEED * hallSpeed(bLevel(v, 'townhall'))) + '</span> <button class="small" data-act="celebrate" data-k="' + k + '"' + (v.celebration || bLevel(v, 'townhall') < c.th ? ' disabled' : '') + '>Hold</button></div>';
   }
   return h;
 }
@@ -513,8 +631,8 @@ function oasisPanel(v) {
   for (var k in S.tiles) {
     var t = S.tiles[k]; if (t.t !== 'oasis') continue;
     var p = k.split(','), x = +p[0], y = +p[1];
-    if (t.owner === v.id) own.push('<tr><td>(' + x + '|' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="release" data-x="' + x + '" data-y="' + y + '">Release</button></td></tr>');
-    else if (!t.owner && Math.abs(x - v.x) <= 3 && Math.abs(y - v.y) <= 3) near.push('<tr><td>(' + x + '|' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td>' + fmt(sumUnits(t.an)) + ' monsters</td><td class="n"><button class="small" data-act="goto" data-x="' + x + '" data-y="' + y + '">Map</button></td></tr>');
+    if (t.owner === v.id) own.push('<tr><td>(' + x + ', ' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="release" data-x="' + x + '" data-y="' + y + '">Release</button></td></tr>');
+    else if (!t.owner && Math.abs(x - v.x) <= 3 && Math.abs(y - v.y) <= 3) near.push('<tr><td>(' + x + ', ' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td>' + fmt(sumUnits(t.an)) + ' monsters</td><td class="n"><button class="small" data-act="goto" data-x="' + x + '" data-y="' + y + '">Map</button></td></tr>');
   }
   return '<h3>Wildlands</h3><p>Slots: <b>' + oasesOwned(v) + '</b> used of ' + oasisSlots(v) + ' (levels 10, 15, 20). To annex, clear the monsters, then win a normal attack that includes your champion.</p>' +
     (own.length ? '<table>' + own.join('') + '</table>' : '') + (near.length ? '<h3>Within reach (3 fields)</h3><div class="scroll"><table>' + near.join('') + '</table></div>' : '<p class="muted">No free wildlands within 3 fields.</p>');
@@ -522,7 +640,7 @@ function oasisPanel(v) {
 function modalFlEdit(id) {
   var fl = S.farmLists.find(function (f) { return f.id === id; }); if (!fl) return '<p>List not found.</p>';
   var def = fl.def || {};
-  return '<h2>Edit farm list</h2><div class="fledit"><label class="fl-f"><span>List name</span><input id="fl-name" maxlength="30" value="' + esc(fl.name) + '"></label>' +
+  return '<h2>Edit patrol</h2><div class="fledit"><label class="fl-f"><span>List name</span><input id="fl-name" maxlength="30" value="' + esc(fl.name) + '"></label>' +
     '<label class="fl-f"><span>Select village</span><select id="fl-vid">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === fl.vid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
     '<h3 style="margin:14px 0 2px">Set default troops</h3><p class="muted" style="margin:0 0 8px">These troops will be pre-filled in a new entry.</p>' +
     '<div class="fl-grid">' + raidUnits().map(function (u) { return '<label class="row" style="gap:6px" title="' + esc(u.name) + '">' + uIcon(u.id) + '<input type="number" min="0" class="fldef" data-u="' + u.id + '" value="' + (def[u.id] || 0) + '" aria-label="' + esc(u.name) + '"></label>'; }).join('') + '</div>' +
@@ -555,7 +673,7 @@ function modalNpcTrain(m) {
   var target = m.mode === 'manual' && m.man ? m.man : npcTrainTarget(v, m.u, m.g, m.n, m.prio);
   var tot = Math.floor(v.res.reduce(function (a, b) { return a + b; }, 0)), sum = target.reduce(function (a, b) { return a + b; }, 0);
   var radio = function (val, on) { return '<button class="npcdot' + (on ? ' on' : '') + '" data-act="npcprio" data-p="' + val + '" aria-label="' + (val === 'even' ? 'Distribute evenly' : 'Prioritise ' + RES[val]) + '"></button>'; };
-  var h = '<h2>NPC merchant</h2><div class="npcunit">' + uIcon(m.u, 'ubig') + '<b>' + esc(u.name) + '</b><span class="pill">' + fmt(m.n) + '</span></div>' +
+  var h = '<h2>Caravan</h2><div class="npcunit">' + uIcon(m.u, 'ubig') + '<b>' + esc(u.name) + '</b><span class="pill">' + fmt(m.n) + '</span></div>' +
     '<div class="row npccost">' + [0, 1, 2, 3].map(function (r) { return '<span class="pill">' + ic(r) + ' ' + fmt(u.cost[r] * mul) + '</span>'; }).join('') + '</div>' +
     '<div class="row" style="align-items:center;justify-content:space-between;margin-top:10px"><div>Currently available: <b>' + fmt(have) + '</b><br>Maximum available: <b>' + fmt(max) + '</b></div>' +
     '<div class="row"><input type="number" id="npcn" min="0" max="' + max + '" value="' + m.n + '" style="width:7em" aria-label="How many to train"><button class="small" data-act="npcmax" title="Maximum">&gt;|</button></div></div>' +
@@ -604,21 +722,22 @@ function tileKind(t, x, y) {
   if (!t) { var d = valleyDist(x, y); return d[3] === 15 ? 'c15' : d[3] === 9 ? 'c9' : 'valley'; }
   return t.t;
 }
+var TER_COLORS = ['#3f6a2c', '#9a8a52', '#80858a', '#8fb352'];
 var MAP_COLORS = { valley: '#7d9f52', c15: '#d8b84a', c9: '#c4ac5c', oasis: '#2f7a3d', village: '#3f8fe0', inactive: '#8a8676', natar: '#8b2a35', ww: '#e2a72e', plan: '#9a5ad0', art: '#5a48b0' };
 function tileTitle(t, x, y, v) {
   var d = dist(v.x, v.y, x, y).toFixed(1) + ' fields', k = tileKind(t, x, y);
-  if (k === 'valley' || k === 'c15' || k === 'c9') return 'Valley (' + x + '|' + y + ') ' + valleyDist(x, y).join('-') + ' · ' + d;
+  if (k === 'valley' || k === 'c15' || k === 'c9') return TERRAIN[terrainAt(x, y)] + ' (' + x + ', ' + y + ') · fields ' + valleyDist(x, y).join('-') + ' · ' + d;
   if (k === 'oasis') return tileLabel(t, x, y) + ' · ' + OASIS_TYPES[t.ot].name + (t.owner ? '' : ' · ' + sumUnits(t.an) + ' monsters') + ' · ' + d;
   if (k === 'inactive') return tileLabel(t, x, y) + ' · pop ' + t.pop + ' · ' + d;
   return tileLabel(t, x, y) + ' · ' + d;
 }
+// map decoration follows the terrain: woods, hill mounds, peaks, grain
 function decoFor(x, y) {
-  var r = hash2(S.seed + 5, x, y);
-  if (r < 0.16) return '<i class="dc tr"></i><i class="dc tr b"></i>';
-  if (r < 0.24) return '<i class="dc rk"></i>';
-  if (r < 0.30) return '<i class="dc fl"></i>';
-  if (r < 0.33) return '<i class="dc pd"></i>';
-  return '';
+  var r = hash2(S.seed + 5, x, y), tr = terrainAt(x, y);
+  if (tr === 0) return r < 0.75 ? '<i class="dc tr"></i><i class="dc tr b"></i>' : '<i class="dc tr"></i>';
+  if (tr === 1) return r < 0.6 ? '<i class="dc hl"></i>' : r < 0.75 ? '<i class="dc rk"></i>' : '';
+  if (tr === 2) return r < 0.7 ? '<i class="dc mt"></i>' : '<i class="dc rk"></i>';
+  return r < 0.45 ? '<i class="dc gr"></i>' : r < 0.55 ? '<i class="dc fl"></i>' : r < 0.6 ? '<i class="dc pd"></i>' : '';
 }
 function viewMap(v) {
   if (UI.mx === null) { UI.mx = v.x; UI.my = v.y; }
@@ -629,7 +748,7 @@ function viewMap(v) {
   for (var y = y1; y > y1 - N; y--) for (var x = x0; x < x0 + N; x++) {
     if (!inMap(x, y)) { cells += '<div class="tile edge"></div>'; continue; }
     var t = tileAt(x, y), k = tileKind(t, x, y), cls = 'tile k-' + k, g = '';
-    if (k === 'valley' || k === 'c15' || k === 'c9') { if ((x * 7 + y * 13) % 3 === 0) cls += ' g2'; if (!small) g = decoFor(x, y); if (k !== 'valley') g += '<span class="cl">' + (k === 'c15' ? '15' : '9') + '</span>'; }
+    if (k === 'valley' || k === 'c15' || k === 'c9') { if ((x * 7 + y * 13) % 3 === 0) cls += ' g2'; g = '<i class="ter tr' + terrainAt(x, y) + '"></i>'; if (!small) g += decoFor(x, y); if (k !== 'valley') g += '<span class="cl">' + (k === 'c15' ? '15' : '9') + '</span>'; }
     else if (k === 'oasis') { cls += t.owner ? ' mine' : ''; g = ART.oasis(t.ot, sumUnits(t.an), !!t.owner) + (!t.owner && sumUnits(t.an) ? '<svg class="paw"><use href="#i-paw"/></svg>' : '') + (N <= 11 ? ART.oasisBadge(t.ot) : ''); }
     else if (k === 'village') { cls += t.vid === v.id ? ' cur' : ''; var tv = vById(t.vid); g = ART.village(tv ? population(tv) : 50, 'mine') + (!small && tv ? '<span class="tag">' + esc(tv.name) + '</span>' : ''); }
     else if (k === 'inactive') { g = ART.village(t.pop, 'ruin') + (!small ? '<span class="pop">' + t.pop + '</span>' : ''); }
@@ -659,10 +778,10 @@ function viewMap(v) {
   for (var cx = x0; cx < x0 + N; cx++) colsLbl += '<span>' + (inMap(cx, 0) ? cx : '') + '</span>';
   for (var ry = y1; ry > y1 - N; ry--) rowsLbl += '<span>' + (inMap(0, ry) ? ry : '') + '</span>';
   var zoomBtns = [7, 11, 15, 21, 31, 51].map(function (z) { return '<button class="small' + (N === z ? '' : ' ghost') + '" data-act="zoom" data-z="' + z + '">' + z + '×' + z + '</button>'; }).join('');
-  var filters = [['all', 'Everything'], ['farm', 'Farm targets'], ['oasis', 'Wildlands'], ['crop', 'Grain valleys'], ['natar', 'Ashen Host'], ['mine', 'My villages']].map(function (f) { return '<button class="small' + (filt === f[0] ? '' : ' ghost') + '" data-act="mfilt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
+  var filters = [['all', 'Everything'], ['farm', 'Patrol targets'], ['oasis', 'Wildlands'], ['crop', 'Grain valleys'], ['natar', 'Ashen Host'], ['mine', 'My villages']].map(function (f) { return '<button class="small' + (filt === f[0] ? '' : ' ghost') + '" data-act="mfilt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
   var nav = '<div class="mapbar"><div class="row">' + zoomBtns + '</div><div class="row"><button class="small" data-act="pan" data-dx="-' + half + '" data-dy="0" aria-label="West">◀</button><button class="small" data-act="pan" data-dx="0" data-dy="' + half + '" aria-label="North">▲</button><button class="small" data-act="pan" data-dx="0" data-dy="-' + half + '" aria-label="South">▼</button><button class="small" data-act="pan" data-dx="' + half + '" data-dy="0" aria-label="East">▶</button>' +
     '<input type="number" id="gx" value="' + UI.mx + '" aria-label="x" style="width:4.5em"><input type="number" id="gy" value="' + UI.my + '" aria-label="y" style="width:4.5em"><button class="small" data-act="jump">Go</button><button class="small ghost" data-act="home">Home</button></div><div class="row">' + filters + '</div></div>';
-  var legend = '<div class="legend"><span><i style="background:#3f8fe0"></i>Your villages</span><span><i style="background:#2f7a3d"></i>Wildland (paw = monsters)</span><span><i style="background:#8a8676"></i>Abandoned (number = pop)</span><span><i style="background:#8b2a35"></i>Ashen Host</span><span><i style="background:#d8b84a"></i>15-crop</span><span><i style="background:#c4ac5c"></i>9-crop</span><span><i style="background:var(--gold);border-radius:50%"></i>Adventure</span><span><i style="background:var(--red)"></i>In a farm list</span>' + (S.artReleased ? '<span><i style="background:#5a48b0"></i>Relic</span>' : '') + (S.endgame ? '<span><i style="background:#e2a72e"></i>Dawnspire site</span><span><i style="background:#9a5ad0"></i>Plan fortress</span>' : '') + '<span><i style="background:#ffb020;height:3px"></i>Troops out</span><span><i style="background:#7fe07f;height:3px"></i>Returning</span><span><i style="background:#ff5a4a;height:3px"></i>Ashen attack</span></div>';
+  var legend = '<div class="legend"><span><i style="background:#3f8fe0"></i>Your villages</span><span><i style="background:#2f7a3d"></i>Wildland (paw = monsters)</span><span><i style="background:#8a8676"></i>Abandoned (number = pop)</span><span><i style="background:#8b2a35"></i>Ashen Host</span><span><i style="background:#3f6a2c"></i>Forest: timber</span><span><i style="background:#9a8a52"></i>Hills: clay</span><span><i style="background:#80858a"></i>Mountains: iron</span><span><i style="background:#8fb352"></i>Plains: grain</span><span><i style="background:#d8b84a"></i>15 grain fields</span><span><i style="background:#c4ac5c"></i>9 grain fields</span><span><i style="background:var(--gold);border-radius:50%"></i>Adventure</span><span><i style="background:var(--red)"></i>In a patrol</span>' + (S.artReleased ? '<span><i style="background:#5a48b0"></i>Relic</span>' : '') + (S.endgame ? '<span><i style="background:#e2a72e"></i>Dawnspire site</span><span><i style="background:#9a5ad0"></i>Plan fortress</span>' : '') + '<span><i style="background:#ffb020;height:3px"></i>Troops out</span><span><i style="background:#7fe07f;height:3px"></i>Returning</span><span><i style="background:#ff5a4a;height:3px"></i>Ashen attack</span></div>';
   var board = '<div class="mapwrap"><div class="rul top" style="grid-template-columns:repeat(' + N + ',minmax(0,1fr))">' + colsLbl + '</div><div class="rul left" style="grid-template-rows:repeat(' + N + ',minmax(0,1fr))">' + rowsLbl + '</div>' +
     '<div class="map z' + N + '" id="mapgrid" style="grid-template-columns:repeat(' + N + ',minmax(0,1fr))">' + cells + '<svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg></div></div>';
   return '<div class="grid mapgridL"><div class="card mapcard">' + nav + board + '<p class="muted maphelp"><small>Drag the map or use the arrow keys to move. Hover a tile for details, click it for actions.</small></p>' + legend + '</div><div>' + tileCard(v) + miniMap(v, x0, y1, N) + '</div></div>';
@@ -676,7 +795,7 @@ function drawMini() {
   g.fillStyle = '#5f7f40'; g.fillRect(0, 0, c.width, c.height);
   for (var x = -MAP_R; x <= MAP_R; x++) for (var y = -MAP_R; y <= MAP_R; y++) {
     var t = tileAt(x, y), k = tileKind(t, x, y);
-    if (k === 'valley') continue;
+    if (k === 'valley') { g.fillStyle = TER_COLORS[terrainAt(x, y)]; g.fillRect((x + MAP_R) * px, (MAP_R - y) * px, px + 0.5, px + 0.5); continue; }
     g.fillStyle = k === 'oasis' && t.owner ? '#3f8fe0' : MAP_COLORS[k];
     var big = k === 'village' || k === 'natar' || k === 'ww' || k === 'art' || k === 'plan';
     g.fillRect((x + MAP_R) * px - (big ? 1 : 0), (MAP_R - y) * px - (big ? 1 : 0), px + (big ? 2 : 0), px + (big ? 2 : 0));
@@ -753,7 +872,7 @@ function tileCard(v) {
       '<button data-act="cfsearch">Search</button> <small class="muted">The wildland bonus counts only free grain wildlands within 3 fields, the ones a Champion\'s Hall can annex (best 3, the level-20 limit).</small>';
     if (UI.cfres) {
       h += UI.cfres.length ? '<div class="scroll" style="margin-top:10px"><table><tr><th class="n">Dist.</th><th>Valley</th><th>Wildland grain bonus</th><th></th></tr>' + UI.cfres.map(function (c) {
-        return '<tr><td class="n num">' + c.d.toFixed(1) + '</td><td><b class="num">(' + c.x + '|' + c.y + ')</b><br><small class="muted">' + c.c + 'c · ' + c.t + (c.occ ? ' · ' + c.occ : '') + '</small></td><td>' + oasCell(c) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>';
+        return '<tr><td class="n num">' + c.d.toFixed(1) + '</td><td><b class="num">(' + c.x + ', ' + c.y + ')</b><br><small class="muted">' + c.c + 'c · ' + c.t + (c.occ ? ' · ' + c.occ : '') + '</small></td><td>' + oasCell(c) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>';
       }).join('') + '</table></div>' + (UI.cfres.length >= 60 ? '<p class="muted"><small>Showing the nearest 60.</small></p>' : '') : '<p class="muted" style="margin-top:10px">No grain valleys match. Try a lower wildland bonus or another quadrant.</p>';
     }
     return h + '</div>';
@@ -771,7 +890,7 @@ function tileCard(v) {
     h += '<div class="box"><small class="muted">To raid with ' + esc(UNIT[puu].name) + '</small><br>' + planCell(v, x, y, puu) + (t.lastRaid ? '<br><small class="muted">Last raided ' + ago(t.lastRaid) + '</small>' : '') + '</div>';
   }
   var acts = function (list) { return '<div class="row">' + list.map(function (a) { return '<button class="small" data-act="prep" data-type="' + a[0] + '" data-x="' + x + '" data-y="' + y + '">' + a[1] + '</button>'; }).join('') + '</div>'; };
-  var farmBtn = '<div class="row" style="margin-top:8px"><button class="small ghost" style="color:var(--ink)" data-act="addfarm" data-x="' + x + '" data-y="' + y + '">Add to farm list</button></div>';
+  var farmBtn = '<div class="row" style="margin-top:8px"><button class="small ghost" style="color:var(--ink)" data-act="addfarm" data-x="' + x + '" data-y="' + y + '">Add to patrol</button></div>';
   var adv = S.adventures.find(function (a) { return a.x === x && a.y === y; });
   if (adv) h += '<div class="box">An ' + (adv.hard ? '<b>hard</b> ' : '') + 'adventure awaits here. ' + tm(adv.expires) + ' left. <button class="small" data-act="adv" data-id="' + adv.id + '">Send champion</button></div>';
   if (!t) {
@@ -845,7 +964,7 @@ function planCell(v, x, y, uid, flId, eId) {
 function secsText(s) { return s < 60 ? s + ' s' : s % 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : (s / 60) + ' min'; }
 function viewFarm(v) {
   var lists = S.farmLists.filter(function (f) { return f.vid === v.id; });
-  var h = '<div class="card"><h2>Farm lists — ' + esc(v.name) + '</h2><p class="muted">A list raids every target at once, either when you press Send all or by itself on a timer you set, down to 10 seconds. It keeps running while this page is closed. Every target gets its set troops each time, even while earlier raids are on the road; a target is skipped only when not enough troops are home. The <b>Needed</b> column works out how many troops win with at most 5% losses and carry home everything there.</p>' +
+  var h = '<div class="card"><h2>Patrols — ' + esc(v.name) + '</h2><p class="muted">A list raids every target at once, either when you press Send all or by itself on a timer you set, down to 10 seconds. It keeps running while this page is closed. Every target gets its set troops each time, even while earlier raids are on the road; a target is skipped only when not enough troops are home. The <b>Needed</b> column works out how many troops win with at most 5% losses and carry home everything there.</p>' +
     '<div class="row"><input id="flname" placeholder="List name" aria-label="New list name" maxlength="30"><button data-act="newlist">Create list</button></div>' + msgHtml() + '</div>';
   var ru = raidUnits();
   lists.forEach(function (fl) {
@@ -891,7 +1010,7 @@ function oasisFinder(v, lists) {
   if (!shown.length) return h + '<p class="muted">No wildlands match.</p></div>';
   h += '<div class="scroll"><table><tr><th>Wildland</th><th class="n">Dist.</th><th>Bonus</th><th>Monsters</th><th>Last raided</th><th>Needed</th><th></th></tr>' + shown.map(function (o) {
     var an = sumUnits(o.t.an), plan = raidPlan(v, o.x, o.y, pu);
-    return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + o.x + '" data-y="' + o.y + '">(' + o.x + '|' + o.y + ')</button></td><td class="n num">' + o.d.toFixed(1) + '</td><td><small>' + OASIS_TYPES[o.t.ot].name + '</small></td><td>' + (an ? '<small>' + unitList(o.t.an) + '</small><br><small class="muted">defence ' + fmt(defenseValue(o.t.an)) + '</small>' : '<span class="ok">Empty</span>') + '</td><td>' + (o.t.lastRaid ? '<small>' + ago(o.t.lastRaid) + '</small>' : '<b>Never</b>') + '</td><td>' + planCell(v, o.x, o.y, pu) + '</td><td class="n"><button class="small" data-act="oadd" data-x="' + o.x + '" data-y="' + o.y + '" data-u="' + pu + '">Add</button></td></tr>';
+    return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + o.x + '" data-y="' + o.y + '">(' + o.x + ', ' + o.y + ')</button></td><td class="n num">' + o.d.toFixed(1) + '</td><td><small>' + OASIS_TYPES[o.t.ot].name + '</small></td><td>' + (an ? '<small>' + unitList(o.t.an) + '</small><br><small class="muted">defence ' + fmt(defenseValue(o.t.an)) + '</small>' : '<span class="ok">Empty</span>') + '</td><td>' + (o.t.lastRaid ? '<small>' + ago(o.t.lastRaid) + '</small>' : '<b>Never</b>') + '</td><td>' + planCell(v, o.x, o.y, pu) + '</td><td class="n"><button class="small" data-act="oadd" data-x="' + o.x + '" data-y="' + o.y + '" data-u="' + pu + '">Add</button></td></tr>';
   }).join('') + '</table></div>' + (rows.length > 40 ? '<p class="muted">Showing the nearest 40 of ' + rows.length + '.</p>' : '') + '</div>';
   return h;
 }
@@ -916,10 +1035,11 @@ function viewHero() {
   if (!h.alive && !h.reviveEnd) { var rvv = vById(UI.rvid) || cur(), rc = reviveCost(rvv); top += '<div class="box"><b>Revive your champion</b> in <select data-chg="rvid">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === rvv.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select> ' + costHtml(rc, rvv) + ' <span class="num">' + dur(reviveTime()) + '</span> <button class="small" data-act="revive">Revive</button>' + (canAfford(rvv, rc) ? '' : npcBtn(rvv, rc, 'reviveNpc', '', 'Exchange and revive')) + '<br><small class="muted">He comes back in the village you pick. Experience is not gained while he is dead.</small>' + (h.items.bucket ? ' <button class="small" data-act="cons" data-k="bucket">Use a Bucket of Water</button>' : '') + '</div>'; }
   top += msgHtml() + '</div>';
   var attrs = '<div class="card"><h2>Attributes <small class="muted">' + (h.level >= HERO_MAX_LEVEL ? 'all at maximum' : h.free + ' free points') + '</small></h2><p class="muted" style="margin:0 0 6px"><small>Each level gives 4 points and full health. At level ' + HERO_MAX_LEVEL + ' every attribute becomes 100; after that the champion keeps levelling for health, bigger rewards and a skill point every ' + SKILL_EVERY + ' levels.</small></p><table>' +
-    attr('str', 'Fighting strength', fmt(heroStrength()) + ' attack and defence (items included)') +
-    attr('off', 'Offence bonus', '+' + (h.pts.off * 0.2).toFixed(1) + '% for the army he leads') +
-    attr('def', 'Defence bonus', '+' + (h.pts.def * 0.2).toFixed(1) + '% for troops he defends with') +
-    attr('res', 'Resources', resNote + ' in his home village') + '</table>' +
+    attr('str', 'Might', fmt(heroStrength()) + ' fighting strength (' + tribe().mightPerPoint + ' a point, items included)') +
+    attr('off', 'Command', '+' + (h.pts.off * 0.2).toFixed(1) + '% attack, defence, speed and carry for troops with him') +
+    attr('def', 'Influence', 'Chiefs with him persuade +' + (h.pts.def * 0.1).toFixed(1) + '% more') +
+    attr('res', 'Stewardship', resNote + ' in his home village') + '</table>' +
+    '<p class="muted" style="margin:8px 0 0"><small><b>' + esc(tribe().name) + ':</b> ' + esc(tribe().champText) + '</small></p>' +
     (h.level < HERO_MAX_LEVEL ? '<div class="row" style="margin-top:8px;justify-content:flex-end"><small class="muted" style="margin-right:auto">Points available: <b>' + left + '</b>' + (pendSum ? ' · not saved yet' : '') + '</small><button class="small ghost" style="color:var(--ink)" data-act="ptreset"' + (pendSum ? '' : ' disabled') + '>Undo</button><button class="small" data-act="ptsave"' + (pendSum ? '' : ' disabled') + '>Save changes</button></div>' : '') +
     '<div class="row" style="margin-top:8px"><label>Produce <select data-chg="restype"><option value="all"' + (h.resType === 'all' ? ' selected' : '') + '>all resources</option>' + [0, 1, 2, 3].map(function (r) { return '<option value="' + r + '"' + (h.resType === r ? ' selected' : '') + '>' + RES_NAME[r] + ' only</option>'; }).join('') + '</select></label></div></div>';
   var stash = stashCard(cur());
@@ -937,7 +1057,7 @@ function viewHero() {
   var advs = S.adventures.slice().sort(function (a, b) { return dist(hv.x, hv.y, a.x, a.y) - dist(hv.x, hv.y, b.x, b.y); });
   var adv = '<div class="card"><h2>Adventures</h2><p class="muted">The champion travels alone, takes some damage and brings back experience and loot. Hard adventures hurt more and drop better items.</p>' +
     (advs.length ? '<div class="scroll"><table><tr><th>Where</th><th>Kind</th><th class="n">Trip</th><th></th></tr>' + advs.map(function (a) {
-      return '<tr><td>(' + a.x + '|' + a.y + ')</td><td>' + (a.hard ? '<b style="color:var(--red)">Hard</b>' : 'Normal') + '</td><td class="n num">' + dur(travelMs(hv.x, hv.y, a.x, a.y, heroSpeed())) + '</td><td class="n"><button class="small" data-act="adv" data-id="' + a.id + '"' + (heroAt(h.vid) ? '' : ' disabled') + '>Go</button></td></tr>';
+      return '<tr><td>(' + a.x + ', ' + a.y + ')</td><td>' + (a.hard ? '<b style="color:var(--red)">Hard</b>' : 'Normal') + '</td><td class="n num">' + dur(travelMs(hv.x, hv.y, a.x, a.y, heroSpeed())) + '</td><td class="n"><button class="small" data-act="adv" data-id="' + a.id + '"' + (heroAt(h.vid) ? '' : ' disabled') + '>Go</button></td></tr>';
     }).join('') + '</table></div>' : '<p>No adventures right now; new ones appear every few hours.</p>') + '</div>';
   return top + stash + skillSummary() + '<div class="grid"><div>' + eq + attrs + '</div><div>' + bag + adv + '</div></div>';
 }
@@ -968,7 +1088,7 @@ function rewText(rew) {
 function stashCard(v) {
   var st = S.hero.stash || [0, 0, 0, 0], tot = st[0] + st[1] + st[2] + st[3], cap = capacity(v);
   var room = [0, 1, 2, 3].map(function (r) { return Math.max(0, Math.floor(cap[r] - v.res[r])); });
-  return '<div class="card stash"><div class="row" style="justify-content:space-between"><h2>Champion\'s resources</h2><small class="muted">From quests, chests, sold items and monsters your champion defeats</small></div>' +
+  return '<div class="card stash"><div class="row" style="justify-content:space-between"><h2>Champion\'s resources</h2><small class="muted">From quests, oaths, sold items and monsters your champion defeats</small></div>' +
     '<div class="stashrow">' + st.map(function (x, r) { return '<label><span>' + ic(r) + ' <b class="num">' + fmt(x) + '</b></span><input type="number" min="0" id="sw-' + r + '" placeholder="0" aria-label="' + RES_NAME[r] + ' to move"><small class="muted">room ' + fmt(room[r]) + '</small></label>'; }).join('') + '</div>' +
     '<div class="row" style="margin-top:8px"><button class="small" data-act="swfill"' + (tot ? '' : ' disabled') + '>Fill ' + esc(v.name) + ' as much as fits</button><button class="small ghost" style="color:var(--ink)" data-act="swmove"' + (tot ? '' : ' disabled') + '>Move the amounts typed</button><small class="muted">Switch village at the top to send them elsewhere.</small></div></div>';
 }
@@ -993,10 +1113,10 @@ function viewQuests(v) {
   }).join('');
   var chests = CHESTS.map(function (c) {
     var open = S.daily.chests.indexOf(c) >= 0, can = pts >= c && !open, rew = chestReward(c);
-    return '<div class="chest' + (open ? ' open' : can ? ' can' : '') + '"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="26" width="48" height="30" rx="4" fill="' + (open ? '#b8ad88' : '#8a5a2b') + '"/><path d="M8 30c0-14 48-14 48 0z" fill="' + (open ? '#cfc6a6' : '#a87440') + '"/><rect x="8" y="34" width="48" height="5" fill="#e2a72e"/><rect x="28" y="32" width="8" height="10" rx="2" fill="#e2a72e"/></svg><b>' + c + ' pts</b><small>' + rewText(rew) + '</small>' +
-      (open ? '<small class="muted">Opened</small>' : '<button class="small" data-act="chest" data-c="' + c + '"' + (can ? '' : ' disabled') + '>Open</button>') + '</div>';
+    return '<div class="chest' + (open ? ' open' : can ? ' can' : '') + '"><svg viewBox="0 0 64 64" aria-hidden="true" shape-rendering="crispEdges"><path d="M22 40l-6 18 9-4 5 7 4-15zM42 40l6 18-9-4-5 7-4-15z" fill="' + (open ? '#a89a7a' : '#7a1e1e') + '"/><circle cx="32" cy="28" r="20" fill="' + (open ? '#bdb093' : '#a8322a') + '"/><circle cx="32" cy="28" r="14" fill="none" stroke="' + (open ? '#d8ceb4' : '#e0b030') + '" stroke-width="3"/><path d="M24 30l6 6 11-13" fill="none" stroke="' + (open ? '#d8ceb4' : '#e0b030') + '" stroke-width="4"/></svg><b>' + c + ' pts</b><small>' + rewText(rew) + '</small>' +
+      (open ? '<small class="muted">Sealed</small>' : '<button class="small" data-act="chest" data-c="' + c + '"' + (can ? '' : ' disabled') + '>Seal</button>') + '</div>';
   }).join('');
-  var daily = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Daily tasks</h2><span class="muted">New tasks in ' + tm(reset) + '</span></div>' +
+  var daily = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Oaths of the day</h2><span class="muted">New oaths in ' + tm(reset) + '</span></div>' +
     '<div class="dbar"><div class="hpbar xpbar" style="height:14px"><i style="width:' + pts + '%"></i></div><b class="num">' + pts + ' / 100 points</b></div>' +
     '<div class="scroll"><table>' + tasks + '</table></div><div class="chests">' + chests + '</div></div>';
   var cats = ['All', 'Economy', 'Buildings', 'Military', 'Champion', 'Expansion'], cat = UI.qcat || 'All';
@@ -1040,7 +1160,7 @@ function viewArts(v) {
   var tr = S.villages.map(function (x) { var l = bLevel(x, 'treasury'), held = heldArtifact(x); return esc(x.name) + ': ' + (l ? 'Relic Vault ' + l + (held ? ' (full)' : l >= 20 ? ' (any relic)' : l >= 10 ? ' (small only)' : ' (too low)') : 'no Relic Vault'); }).join(' · ');
   h += '<div class="card"><h2>Held by the Ashen Host <small class="muted">(' + wild.length + ')</small></h2><p class="muted">Sorted by distance from ' + esc(v.name) + '. Your relic vaults: ' + tr + '</p><div class="scroll"><table class="stack"><thead><tr><th></th><th>Relic</th><th>Effect</th><th class="n">Dist.</th><th>Defenders</th><th>Needs</th><th></th></tr></thead><tbody>' + wild.map(function (a) {
     var t = tileAt(a.x, a.y), kd = knownDefenders(a.x, a.y), blk = artCaptureBlock(v, a);
-    return '<tr><td>' + artGem(a) + '</td><td><b>' + esc(artName(a)) + '</b><br><small class="muted">(' + a.x + '|' + a.y + ')</small></td><td><small>' + esc(artEffectText(a)) + ' · ' + ART_SIZE[a.size].scope + '</small></td><td class="n num">' + dist(v.x, v.y, a.x, a.y).toFixed(1) + '</td><td><small>' + (kd ? fmt(sumUnits(kd.units)) + ' troops, defence ' + fmt(defenseValue(kd.units)) + ' · wall ' + kd.wall + ' · ' + ago(kd.t) : 'Unknown — scout it') + '</small></td><td><small>Relic Vault ' + ART_SIZE[a.size].treasury + (blk ? '' : ' <span class="ok">✓</span>') + '</small></td><td class="n" style="white-space:nowrap"><button class="small ghost" style="color:var(--ink)" data-act="prep" data-type="scout" data-x="' + a.x + '" data-y="' + a.y + '">Scout</button> <button class="small" data-act="prepart" data-x="' + a.x + '" data-y="' + a.y + '">Attack</button> <button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + a.x + '" data-y="' + a.y + '">Map</button></td></tr>';
+    return '<tr><td>' + artGem(a) + '</td><td><b>' + esc(artName(a)) + '</b><br><small class="muted">(' + a.x + ', ' + a.y + ')</small></td><td><small>' + esc(artEffectText(a)) + ' · ' + ART_SIZE[a.size].scope + '</small></td><td class="n num">' + dist(v.x, v.y, a.x, a.y).toFixed(1) + '</td><td><small>' + (kd ? fmt(sumUnits(kd.units)) + ' troops, defence ' + fmt(defenseValue(kd.units)) + ' · wall ' + kd.wall + ' · ' + ago(kd.t) : 'Unknown — scout it') + '</small></td><td><small>Relic Vault ' + ART_SIZE[a.size].treasury + (blk ? '' : ' <span class="ok">✓</span>') + '</small></td><td class="n" style="white-space:nowrap"><button class="small ghost" style="color:var(--ink)" data-act="prep" data-type="scout" data-x="' + a.x + '" data-y="' + a.y + '">Scout</button> <button class="small" data-act="prepart" data-x="' + a.x + '" data-y="' + a.y + '">Attack</button> <button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + a.x + '" data-y="' + a.y + '">Map</button></td></tr>';
   }).join('') + '</tbody></table></div></div>';
   return '<div style="max-width:1080px;margin:0 auto">' + h + artGuide() + '</div>';
 }
@@ -1071,7 +1191,7 @@ function viewCulture() {
     return '<tr><td>' + esc(v.name) + '</td><td class="n num">' + fmt(cpRate(v)) + '</td><td class="n num">' + (th || '—') + '</td><td>' + cel + '</td><td class="n num">' + (slotsTotal(v) - v.slotsUsed) + ' free of ' + slotsTotal(v) + '</td></tr>';
   }).join('') + '</table></div></div>';
   var v = cur(), list = [];
-  for (var sl in v.b) { var b = v.b[sl]; if (b.lvl > 0) list.push([b.id, b.lvl, Math.round(BUILD[b.id].cp * Math.pow(1.2, b.lvl)) * SPEED, Math.round(BUILD[b.id].cp * Math.pow(1.2, b.lvl + 1)) * SPEED]); }
+  for (var sl in v.b) { var b = v.b[sl]; if (b.lvl > 0) list.push([b.id, b.lvl, Math.round(BUILD[b.id].cp * (1 + 0.06 * b.lvl * b.lvl)) * SPEED, Math.round(BUILD[b.id].cp * (1 + 0.06 * (b.lvl + 1) * (b.lvl + 1))) * SPEED]); }
   list.sort(function (a, b) { return b[2] - a[2]; });
   var bl = '<div class="card"><h2>Where ' + esc(v.name) + '\'s renown comes from</h2><p class="muted">Every building produces renown, more at higher levels. Fields produce none. Feasts add a lump sum.</p><div class="scroll"><table><tr><th>Building</th><th class="n">Level</th><th class="n">Renown/day</th><th class="n">At next level</th></tr>' + list.map(function (r) { return '<tr><td>' + esc(BUILD[r[0]].name) + '</td><td class="n">' + r[1] + '</td><td class="n num">' + fmt(r[2]) + '</td><td class="n num">' + (r[1] < BUILD[r[0]].max ? '+' + fmt(r[3] - r[2]) : '—') + '</td></tr>'; }).join('') + '</table></div></div>';
   return '<div style="max-width:1080px;margin:0 auto">' + big + '<div class="grid"><div>' + vill + bl + '</div><div>' + steps + '</div></div></div>';
@@ -1115,7 +1235,7 @@ function viewReports() {
   var f = UI.rep;
   var list = S.reports.filter(function (r) { if (f === 'all') return r.kind !== 'farm'; if (f === 'farm') return r.kind === 'farm' || !!r.farm; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) >= 0; return ['info', 'adventure'].indexOf(r.kind) >= 0; });
   var btn = function (k, l) { return '<button class="ttab' + (f === k ? ' on' : '') + '" data-act="rf" data-f="' + k + '">' + l + '</button>'; };
-  var h = '<div class="card repcard"><h2>Reports</h2><div class="ttabs">' + btn('all', 'All') + btn('battle', 'Offensive') + btn('farm', 'Farm raids') + btn('other', 'Other') + '</div><div class="row repacts"><button class="small" data-act="readall">Mark all as read</button><button class="small" data-act="clearrep" style="margin-left:auto">Delete these reports</button></div><div class="rlhead"><span>Subject:</span><span>Received</span></div>';
+  var h = '<div class="card repcard"><h2>Reports</h2><div class="ttabs">' + btn('all', 'All') + btn('battle', 'Offensive') + btn('farm', 'Patrol raids') + btn('other', 'Other') + '</div><div class="row repacts"><button class="small" data-act="readall">Mark all as read</button><button class="small" data-act="clearrep" style="margin-left:auto">Delete these reports</button></div><div class="rlhead"><span>Subject:</span><span>Received</span></div>';
   if (!list.length) h += '<p class="muted">No reports.</p>';
   list.slice(0, 150).forEach(function (r) {
     var open = UI.openRep === r.id, tot = r.loot ? r.loot.reduce(function (a, b) { return a + b; }, 0) : 0;
@@ -1281,7 +1401,7 @@ function viewOverview() {
 function viewEmpire() {
   var rows = S.villages.map(function (v) {
     var p = production(v);
-    return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="switch" data-vid="' + v.id + '">' + esc(v.name) + '</button></td><td class="num">(' + v.x + '|' + v.y + ')</td><td class="n num">' + fmt(p.pop) + '</td>' + [0, 1, 2, 3].map(function (r) { return '<td class="n num">' + fmt(v.res[r]) + '<br><small class="muted">' + (p.net[r] >= 0 ? '+' : '') + fmt(p.net[r]) + '</small></td>'; }).join('') + '<td class="n num">' + fmt(sumUnits(v.units)) + '</td></tr>';
+    return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="switch" data-vid="' + v.id + '">' + esc(v.name) + '</button></td><td class="num">(' + v.x + ', ' + v.y + ')</td><td class="n num">' + fmt(p.pop) + '</td>' + [0, 1, 2, 3].map(function (r) { return '<td class="n num">' + fmt(v.res[r]) + '<br><small class="muted">' + (p.net[r] >= 0 ? '+' : '') + fmt(p.net[r]) + '</small></td>'; }).join('') + '<td class="n num">' + fmt(sumUnits(v.units)) + '</td></tr>';
   }).join('');
   var next = CP_NEEDED[S.villages.length + 1];
   var ww = S.villages.filter(function (v) { return v.ww; }).map(function (v) { return esc(v.name) + ': level ' + v.b[41].lvl; }).join(', ');
@@ -1294,8 +1414,8 @@ function viewEmpire() {
       '<p>The Ashen Host sleep until your empire reaches <b>' + fmt(st.endgamePop) + '</b> population or day <b>' + st.endgameDays + '</b> of the game (now day ' + Math.floor((Date.now() - S.created) / DAY + 1) + '). Then Dawnspire sites appear and they start attacking.</p><button class="small red" data-act="askend">Wake them now</button>') + '</div>';
   var gm = S.settings.goldMode;
   h += '<div class="card"><h2>' + coin() + ' Gold</h2><p class="goldbig num">' + (unlimitedGold() ? 'Unlimited' : fmt(S.gold)) + '</p>' +
-    '<p>Gold is earned by playing and can never be bought. <b>Earn it from</b>: every quest step (5 to 30), daily chests (10 to 40), a daily bonus of 10, adventures (sometimes), and 50 for each relic you capture.</p>' +
-    '<p><b>Spend it on</b>: finishing all constructions in a village right away (' + GOLD_FINISH + ', however long they have left), research and forge upgrades (' + GOLD_FINISH + ' each). Troop training cannot be sped up, the NPC trader (' + GOLD_NPC + '), +25% production of one resource for 24 hours in all villages (' + GOLD_BONUS + '), waking a captured relic (' + GOLD_WAKE + ') and rerolling the Relic of the Fool (' + GOLD_FOOL + ').</p>' +
+    '<p>Gold is earned by playing and can never be bought. <b>Earn it from</b>: every quest step (5 to 30), daily oaths (10 to 40), a daily bonus of 10, adventures (sometimes), and 50 for each relic you capture.</p>' +
+    '<p><b>Spend it on</b>: finishing all constructions in a village right away (' + GOLD_FINISH + ', however long they have left), research and forge upgrades (' + GOLD_FINISH + ' each). Troop training cannot be sped up, the Caravan (' + GOLD_NPC + '), +25% production of one resource for 24 hours in all villages (' + GOLD_BONUS + '), waking a captured relic (' + GOLD_WAKE + ') and rerolling the Relic of the Fool (' + GOLD_FOOL + ').</p>' +
     '<div class="row"><label>Gold income ' + (charter() ? '' : LOCK_ICON) + ' <select data-chg="goldmode"' + (charter() ? '' : ' disabled') + '>' + [[1, 'Normal'], [2, 'Double'], [5, 'Five times'], ['inf', 'Unlimited (sandbox)']].map(function (o) { return '<option value="' + o[0] + '"' + (String(gm) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div></div>';
   h += '<div class="card"><h2>Realm settings</h2>' + (charter() ? '' : '<p class="muted"><small>' + LOCK_ICON + ' Gold income and endgame timing are unlocked with the <b>Royal Charter</b>, a one-time purchase in the <a href="#" data-act="mstore">Store</a>.</small></p>') +
     '<label class="row"><input type="checkbox" data-act="setraids"' + (st.npcRaids ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Ashen border raids before the endgame (after your protection ends)</label>' +
@@ -1422,7 +1542,7 @@ var A = {
     if (fl.entries.some(function (e) { return e.x === +d.x && e.y === +d.y; })) return done('Already in ' + fl.name);
     var u = copy(fl.def || {});
     fl.entries.push({ id: nid(), x: +d.x, y: +d.y, u: u });
-    done(null, 'Added to ' + fl.name + (sumUnits(u) ? ' with its default troops' : ' with no troops yet: press Edit on it in the farm list to set them'));
+    done(null, 'Added to ' + fl.name + (sumUnits(u) ? ' with its default troops' : ' with no troops yet: press Edit on it in the patrol to set them'));
   },
   newlist: function () { var v = cur(), n = $('flname').value.trim() || 'List ' + (S.farmLists.length + 1); S.farmLists.push({ id: nid(), vid: v.id, name: n.slice(0, 30), entries: [], auto: false, secs: 300 }); done(null, 'List created'); },
   fdel: function (d) { var id = +d.fl; S.farmLists = S.farmLists.filter(function (f) { return f.id !== id; }); removeEvents(function (e) { return e.type === 'farm' && e.fl === id; }); done(null, 'List deleted'); },
@@ -1475,7 +1595,7 @@ var A = {
     fl.def = def; fl.lossOnly = $('fl-loss').checked;
     UI.fadd[fl.id] = {}; UI.modal = null; done(null, 'List saved');
   },
-  fldelete: function () { var id = UI.modal.fl; UI.modal = { kind: 'confirm', title: 'Delete this farm list?', text: 'Its targets are removed too. Raids already on the road still come back.', act: 'fdel2', yes: 'Delete list', fl: id }; renderModal(); },
+  fldelete: function () { var id = UI.modal.fl; UI.modal = { kind: 'confirm', title: 'Delete this patrol?', text: 'Its targets are removed too. Raids already on the road still come back.', act: 'fdel2', yes: 'Delete list', fl: id }; renderModal(); },
   fdel2: function () { var id = UI.modal.fl; S.farmLists = S.farmLists.filter(function (f) { return f.id !== id; }); removeEvents(function (e) { return e.type === 'farm' && e.fl === id; }); UI.modal = null; done(null, 'List deleted'); },
   fetoggle: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); en.off = !en.off; if (!en.off) en.lost = null; done(); },
   fedel: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.entries = fl.entries.filter(function (e) { return e.id !== +d.e; }); done(); },
@@ -1534,7 +1654,7 @@ var A = {
   reroll: function (d) { done(rerollFool(+d.id), 'The Fool shows a new face'); },
   mead: function () { done(startMead(cur()), 'The mead is flowing'); },
   claimq: function (d) { var r = claimQuest(cur(), d.id); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Reward collected' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
-  chest: function (d) { var r = claimChest(cur(), +d.c); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Chest opened' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
+  chest: function (d) { var r = claimChest(cur(), +d.c); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Oath sealed' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
   qcat: function (d) { UI.qcat = d.c; UI.msg = null; render(); },
   askart: function () { UI.modal = { kind: 'confirm', title: 'Release the relics now?', text: 'The Ashen Host place their relic relic vaults on the map right away, defended according to your current size.', yes: 'Release them', act: 'doart' }; renderModal(); },
   doart: function () { UI.modal = null; if (!S.artReleased) spawnArtifacts(); done(null, 'Relics released'); },
@@ -1671,7 +1791,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = '2026-12-10-06';
+var BUILD_V = '2026-12-10-11';
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
