@@ -77,7 +77,7 @@ function overflowOf(v, amt, incoming) {
 function storeLevelFor(n) { for (var l = 0; l < STORE_CAP.length; l++) if (STORE_CAP[l] >= n) return l; return -1; }
 function storageNeed(v, cost) {
   var cap = capacity(v), wh = Math.max(cost[0], cost[1], cost[2]), gr = cost[3];
-  var part = function (name, need, have) { var l = storeLevelFor(need); var txt = l < 0 ? fmt(need) + ' (several ' + name + 's or a Great ' + name + ')' : 'level ' + l; return '<span class="' + (have >= need ? 'ok' : 'err') + '">' + name + ' ' + txt + (have >= need ? ' ✓' : '') + '</span>'; };
+  var part = function (name, need, have) { var l = storeLevelFor(need); var txt = l < 0 ? fmt(need) + ' (a Great ' + name + ': needs the Storage Masterplan relic, or a Dawnspire village)' : 'level ' + l; return '<span class="' + (have >= need ? 'ok' : 'err') + '">' + name + ' ' + txt + (have >= need ? ' ✓' : '') + '</span>'; };
   return '<p class="stneed"><small>Storage needed: ' + part('Storehouse', wh, cap[0]) + ' · ' + part('Granary', gr, cap[3]) + '</small></p>';
 }
 // ---------- player profile: the skill tree lives here and counts in every realm ----------
@@ -256,9 +256,9 @@ function renderMenu() {
       withLegacy(function () { return skillTree().replace(/data-act="learn"/g, 'data-act="mlearn"'); }) + msgHtml();
   } else if (p === 'store') {
     h = menuBack() + '<div class="card"><div class="row" style="justify-content:space-between"><h2>Store</h2>' + platPill() + '</div>' +
-      '<h3>Platinum</h3><p class="muted"><small>Platinum is bought with real money and spent in this store. Purchases open when Aldvaren is on the Google Play Store.</small></p><div class="looks">' +
+      '<h3>Platinum</h3><p class="muted"><small>Bought with real money, spent here. Purchases open when Aldvaren is on Google Play.</small></p><div class="looks">' +
       PLAT_PACKS.map(function (k) { return '<div class="look"><div class="lsw platsw">' + platIcon() + '</div><b>' + fmt(k.n) + ' platinum</b><small>' + k.price + '</small><button class="small" data-act="mbuyplat" data-n="' + k.n + '"' + (PAYMENTS_OPEN ? '' : ' disabled') + '>' + (PAYMENTS_OPEN ? 'Buy' : 'Coming soon') + '</button></div>'; }).join('') + '</div>' +
-      (devMode() ? '<p><button class="small ghost" data-act="mtestplat">Add 500 test platinum</button> <small class="muted">test mode only</small></p>' : '') +
+      (devMode() ? '<p style="margin:4px 0"><button class="small ghost" data-act="mtestplat">+500 test platinum</button></p>' : '') +
       '<h3>Unlocks</h3><div class="looks">' +
       '<div class="look"><div class="lsw platsw">' + LOCK_ICON + '</div><b>Royal Charter</b><small>One-time unlock of the realm settings: gold income (double, five times, unlimited) and when the Ashen Host wake and the relics appear.</small>' + (charter() ? '<small class="ok">Owned</small>' : '<button class="small" data-act="mbuycharter"' + (WALLET.plat < CHARTER_PRICE ? ' disabled' : '') + '>' + platIcon() + ' ' + CHARTER_PRICE + '</button>') + '</div>' +
       '<div class="look"><div class="lsw platsw">' + LOCK_ICON + '</div><b>Extra save slot</b><small>Play up to 3 realms side by side. Slot 1 is free; each extra slot is ' + SLOT_PRICE + ' platinum.</small>' + (nextLockedSlot() ? '<button class="small" data-act="mbuyslot" data-n="' + nextLockedSlot() + '"' + (WALLET.plat < SLOT_PRICE ? ' disabled' : '') + '>' + platIcon() + ' ' + SLOT_PRICE + '</button>' : '<small class="ok">All slots owned</small>') + '</div></div>' +
@@ -270,6 +270,7 @@ function renderMenu() {
   }
   $('main').innerHTML = '<div class="menu menu-' + p + '">' + (p === 'main' ? ambience(14) : '') + h + '</div>';
   $('modal').innerHTML = ''; renderModal();
+  if (typeof fitMain === 'function') fitMain();
   musicUpdate();
 }
 function openMenu(page) { if (S) saveLocal(); UI.menu = true; UI.menuPage = page || 'main'; UI.modal = null; UI.more = false; UI.msg = null; render(); window.scrollTo(0, 0); }

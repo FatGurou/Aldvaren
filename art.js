@@ -640,7 +640,47 @@ var ART = (function () {
       for (var n = 0; n < 5; n++) { g.set(25 + n, 18 + (n % 2), P.S); g.vline(25 + n, 19, 5, n % 2 ? P.S : null); } g.vline(25, 15, 4, P.D);
       g.spr(25, 26, ['#.#.#', '#####'], P.x);
       if (st >= 2) g.spr(1, 26, ['#.#.#', '#####'], P.x); if (st >= 3) { g.rect(2, 20, 3, 2, '#8a5a3a'); g.set(1, 20, '#8a5a3a'); }
-    }
+    },
+    lodge: function (g, m, st) {
+      // a long workfolk hall with a saw pit, a small kiln and a grain sack: all five crafts under one roof
+      mWalls(g, m, 3, 17, 19, 11); mRoof(g, m, 3, 17, 19, 5); mDoor(g, m, 10, 22, 4, 6); mWin(g, m, 5, 20); mWin(g, m, 17, 20);
+      g.disc(26, 24, 4, 4, '#c0623a'); g.rect(25, 25, 3, 3, '#2a1a10'); uFire(g, 25, 27, 3); g.rect(27, 16, 2, 4, '#8a3e22'); uSmoke(g, 28, 14);
+      uLogs(g, 0, 26, 2); uSack(g, 15, 25);
+      if (st >= 2) { g.disc(4, 10, 3, 3, P.A); g.set(4, 10, P.x); g.vline(4, 13, 4, P.D); }
+      if (st >= 3) { uFlag(g, 12, 6, m.flag, 6); uCrate(g, 18, 9); }
+    },
+    deepForge: function (g, m, st) {
+      // a forge cut into the mountain: rock face, a rune-lit arch, a great anvil and two chimneys
+      for (var y = 3; y < 28; y++) { var hw = Math.min(15, 4 + Math.round((y - 3) * 0.6)); g.hline(16 - hw, y, hw * 2, y % 4 ? SB.rock : SB.rock2); g.set(16 - hw, y, SB.rockL); }
+      g.hline(13, 3, 6, SB.turf); g.set(14, 2, SB.turfL);
+      g.rect(9, 15, 14, 13, SB.faceD); g.hline(8, 14, 16, SB.rockL); pillar(g, 9, 15, 13); pillar(g, 21, 15, 13);
+      g.rect(12, 18, 8, 10, '#2a1a10'); g.hline(13, 17, 6, '#2a1a10'); uFire(g, 13, 25, 6); g.rect(14, 22, 4, 1, '#ffb347');
+      for (var r = 0; r < 4; r++) g.set(12 + r * 2, 15, '#7fd6ff');
+      uAnvil(g, 24, 23); g.rect(4, 6, 3, 9, SB.faceD); uSmoke(g, 5, 4); g.rect(5, 7, 1, 2, '#e0702a');
+      if (st >= 2) { g.rect(25, 8, 3, 8, SB.faceD); uSmoke(g, 26, 6); }
+      if (st >= 3) { g.set(15, 10, '#7fd6ff'); g.set(16, 10, '#bff0ff'); g.set(17, 10, '#7fd6ff'); g.set(16, 9, '#7fd6ff'); }
+    },
+    heartTree: function (g, m, st) {
+      // a giant old tree with a door in its trunk, roots spreading, lanterns in the branches
+      var w = st >= 3 ? 14 : st >= 2 ? 13 : 11;
+      g.rect(12, 14, 8, 14, EW.bark); g.vline(13, 14, 14, EW.barkD); g.vline(18, 14, 14, EW.barkD);
+      g.line(12, 27, 6, 28, EW.bark); g.line(19, 27, 26, 28, EW.bark); g.line(12, 25, 8, 28, EW.barkD); g.line(19, 25, 24, 28, EW.barkD);
+      g.disc(16, 8, w, 7, EW.leaf); g.disc(9, 9, 6, 4, EW.leaf2); g.disc(23, 9, 6, 4, EW.leaf2); g.disc(16, 4, 7, 3, EW.leaf2);
+      for (var i = 4; i < 29; i += 3) g.set(i, 5 + (i % 4), EW.leafL);
+      g.rect(14, 20, 4, 8, P.D); g.hline(15, 19, 2, P.D); g.set(17, 24, '#ffd27a');
+      lantern(g, 8, 12); lantern(g, 24, 12); if (st >= 2) { lantern(g, 12, 13); lantern(g, 20, 13); }
+      if (st >= 3) { g.set(16, 1, '#e8f4ff'); g.set(10, 3, '#e8f4ff'); g.set(22, 3, '#e8f4ff'); }
+    },
+    sunChapel: function (g, m, st) {
+      // a white chapel with a gold sun disc on its spire and a stained-glass window
+      mWalls(g, m, 7, 16, 18, 12); mRoof(g, m, 7, 16, 18, 6); mDoor(g, m, 14, 22, 4, 6);
+      mWalls(g, m, 13, 6, 6, 10); g.hline(12, 5, 8, m.roof); g.hline(13, 4, 6, m.roof); g.hline(14, 3, 4, m.roof);
+      g.disc(16, 0, 2, 2, P.o); g.set(16, 0, P.O); g.set(13, 0, P.o); g.set(19, 0, P.o);
+      g.disc(16, 10, 2, 2, '#e0b030'); g.set(16, 10, '#ffe070');
+      g.rect(9, 19, 2, 4, '#5a8ad8'); g.set(9, 20, '#d84a3a'); g.rect(21, 19, 2, 4, '#5a8ad8'); g.set(22, 21, '#e0b030');
+      if (st >= 2) { uFlag(g, 3, 11, P.o, 7); uFlag(g, 27, 11, P.o, 7); }
+      if (st >= 3) { g.hline(6, 27, 20, P.O); g.set(11, 26, P.o); g.set(21, 26, P.o); }
+    },
   };
   function drawUnique(id, tribe, st) {
     var g = new Grid(32, 32), m = MAT[tribe] || MAT.romans;

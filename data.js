@@ -12,7 +12,7 @@ var FIELD_PROD = [4, 8, 14, 22, 33, 48, 68, 95, 130, 180, 245, 330, 440, 580, 76
 var STORE_CAP = (function () { var a = [800]; for (var l = 1; l <= 20; l++) a.push(Math.round(1000 * Math.pow(1.245, l) / 100) * 100); return a; })();
 // hidden cellar: 120 per level plus 8 x level squared, rounded to 10
 var CRANNY_CAP = (function () { var a = [0]; for (var l = 1; l <= 10; l++) a.push(Math.round((120 * l + 8 * l * l) / 10) * 10); return a; })();
-var FIELD_K = 1.58, FIELD_TK = 1.55, FIELD_TK2 = 1.28; // field cost growth, time growth to level 10, time growth after
+var FIELD_K = 1.67, FIELD_TK = 1.55, FIELD_TK2 = 1.28; // field cost growth, time growth to level 10, time growth after
 
 // unit: a=attack, di=def vs infantry, dc=def vs cavalry, sp=speed (fields/h at 1x), cap=carry,
 // cost, up=upkeep, t=train seconds at 1x, b=building, k=kind, req=research prerequisites
@@ -48,8 +48,8 @@ var TRIBES = {
       U('t2', 'Pikeward', 15, 40, 65, 6, 35, [120, 65, 75, 35], 1, 1150, 'barracks', 'inf', { barracks: 3, academy: 1 }),
       U('t3', 'Axe Thane', 70, 35, 30, 6, 45, [115, 105, 150, 60], 1, 1250, 'barracks', 'inf', { academy: 3, smithy: 1 }),
       U('t4', 'Tunnel Scout', 0, 15, 10, 9, 0, [135, 90, 45, 45], 1, 1150, 'barracks', 'scout', { academy: 1, main: 5 }),
-      U('t5', 'Crag Rider', 155, 105, 50, 12, 100, [320, 230, 250, 65], 2, 2500, 'stable', 'cav', { academy: 5, stable: 3 }),
-      U('t6', 'Ironclad Rider', 250, 55, 80, 11, 75, [390, 440, 410, 70], 3, 3000, 'stable', 'cav', { academy: 15, stable: 10 }),
+      U('t5', 'Crag Rider', 140, 105, 50, 12, 100, [320, 230, 250, 65], 2, 2500, 'stable', 'cav', { academy: 5, stable: 3 }),
+      U('t6', 'Ironclad Rider', 230, 55, 80, 11, 75, [390, 440, 410, 70], 3, 3000, 'stable', 'cav', { academy: 15, stable: 10 }),
       U('t7', 'Battering Ram', 70, 35, 75, 3, 0, [850, 260, 300, 60], 3, 4300, 'workshop', 'ram', { academy: 10, workshop: 1 }),
       U('t8', 'Stone Thrower', 60, 60, 10, 3, 0, [780, 1020, 510, 55], 6, 9200, 'workshop', 'cat', { academy: 15, workshop: 10 }),
       U('t9', 'Clan Elder', 40, 60, 40, 4, 0, [30000, 22500, 21500, 23000], 4, 72000, 'residence', 'chief', { academy: 20, rally: 5 }),
@@ -118,55 +118,49 @@ var OASIS_TYPES = {
 };
 
 // buildings: cost at level 1, k = cost multiplier, t = seconds at 1x for level 1, tk = time multiplier
-// pop = population per level, cp = culture base, req = prerequisites
+// pop = population per level, cp = renown base (renown/day at level l = cp * (1 + 0.0925 l^2), so level 20 gives 38x)
+// steep = from this level on each level costs a further 15% more (merged buildings, #42)
 function B(id, name, cost, max, t, pop, cp, req, desc, extra) {
   var o = { id: id, name: name, cost: cost, k: 1.26, max: max, t: t, tk: 1.2, pop: pop, cp: cp, req: req || {}, desc: desc };
   if (extra) for (var k in extra) o[k] = extra[k];
   return o;
 }
 var BUILD = {
-  main: B('main', 'Great Hall', [70, 40, 60, 20], 20, 2000, 2, 2, {}, 'Speeds up every construction in this village.'),
-  warehouse: B('warehouse', 'Storehouse', [130, 160, 90, 40], 20, 2000, 1, 1, { main: 1 }, 'Stores timber, clay and iron.', { multi: true }),
-  granary: B('granary', 'Granary', [80, 100, 70, 20], 20, 1600, 1, 1, { main: 1 }, 'Stores grain.', { multi: true }),
-  cranny: B('cranny', 'Hidden Cellar', [40, 50, 30, 10], 10, 750, 0, 1, {}, 'Hides resources from raiders.', { multi: true }),
-  rally: B('rally', 'Muster Field', [110, 160, 90, 70], 20, 2000, 1, 1, {}, 'Send troops. Level 10 lets catapults pick targets.', { fixed: 39 }),
-  marketplace: B('marketplace', 'Market', [80, 70, 120, 70], 20, 1800, 4, 3, { main: 3, warehouse: 1, granary: 1 }, 'Merchants carry resources between your villages. One merchant per level.'),
-  barracks: B('barracks', 'Barracks', [210, 140, 260, 120], 20, 2000, 4, 1, { main: 3, rally: 1 }, 'Trains infantry.'),
-  academy: B('academy', 'Hall of Lore', [220, 160, 90, 40], 20, 2000, 4, 4, { main: 3, barracks: 3 }, 'Researches new troop types.'),
-  smithy: B('smithy', 'Forge', [180, 250, 500, 160], 20, 2000, 4, 2, { main: 3, academy: 1 }, 'Upgrades attack and defence of your troops.'),
-  stable: B('stable', 'Stables', [260, 140, 220, 100], 20, 2200, 5, 2, { academy: 5, smithy: 3 }, 'Trains cavalry and scouts.'),
-  workshop: B('workshop', 'Siege Yard', [460, 510, 600, 320], 20, 3000, 3, 4, { academy: 10, main: 5 }, 'Builds rams and catapults.'),
-  residence: B('residence', 'Manor', [580, 460, 350, 180], 20, 2000, 1, 2, { main: 5 }, 'Trains settlers and chiefs. Expansion slots at levels 10 and 20.', { excl: ['palace'] }),
-  palace: B('palace', 'Throne Keep', [550, 800, 750, 250], 20, 3000, 1, 5, { main: 5, embassy: 1 }, 'Makes this village your capital (fields to 20). Expansion slots at 10, 15, 20.', { excl: ['residence'], unique: true }),
-  townhall: B('townhall', 'Moot Hall', [1250, 1110, 1260, 600], 20, 4000, 4, 5, { main: 10, academy: 10 }, 'Hold feasts for renown.'),
-  heroMansion: B('heroMansion', "Champion's Hall", [700, 670, 700, 240], 20, 2300, 2, 2, { main: 3, rally: 1 }, 'Revives your champion. Annex wildlands at levels 10, 15 and 20.'),
-  sawmill: B('sawmill', 'Sawmill', [520, 380, 290, 90], 5, 3000, 4, 1, { main: 5, field0: 10 }, '+5% timber per level.'),
-  brickyard: B('brickyard', 'Brickyard', [440, 480, 320, 50], 5, 2240, 3, 1, { main: 5, field1: 10 }, '+5% clay per level.'),
-  ironFoundry: B('ironFoundry', 'Smeltery', [200, 450, 510, 120], 5, 3200, 6, 1, { main: 5, field2: 10 }, '+5% iron per level.'),
-  grainMill: B('grainMill', 'Grain Mill', [500, 440, 380, 1240], 5, 1840, 3, 1, { field3: 5 }, '+5% grain per level.'),
-  bakery: B('bakery', 'Bakery', [1200, 1480, 870, 1600], 5, 3200, 4, 1, { main: 5, field3: 10, grainMill: 5 }, 'Another +5% grain per level.'),
-  greatWarehouse: B('greatWarehouse', 'Great Storehouse', [650, 800, 450, 200], 20, 9000, 1, 1, { main: 10 }, 'Three times a storehouse. Only in a Dawnspire village.', { multi: true, wwOnly: true }),
-  greatGranary: B('greatGranary', 'Great Granary', [400, 500, 350, 100], 20, 9000, 1, 1, { main: 10 }, 'Three times a granary. Only in a Dawnspire village.', { multi: true, wwOnly: true }),
+  main: B('main', 'Great Hall', [70, 40, 60, 20], 20, 2000, 3, 2, {}, 'Speeds up every construction in this village and opens new buildings as it grows.'),
+  warehouse: B('warehouse', 'Storehouse', [130, 160, 90, 40], 20, 2000, 1, 1, { main: 2 }, 'Stores timber, clay and iron.', { multi: true }),
+  granary: B('granary', 'Granary', [80, 100, 70, 20], 20, 1600, 1, 1, { main: 2 }, 'Stores grain.', { multi: true }),
+  cranny: B('cranny', 'Hidden Cellar', [40, 50, 30, 10], 10, 750, 0, 0.5, {}, 'Hides resources from raiders.', { multi: true, notTribe: 'gauls' }),
+  rally: B('rally', 'Muster Field', [110, 160, 90, 70], 20, 2000, 1, 1, {}, 'Send troops. Level 10 lets catapults pick targets. Above level 10, each level makes trips longer than 20 fields 10% faster.', { fixed: 39, steep: 11 }),
+  marketplace: B('marketplace', 'Market', [80, 70, 120, 70], 20, 1800, 4, 3, { main: 4, warehouse: 3 }, 'Merchants carry resources between your villages. One merchant per level, and each level adds 5% to what a merchant carries.', { steep: 11 }),
+  barracks: B('barracks', 'Barracks', [210, 140, 260, 120], 20, 2000, 3, 1, { main: 2, rally: 1 }, 'Trains infantry.'),
+  academy: B('academy', 'Hall of Lore', [220, 160, 90, 40], 20, 2000, 5, 4, { main: 4, barracks: 2 }, 'Researches new troop types.'),
+  smithy: B('smithy', 'Forge', [180, 250, 500, 160], 20, 2000, 4, 2, { main: 6, academy: 2 }, 'Upgrades attack and defence of your troops.'),
+  stable: B('stable', 'Stables', [260, 140, 220, 100], 20, 2200, 3, 0.5, { main: 3, smithy: 3 }, 'Trains cavalry and scouts.'),
+  workshop: B('workshop', 'Siege Yard', [460, 510, 600, 320], 20, 3000, 3, 0.5, { main: 8, smithy: 5, academy: 8 }, 'Builds rams and catapults.'),
+  residence: B('residence', 'Manor', [580, 460, 350, 180], 20, 2000, 3, 2, { main: 6 }, 'Trains settlers and chiefs. Expansion slots at levels 10 and 20.', { excl: ['palace'] }),
+  palace: B('palace', 'Throne Keep', [550, 800, 750, 250], 20, 3000, 3, 2, { main: 12, townhall: 5 }, 'Makes this village your capital (fields to 20). Expansion slots at 10, 15, 20. Each level also makes the capital\'s buildings 10% sturdier against catapults.', { excl: ['residence'], unique: true, steep: 11 }),
+  townhall: B('townhall', 'Moot Hall', [1250, 1110, 1260, 600], 20, 4000, 5, 4, { main: 3 }, 'Hold feasts for renown.', { steep: 11 }),
+  heroMansion: B('heroMansion', "Champion's Hall", [700, 670, 700, 240], 20, 2300, 2, 0.5, { main: 4, rally: 2 }, 'Revives your champion. Annex wildlands at levels 10, 15 and 20.'),
+  lodge: B('lodge', 'Workfolk Lodge', [600, 600, 600, 450], 10, 3000, 3, 1, { main: 8, fields: 5 }, 'Workfolk who tend every field: each level adds 2.5% timber, clay and iron and 5% grain.', { steep: 6 }),
+  greatWarehouse: B('greatWarehouse', 'Great Storehouse', [650, 800, 450, 200], 20, 9000, 1, 1, { main: 12, warehouse: 15 }, 'Three times a storehouse. Only in a Dawnspire village.', { multi: true, wwOnly: true }),
+  greatGranary: B('greatGranary', 'Great Granary', [400, 500, 350, 100], 20, 9000, 1, 1, { main: 12, granary: 15 }, 'Three times a granary. Only in a Dawnspire village.', { multi: true, wwOnly: true }),
   cityWall: B('cityWall', 'Stone Rampart', [70, 90, 170, 70], 20, 2000, 0, 1, {}, '+3.5% defence per level, the most of any wall, but rams break it 1.5 times as fast.', { fixed: 40, wallBonus: 1.035, ramMul: 1.5 }),
   earthWall: B('earthWall', 'Earthen Dyke', [120, 200, 0, 80], 20, 2000, 0, 1, {}, '+2.5% defence per level. The sturdiest wall: rams do only a quarter of their damage.', { fixed: 40, wallBonus: 1.025, ramMul: 0.25 }),
   palisade: B('palisade', 'Thornwall', [160, 100, 80, 60], 20, 2000, 0, 1, {}, '+3% defence per level.', { fixed: 40, wallBonus: 1.03, ramMul: 1 }),
-  embassy: B('embassy', "Envoys' Hall", [180, 130, 150, 80], 20, 2000, 3, 4, { main: 1 }, 'Diplomatic hall. Needed before a Throne Keep.'),
-  tournament: B('tournament', 'Training Grounds', [1750, 2250, 1530, 240], 20, 3500, 1, 1, { rally: 15 }, 'Troops march 10% faster per level on any trip longer than 20 fields.'),
-  treasury: B('treasury', 'Relic Vault', [2880, 2740, 2580, 990], 20, 4000, 4, 7, { main: 10 }, 'Construction plans only count while you own a Relic Vault at level 10.'),
-  tradeOffice: B('tradeOffice', 'Guild House', [1400, 1330, 1200, 400], 20, 3000, 3, 3, { marketplace: 20, stable: 10 }, 'Each merchant carries 10% more per level.'),
-  greatBarracks: B('greatBarracks', 'Grand Barracks', [630, 420, 780, 360], 20, 2000, 4, 1, { barracks: 20 }, 'Trains infantry alongside the barracks, at 3x the cost.', { notCapital: true }),
-  greatStable: B('greatStable', 'Grand Stables', [780, 420, 660, 300], 20, 2200, 5, 2, { stable: 20 }, 'Trains cavalry alongside the stable, at 3x the cost.', { notCapital: true }),
-  stonemason: B('stonemason', "Masons' Guild", [155, 130, 125, 70], 20, 2200, 2, 1, { palace: 3, main: 5 }, 'Buildings in the capital are 10% sturdier against catapults per level.', { capitalOnly: true }),
-  brewery: B('brewery', 'Mead Hall', [1460, 930, 1250, 1740], 10, 8000, 6, 4, { granary: 20, rally: 10 }, 'Brews mead for festivals. While a mead festival runs, all your attacking troops get +1% attack per level, but chiefs persuade only half as well.', { capitalOnly: true, tribe: 'teutons' }),
-  trapper: B('trapper', 'Snare Lodge', [80, 120, 70, 90], 20, 2000, 4, 1, { rally: 1 }, 'Lays 10 traps per level that catch attackers before the battle.', { tribe: 'gauls' }),
-  horseTrough: B('horseTrough', 'Royal Stud', [780, 420, 660, 540], 20, 5000, 5, 1, { rally: 10, stable: 20 }, 'Stables train 1% faster per level; cavalry eat less at levels 10, 15 and 20.', { tribe: 'romans' }),
+  treasury: B('treasury', 'Relic Vault', [2880, 2740, 2580, 990], 20, 4000, 5, 6, { main: 12, townhall: 8 }, 'Construction plans only count while you own a Relic Vault at level 10.'),
+  deepForge: B('deepForge', 'Deep Forge', [2400, 2100, 3300, 900], 10, 8000, 4, 3, { main: 10, smithy: 20 }, 'Stoneborn masterwork forge under the mountain: every Stoneborn unit in your empire gets +1% attack and defence per level.', { capitalOnly: true, unique: true, tribe: 'teutons' }),
+  heartTree: B('heartTree', 'Heart Tree', [160, 200, 120, 40], 10, 1500, 0, 1, {}, 'A living tree whose roots hide twice what a cellar hides, +10% more per level. Troops defending this village get +1% defence per level.', { tribe: 'gauls' }),
+  sunChapel: B('sunChapel', 'Sun Chapel', [1750, 2250, 1530, 240], 20, 3500, 2, 3, { main: 10, townhall: 5 }, 'Blessed raiders: troops sent out from the capital carry 1% more loot per level.', { capitalOnly: true, unique: true, tribe: 'romans' }),
   wonder: B('wonder', 'The Dawnspire', [66700, 69050, 72200, 13200], 100, 18000, 1, 0, {}, 'Reach level 100 to win the game.', { fixed: 41, k: 1.0275, tk: 1.012, wwOnly: true })
 };
+// buildings removed in build 2026-12-10-12 (#26); old saves are converted on load
+var REMOVED_BUILD = ['sawmill', 'brickyard', 'ironFoundry', 'grainMill', 'bakery', 'greatBarracks', 'greatStable', 'tradeOffice', 'tournament', 'embassy', 'stonemason', 'brewery', 'trapper', 'horseTrough'];
+var FIELD_CP = [0.585, 0.585, 0.585, 0.49]; // renown base per field type, same curve as buildings
 var FIELD_BASE = [
-  { name: 'Woodcutter', cost: [45, 95, 55, 55], t: 240 },
-  { name: 'Clay Pit', cost: [85, 45, 75, 55], t: 240 },
-  { name: 'Iron Mine', cost: [95, 85, 40, 55], t: 420 },
-  { name: 'Grain Field', cost: [75, 85, 75, 25], t: 180 }
+  { name: 'Woodcutter', cost: [40, 100, 50, 60], t: 240 },
+  { name: 'Clay Pit', cost: [80, 40, 80, 50], t: 240 },
+  { name: 'Iron Mine', cost: [100, 80, 30, 60], t: 420 },
+  { name: 'Grain Field', cost: [70, 90, 70, 20], t: 180 }
 ];
 // valley distributions: counts of [wood, clay, iron, crop]
 var VALLEYS = [
@@ -176,10 +170,11 @@ var VALLEYS = [
   { d: [3, 3, 3, 9], w: 9 }, { d: [1, 1, 1, 15], w: 4 }
 ];
 // renown needed for village n: 700 x (n-1)^2.1 rounded to 100 (village 2 at 600)
-var CP_NEEDED = (function () { var a = [0, 0, 600]; for (var n = 3; n <= 13; n++) a.push(Math.round(700 * Math.pow(n - 1, 2.1) / 100) * 100); return a; })();
+// #46: renown comes in about 3x faster since build -12 (fields earn renown, steeper building curve), so the needs are 3x too
+var CP_NEEDED = (function () { var a = [0, 0, 1500]; for (var n = 3; n <= 13; n++) a.push(Math.round(2100 * Math.pow(n - 1, 2.1) / 100) * 100); return a; })();
 var CELEBRATIONS = {
-  small: { name: 'Small feast', cost: [5500, 6000, 5000, 2000], hours: 20, cp: 450, th: 1 },
-  great: { name: 'Great feast', cost: [26000, 30000, 27000, 9000], hours: 54, cp: 1800, th: 10 }
+  small: { name: 'Small feast', cost: [5500, 6000, 5000, 2000], hours: 20, cp: 1350, th: 1 },
+  great: { name: 'Great feast', cost: [26000, 30000, 27000, 9000], hours: 54, cp: 5400, th: 10 }
 };
 
 // hero items: v = value per tier (1..3)
@@ -263,6 +258,7 @@ var LORE = {
   treasury: 'A vault built to hold the Crown Relics.', tradeOffice: 'The guild that rules every road.', greatBarracks: 'A second barracks for a greater war.',
   greatStable: 'Stables for a kingdom\'s riders.', stonemason: 'Masons who make the capital stronger every year.', brewery: 'Clan mead, strong enough to start a war.',
   trapper: 'Snares hidden among the roots.', horseTrough: 'The finest bloodlines of the Highmarch.', wonder: 'A tower of light that will seal the Ash forever.',
+  lodge: 'Woodcutters, potters, smelters and millers share one long table here.', deepForge: 'Fires deep under the mountain, hot enough to wake old runes.', heartTree: 'The oldest tree of the grove keeps the village\'s secrets in its roots.', sunChapel: 'Riders kneel here before the dawn and ride out blessed.',
   architect: 'The seal of the first master builder.', boots: 'Boots that carried a king across the realm in a night.', eyes: 'A lantern that shows what is hidden.',
   diet: 'It never runs dry.', trainer: 'Soldiers who rally to it fight like veterans.', storage: 'Plans for storehouses vast enough for the Dawnspire.',
   confusion: 'A mist that hides every cellar.', fool: 'Nobody knows which way it will land.'
