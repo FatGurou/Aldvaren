@@ -1,10 +1,10 @@
-# Dominion Solo
+# Aldvaren: Age of Crowns
 
-A single-player, Travian-style strategy game that runs in the browser. 3x speed, real time, keeps going while closed.
+A single-player epic fantasy strategy game that runs in the browser. 3x speed, real time, keeps going while closed.
 
 ## Put it on GitHub Pages
 
-1. Create a new **public** repository on github.com (for example `dominion`).
+1. Create a new **public** repository on github.com (for example `aldvaren`).
 2. Upload every file in this folder to the repository root (Add file → Upload files).
 3. Go to **Settings → Pages**, set **Source: Deploy from a branch**, branch **main**, folder **/ (root)**, and save.
 4. After a minute the game is live at `https://<your-username>.github.io/<repository-name>/`.

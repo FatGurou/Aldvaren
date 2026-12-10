@@ -1,9 +1,9 @@
-// ===== Dominion: solo edition — interface and saving =====
+// ===== Aldvaren: Age of Crowns — interface and saving =====
 {
 var UI = { tab: 'fields', vid: null, modal: null, mx: null, my: null, sel: null, rep: 'all', openRep: null, send: { x: '', y: '', type: 'raid', u: {}, hero: false, cages: 0 }, fadd: {}, msg: null, msgOk: false, booting: true, cloud: 'off', savedAt: 0 };
 var SAVE_KEY = 'dominion-solo-v1';
 var $ = function (id) { return document.getElementById(id); };
-var TABS = [['fields', 'Fields'], ['village', 'Village'], ['map', 'Map'], ['rally', 'Rally point'], ['farm', 'Farm lists'], ['quests', 'Quests'], ['hero', 'Hero'], ['culture', 'Culture'], ['arts', 'Artefacts'], ['reports', 'Reports'], ['overview', 'Overview'], ['empire', 'Empire']];
+var TABS = [['fields', 'Fields'], ['village', 'Village'], ['map', 'Map'], ['rally', 'Muster field'], ['farm', 'Farm lists'], ['quests', 'Quests'], ['hero', 'Champion'], ['culture', 'Renown'], ['chron', 'Chronicle'], ['arts', 'Relics'], ['reports', 'Reports'], ['overview', 'Overview'], ['empire', 'Empire'], ['menu', 'Menu']];
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function fmt(n) { return Math.floor(n || 0).toLocaleString('en-US'); }
@@ -43,13 +43,20 @@ function unitList(units) {
 function cur() { var v = vById(UI.vid); if (!v) { v = S.villages[0]; UI.vid = v.id; } return v; }
 function flash(msg, ok) { UI.msg = msg; UI.msgOk = !!ok; }
 function msgHtml() { if (!UI.msg) return ''; var h = '<p class="' + (UI.msgOk ? 'ok' : 'err') + '">' + esc(UI.msg) + '</p>'; return h; }
-function shortName(id) { return { main: 'Main Building', warehouse: 'Ware&shy;house', granary: 'Granary', cranny: 'Cranny', rally: 'Rally Point', marketplace: 'Market&shy;place', barracks: 'Barracks', academy: 'Academy', smithy: 'Smithy', stable: 'Stable', workshop: 'Work&shy;shop', residence: 'Resi&shy;dence', palace: 'Palace', townhall: 'Town Hall', heroMansion: "Hero's Mansion", sawmill: 'Sawmill', brickyard: 'Brick&shy;yard', ironFoundry: 'Iron Foundry', grainMill: 'Grain Mill', bakery: 'Bakery', greatWarehouse: 'Great Ware&shy;house', greatGranary: 'Great Granary', wonder: 'Wonder of the World' }[id] || esc(BUILD[id].name); }
+function shortName(id) { return { main: 'Great Hall', warehouse: 'Store&shy;house', granary: 'Granary', cranny: 'Hidden Cellar', rally: 'Muster Field', marketplace: 'Market', barracks: 'Barracks', academy: 'Hall of Lore', smithy: 'Forge', stable: 'Stables', workshop: 'Siege Yard', residence: 'Manor', palace: 'Throne Keep', townhall: 'Moot Hall', heroMansion: "Champion's Hall", sawmill: 'Sawmill', brickyard: 'Brick&shy;yard', ironFoundry: 'Smeltery', grainMill: 'Grain Mill', bakery: 'Bakery', greatWarehouse: 'Great Store&shy;house', greatGranary: 'Great Granary', wonder: 'Dawnspire' }[id] || esc(BUILD[id].name); }
 
 // ---------- saving ----------
 var cloud = { db: null, uid: null, busy: false, last: 0 };
-function saveLocal() { if (!S) return; S.savedAt = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
-function loadLocal() { try { var t = localStorage.getItem(SAVE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
-function base() { return 'data/users/' + cloud.uid; }
+function saveLocal() { if (!S) return; S.savedAt = Date.now(); try { localStorage.setItem(curKey(), JSON.stringify(S)); if (S.legacy) localStorage.setItem(LEGACY_KEY, JSON.stringify(S.legacy)); } catch (e) { } }
+// the champion's skill tree is kept on its own, so it survives "start a new game"
+var LEGACY_KEY = 'aldvaren-legacy';
+function loadLegacyLocal() { try { var t = localStorage.getItem(LEGACY_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+function mergeLegacy(other) { // keep whichever copy has more points earned; on a tie keep the one already in play
+  if (!S || !other || typeof other.earned !== 'number') return;
+  if (!S.legacy || other.earned > (S.legacy.earned || 0)) S.legacy = { earned: other.earned, skills: other.skills || {}, games: Math.max(other.games || 0, (S.legacy && S.legacy.games) || 0), wins: Math.max(other.wins || 0, (S.legacy && S.legacy.wins) || 0) };
+}
+function loadLocal() { try { var t = localStorage.getItem(curKey()); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+function base() { return 'data/users/' + cloud.uid + slotSfx(SLOT); }
 async function saveCloud() {
   if (!cloud.db || !cloud.uid || cloud.busy || !S) return;
   cloud.busy = true;
@@ -61,6 +68,7 @@ async function saveCloud() {
     var slot = cloud.slot === 'a' ? 'b' : 'a';
     for (var i = 0; i < n; i++) await cloud.db.doc(base() + '/' + slot + i).set({ d: json.slice(i * size, (i + 1) * size) });
     await cloud.db.doc(base() + '/meta').set({ n: n, slot: slot, at: S.savedAt, player: S.player });
+    if (S.legacy) await cloud.db.doc('data/users/' + cloud.uid + '/legacy').set({ d: JSON.stringify(S.legacy) });
     cloud.slot = slot; cloud.last = Date.now(); UI.cloud = 'saved'; cloud.err = null;
   } catch (e) { UI.cloud = 'error'; cloud.err = (e && (e.code || e.message)) || 'error'; }
   cloud.busy = false;
@@ -98,6 +106,8 @@ async function connectCloud() {
     try { remote = await loadCloud(); } catch (e) { remote = null; }
     if (remote && !remote.fresh2) { await wipeCloud(); remote = null; }
     if (remote && (!S || (remote.savedAt || 0) > (S.savedAt || 0))) { S = remote; afterLoad(); }
+    try { var lg = await cloud.db.doc('data/users/' + cloud.uid + '/legacy').get(); if (lg.exists) { cloud.legacy = JSON.parse(lg.data().d); mergeLegacy(cloud.legacy); } } catch (e) { }
+    try { var wd = await cloud.db.doc('data/users/' + cloud.uid + '/wallet').get(); if (wd.exists) mergeWallet(JSON.parse(wd.data().d)); await cloud.db.doc('data/users/' + cloud.uid + '/wallet').set({ d: JSON.stringify(WALLET) }); } catch (e) { }
     UI.cloud = 'saved'; cloud.last = Date.now();
     if (S) saveCloud();
   })();
@@ -108,7 +118,8 @@ async function connectCloud() {
 function afterLoad() {
   UI.booting = true;
   var before = S.reports.length ? S.reports[0].id : 0, away = Date.now() - (S.now || Date.now());
-  migrate();
+  mergeLegacy(loadLegacyLocal()); mergeLegacy(cloud.legacy);
+  migrate(); enforceCharter();
   var fs0 = S.farmStat ? { sent: S.farmStat.sent, loot: S.farmStat.loot } : { sent: 0, loot: 0 };
   advance(Date.now());
   var fresh = S.reports.filter(function (r) { return r.id > before; });
@@ -122,6 +133,7 @@ function afterLoad() {
 // ---------- toasts ----------
 window.onReport = function (r) { if (!UI.booting && r.kind !== 'farm') toast(r); };
 function toast(r) {
+  try { if (!UI.booting) sfx('chime'); } catch (e) { }
   var box = $('toast'), d = document.createElement('div');
   d.className = r.color || 'b'; d.textContent = r.title;
   d.onclick = function () { UI.tab = 'reports'; UI.openRep = r.id || null; d.remove(); render(); };
@@ -131,26 +143,27 @@ function toast(r) {
 }
 
 // ---------- top bar ----------
-var NAV = { fields: 'n-fields', village: 'n-village', map: 'n-map', rally: 'n-rally', farm: 'n-farm', quests: 'n-quests', hero: 'n-hero', culture: 'n-culture', arts: 'n-arts', reports: 'n-reports', overview: 'n-overview', empire: 'n-empire' };
+var NAV = { fields: 'n-fields', village: 'n-village', map: 'n-map', rally: 'n-rally', farm: 'n-farm', quests: 'n-quests', hero: 'n-hero', culture: 'n-culture', chron: 'n-chron', arts: 'n-arts', reports: 'n-reports', overview: 'n-overview', empire: 'n-empire', menu: 'n-menu' };
 var BNAV = ['fields', 'village', 'map', 'reports'];
 function navBadge(t) {
   var unread = S.reports.filter(function (r) { return !r.read && r.kind !== 'farm'; }).length, q = questsReady();
   if (t === 'reports' && unread) return '<span class="nb red">' + unread + '</span>';
   if (t === 'quests' && q) return '<span class="nb">' + q + '</span>';
   if (t === 'hero' && S.hero.free) return '<span class="nb">' + S.hero.free + '</span>';
+  if (t === 'menu' && skillPointsFree()) return '<span class="nb">' + skillPointsFree() + '</span>';
   return '';
 }
 function navIcon(t) { return '<svg class="ni" viewBox="0 0 64 64" aria-hidden="true"><use href="#' + NAV[t] + '"/></svg>'; }
 function renderTop() {
   var v = cur();
   var resItem = function (r) { return '<div class="res" title="' + RES_NAME[r] + '">' + ic(r) + '<div class="rv"><b id="r' + r + '" class="num"></b><div class="bar"><i id="b' + r + '"></i></div><small id="p' + r + '" class="num"></small></div></div>'; };
-  $('top').innerHTML = '<div class="top-in"><div class="brandrow"><span class="brand">Dominion</span>' +
+  $('top').innerHTML = '<div class="top-in"><div class="brandrow"><span class="brand">Aldvaren</span>' +
     '<select class="vsel" id="vsel" aria-label="Village">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === v.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + x.x + '|' + x.y + ')</option>'; }).join('') + '</select>' +
-    '<div class="stats-top"><button class="pill goldpill" id="goldp" data-act="tab" data-tab="empire" title="Gold"></button><span class="pill" id="popp" title="Population"></span><span class="pill" id="cpp" title="Culture points"></span></div><span id="alerts" class="row"></span></div>' +
+    '<div class="stats-top"><button class="pill goldpill" id="goldp" data-act="tab" data-tab="empire" title="Gold"></button><span class="pill" id="popp" title="Population"></span><span class="pill" id="cpp" title="Renown"></span></div><span id="alerts" class="row"></span></div>' +
     '<nav class="mainnav" aria-label="Main">' + TABS.map(function (t) { return '<button class="nbtn' + (UI.tab === t[0] ? ' on' : '') + '" data-act="tab" data-tab="' + t[0] + '" aria-label="' + t[1] + '">' + navIcon(t[0]) + navBadge(t[0]) + '<span>' + t[1] + '</span></button>'; }).join('') + '</nav></div>' +
     '<div class="resbar-wrap"><div class="resbar"><div class="store" title="Warehouse capacity"><svg class="ic" viewBox="0 0 24 24" style="color:#8a5a2b"><use href="#e-crate"/></svg><b id="whc" class="num"></b></div>' + resItem(0) + resItem(1) + resItem(2) +
     '<div class="store" title="Granary capacity"><svg class="ic" viewBox="0 0 24 24" style="color:#b8892a"><use href="#e-wheat"/></svg><b id="grc" class="num"></b></div>' + resItem(3) +
-    '<div class="store free" title="Free crop: production minus upkeep"><small>free crop</small><b id="fcrop" class="num"></b></div></div></div>';
+    '<div class="store free" title="Free grain: production minus upkeep"><small>free grain</small><b id="fcrop" class="num"></b></div></div></div>';
   $('bnav').innerHTML = BNAV.map(function (t) { var lab = TABS.find(function (x) { return x[0] === t; })[1]; return '<button class="' + (UI.tab === t ? 'on' : '') + '" data-act="tab" data-tab="' + t + '">' + navIcon(t) + navBadge(t) + '<span>' + lab + '</span></button>'; }).join('') +
     '<button class="' + (BNAV.indexOf(UI.tab) < 0 ? 'on' : '') + '" data-act="more"><svg class="ni" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="2" y="6" width="3" height="3" fill="#5a3a22"/><rect x="7" y="6" width="3" height="3" fill="#5a3a22"/><rect x="12" y="6" width="3" height="3" fill="#5a3a22"/></svg>' + (questsReady() || S.hero.free ? '<span class="nb">!</span>' : '') + '<span>More</span></button>';
   renderSide();
@@ -166,7 +179,7 @@ function renderSide() {
   var h = S.hero, v = cur();
   var xpPct = Math.max(0, Math.min(100, (h.xp - xpFor(h.level)) / (xpFor(h.level + 1) - xpFor(h.level)) * 100));
   var hero = '<div class="card sidehero"><div class="row" style="gap:10px;align-items:center;flex-wrap:nowrap">' + heroSvg().replace('class="hero-pic"', 'class="hero-mini"') +
-    '<div style="flex:1"><b>Hero</b> <small class="muted">level ' + h.level + '</small><div class="hpbar sm"><i style="width:' + Math.max(0, h.health) + '%"></i></div><div class="hpbar sm xpbar"><i style="width:' + xpPct + '%"></i></div><small class="muted">' + (!h.alive ? 'Dead' : h.status === 'home' ? 'At home' : 'Away') + ' · ' + Math.floor(h.health) + '% health</small></div></div>' +
+    '<div style="flex:1"><b>Champion</b> <small class="muted">level ' + h.level + '</small><div class="hpbar sm"><i style="width:' + Math.max(0, h.health) + '%"></i></div><div class="hpbar sm xpbar"><i style="width:' + xpPct + '%"></i></div><small class="muted">' + (!h.alive ? 'Dead' : h.status === 'home' ? 'At home' : 'Away') + ' · ' + Math.floor(h.health) + '% health</small></div></div>' +
     '<div class="row" style="margin-top:8px"><button class="small" data-act="tab" data-tab="hero">Adventures (' + S.adventures.length + ')</button>' + (h.free ? '<button class="small goldb" data-act="tab" data-tab="hero">' + h.free + ' points</button>' : '') + '</div></div>';
   var vl = '<div class="card sidev"><h3 style="margin:0 0 6px">Villages <small class="muted">' + S.villages.length + ' / ' + villagesAllowed() + '</small></h3>' + S.villages.map(function (x) {
     var inc = S.moves.some(function (m) { return m.owner === 'n' && m.target === x.id; });
@@ -195,7 +208,7 @@ function updateTop() {
   if (isProtected()) al += '<span class="pill blue" role="button" tabindex="0" data-act="tab" data-tab="empire" style="cursor:pointer" title="Open protection settings">Protection ' + tm(S.protectionEnd) + '</span>';
   var inc = S.moves.filter(function (m) { return m.owner === 'n'; }).sort(function (a, b) { return a.arrive - b.arrive; });
   if (inc.length) al += '<button class="pill red" data-act="incoming" data-vid="' + inc[0].target + '">' + inc.length + ' incoming ' + tm(inc[0].arrive) + '</button>';
-  if (S.endgame && !S.won) al += '<span class="pill red">Natars awake</span>';
+  if (S.endgame && !S.won) al += '<span class="pill red">Ashen Host awake</span>';
   var el = $('alerts'); if (el.innerHTML !== al && !el.contains(document.activeElement)) el.innerHTML = al;
 }
 
@@ -245,7 +258,7 @@ function viewFields(v) {
     return '<button class="plot t' + t + (queuedLevels(v, 'f', i) ? ' busy' : '') + '" style="left:' + FIELD_POS[i][0] + '%;top:' + FIELD_POS[i][1] + '%" data-act="field" data-i="' + i + '" aria-label="' + FIELD_BASE[t].name + ' level ' + v.f[i] + '" title="' + FIELD_BASE[t].name + ' ' + v.f[i] + '"><svg class="art"><use href="#f-' + RES[t] + '"/></svg><b class="' + badgeCls(v, 'f', i) + '">' + v.f[i] + '</b></button>';
   }).join('');
   return '<div class="grid"><div><div class="board">' + plots + '<button class="center" data-act="tab" data-tab="village"><span><svg viewBox="0 0 64 64"><use href="#m-town"/></svg><span>' + esc(v.name) + '</span></span></button></div>' +
-    '<p class="muted boardnote">Click a field to upgrade it. ' + (isCapital(v) ? 'Capital: fields go to level 20.' : 'Fields go to level 10 (20 in a capital with a Palace).') + '</p></div>' +
+    '<p class="muted boardnote">Click a field to upgrade it. ' + (isCapital(v) ? 'Capital: fields go to level 20.' : 'Fields go to level 10 (20 in a capital with a Throne Keep).') + '</p></div>' +
     '<div>' + movesBox(v) + questHint() + queueCard(v) + prodCard(v) + troopsCard(v) + '</div></div>';
 }
 function goldBtn(act, cost, attrs, label) { return '<button class="small goldb" data-act="' + act + '" ' + (attrs || '') + ' title="Finish right away">' + (label || 'Finish') + ' ' + coin() + (unlimitedGold() ? '' : cost) + '</button>'; }
@@ -259,9 +272,9 @@ function queueCard(v) {
   });
   var lanes = {};
   if (v.researching) items.push('<tr><td>Research: ' + esc(UNIT[v.researching.uid].name) + '</td><td class="n">' + tm(v.researching.end) + '</td><td class="n">' + goldBtn('finr', GOLD_FINISH) + '</td></tr>');
-  if (v.smithing) items.push('<tr><td>Smithy: ' + esc(UNIT[v.smithing.uid].name) + ' → ' + v.smithing.lvl + '</td><td class="n">' + tm(v.smithing.end) + '</td><td class="n">' + goldBtn('fins', GOLD_FINISH) + '</td></tr>');
+  if (v.smithing) items.push('<tr><td>Forge: ' + esc(UNIT[v.smithing.uid].name) + ' → ' + v.smithing.lvl + '</td><td class="n">' + tm(v.smithing.end) + '</td><td class="n">' + goldBtn('fins', GOLD_FINISH) + '</td></tr>');
   if (v.celebration) items.push('<tr><td>' + CELEBRATIONS[v.celebration.kind].name + '</td><td class="n">' + tm(v.celebration.end) + '</td><td></td></tr>');
-  h += items.length ? '<table>' + items.join('') + '</table>' : '<p class="muted">Nothing is being built. Queue up to ' + maxQueue() + ' constructions' + (S.tribe === 'romans' ? ' (Romans build a field and a building at once)' : '') + '.</p>';
+  h += items.length ? '<table>' + items.join('') + '</table>' : '<p class="muted">Nothing is being built. Queue up to ' + maxQueue() + ' constructions' + (S.tribe === 'romans' ? ' (the Highmarch build a field and a building at once)' : '') + '.</p>';
   if (v.queue.length) h += '<div class="row" style="margin-top:8px">' + goldBtn('finall', finishAllCost(v), '', v.queue.length > 1 ? 'Finish all ' + v.queue.length + ' constructions now' : 'Finish construction now') + '</div>';
   return h + msgHtml() + '</div>';
 }
@@ -273,11 +286,11 @@ function prodCard(v) {
   }).join('');
   var bon = '<div class="row bonusrow">' + [0, 1, 2, 3].map(function (r) { return '<button class="small' + (bonusOn(r) ? '' : ' ghost') + '"' + (bonusOn(r) ? '' : ' style="color:var(--ink)"') + ' data-act="bonus" data-r="' + r + '" title="+25% ' + RES_NAME[r] + ' production for 24 hours in all villages">' + ic(r) + ' +25% ' + (bonusOn(r) ? tm(S.bonus[r]) + ' · extend ' : '') + coin() + (unlimitedGold() ? '' : GOLD_BONUS) + '</button>'; }).join('') + '</div>';
   return '<div class="card"><h2>Production per hour</h2><div class="scroll"><table><tr><th>Resource</th><th class="n">Output</th><th class="n">Upkeep</th><th class="n">Net</th><th class="n">Storage</th></tr>' + rows + '</table></div>' + bon +
-    '<p class="muted" style="margin:8px 0 0">Population ' + fmt(pr.pop) + ', troop upkeep ' + fmt(pr.up) + '. Crannies hide ' + fmt(crannyCap(v)) + ' of each resource.</p></div>';
+    '<p class="muted" style="margin:8px 0 0">Population ' + fmt(pr.pop) + ', troop upkeep ' + fmt(pr.up) + '. Hidden cellars hide ' + fmt(crannyCap(v)) + ' of each resource.</p></div>';
 }
 function troopsCard(v) {
   var h = '<div class="card"><h2>Troops here</h2><p>' + unitList(v.units) + '</p>';
-  if (heroAt(v.id)) h += '<p>Your hero is here (' + Math.floor(S.hero.health) + '% health).</p>';
+  if (heroAt(v.id)) h += '<p>Your champion is here (' + Math.floor(S.hero.health) + '% health).</p>';
   var sup = Object.keys(v.support || {});
   if (sup.length) h += '<p class="muted">Plus reinforcements from ' + sup.map(function (s) { var o = vById(+s); return o ? esc(o.name) : '?'; }).join(', ') + '.</p>';
   return h + '</div>';
@@ -286,7 +299,7 @@ function moveLabel(m) {
   var t = { attack: 'Attack', raid: 'Raid', scout: 'Scouting', reinforce: 'Reinforcement', settle: 'Settlers', adventure: 'Adventure', 'return': 'Returning', trade: 'Merchants', tradeback: 'Merchants returning' }[m.type] || m.type;
   return t;
 }
-// Travian-style troop movements box: incoming and outgoing, count + time to the first arrival
+// troop movements box: incoming and outgoing, count + time to the first arrival
 var MV_ICON = {
   swords: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M5 5l13 13M19 5L6 18" stroke-width="2.8"/><path d="M14 20l6-6M4 14l6 6" stroke-width="2.4"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z"/><path d="M12 5v14c3-1.4 5-4.6 5-8V7l-5-2z" fill="#ffffff55"/></svg>',
@@ -325,9 +338,9 @@ function movesCard(v, compact) {
   inc.sort(function (a, b) { return a.arrive - b.arrive; }); out.sort(function (a, b) { return a.arrive - b.arrive; });
   if (compact && !inc.length && !out.length) return '';
   var row = function (m, dir) {
-    var who = m.owner === 'n' ? '<b style="color:var(--red)">Natar ' + (m.type === 'raid' ? 'raid' : 'attack') + '</b>' : moveLabel(m);
+    var who = m.owner === 'n' ? '<b style="color:var(--red)">Ashen ' + (m.type === 'raid' ? 'raid' : 'attack') + '</b>' : moveLabel(m);
     var where = m.type === 'return' || m.type === 'tradeback' ? 'from (' + m.fx + '|' + m.fy + ')' : (dir === 'in' && m.owner === 'n' ? 'from (' + m.fx + '|' + m.fy + ')' : 'to ' + esc(tileLabel(tileAt(m.x, m.y), m.x, m.y)));
-    var what = m.units && !(m.owner === 'n') ? unitList(m.units) + (m.hero ? ', hero' : '') : (m.owner === 'n' ? fmt(sumUnits(m.units)) + ' troops' : (m.res ? m.res.map(fmt).join(' / ') : ''));
+    var what = m.units && !(m.owner === 'n') ? unitList(m.units) + (m.hero ? ', champion' : '') : (m.owner === 'n' ? fmt(sumUnits(m.units)) + ' troops' : (m.res ? m.res.map(fmt).join(' / ') : ''));
     if (m.loot) what += ' — carrying ' + fmt(m.loot.reduce(function (a, b) { return a + b; }, 0));
     return '<tr><td>' + who + '<br><small class="muted">' + where + '</small></td><td>' + what + '</td><td class="n">' + tm(m.arrive) + '</td></tr>';
   };
@@ -337,6 +350,16 @@ function movesCard(v, compact) {
   if (!inc.length && !out.length) h += '<p class="muted">No troops on the move.</p>';
   return h + '</div>';
 }
+// drifting embers and the night veil behind the village buildings
+function ambience(n) {
+  var h = '<div class="veil" aria-hidden="true"></div><div class="embers" aria-hidden="true">';
+  for (var i = 0; i < n; i++) h += '<i style="left:' + ((i * 37 + 11) % 96 + 2) + '%;animation-delay:' + ((i * 1.7) % 7).toFixed(1) + 's;animation-duration:' + (6 + (i * 1.3) % 5).toFixed(1) + 's"></i>';
+  return h + '</div>';
+}
+// real-time day and night from the player's own clock: day, dusk, night, dawn
+function dayPhase(d) { var hr = (d || new Date()).getHours() + (d || new Date()).getMinutes() / 60; return hr >= 6.5 && hr < 18 ? 'day' : hr >= 18 && hr < 20 ? 'dusk' : hr >= 5 && hr < 6.5 ? 'dawn' : 'night'; }
+function applyDayPhase() { try { var ph = PREFS.dayNight === 'day' ? 'day' : dayPhase(); if (typeof musicUpdate === 'function' && MUS.ctx) setTimeout(musicUpdate, 0); if (document.body.dataset.time !== ph) document.body.dataset.time = ph; } catch (e) { } }
+applyDayPhase(); setInterval(applyDayPhase, 60000);
 function viewVillage(v) {
   var slots = '';
   for (var s = 19; s <= 38; s++) {
@@ -345,14 +368,14 @@ function viewVillage(v) {
     else slots += '<button class="slot' + (queuedLevels(v, 'b', s) ? ' busy' : '') + '" style="left:' + p[0] + '%;top:' + p[1] + '%" data-act="slot" data-s="' + s + '" title="' + esc(BUILD[b.id].name) + ' ' + b.lvl + '"><span class="lv ' + badgeCls(v, 'b', s) + '">' + b.lvl + '</span>' + bldArt(b.id) + '<span class="nm">' + shortName(b.id) + '</span></button>';
   }
   var rp = v.ww ? [50, 88] : [50, 50], rb = v.b[39];
-  slots += '<button class="slot' + (rb ? '' : ' empty') + (queuedLevels(v, 'b', 39) ? ' busy' : '') + '" style="left:' + rp[0] + '%;top:' + rp[1] + '%" data-act="slot" data-s="39" title="Rally Point">' + (rb ? '<span class="lv">' + rb.lvl + '</span>' + bldArt('rally') + '<span class="nm">Rally Point</span>' : 'Rally Point') + '</button>';
-  if (v.ww) { var w = v.b[41]; slots += '<button class="slot big' + (queuedLevels(v, 'b', 41) ? ' busy' : '') + '" style="left:50%;top:50%" data-act="slot" data-s="41"><span class="lv">' + w.lvl + '</span>' + bldArt('wonder') + '<span class="nm">Wonder</span></button>'; }
+  slots += '<button class="slot' + (rb ? '' : ' empty') + (queuedLevels(v, 'b', 39) ? ' busy' : '') + '" style="left:' + rp[0] + '%;top:' + rp[1] + '%" data-act="slot" data-s="39" title="Muster Field">' + (rb ? '<span class="lv">' + rb.lvl + '</span>' + bldArt('rally') + '<span class="nm">Muster Field</span>' : 'Muster Field') + '</button>';
+  if (v.ww) { var w = v.b[41]; slots += '<button class="slot big' + (queuedLevels(v, 'b', 41) ? ' busy' : '') + '" style="left:50%;top:50%" data-act="slot" data-s="41"><span class="lv">' + w.lvl + '</span>' + bldArt('wonder') + '<span class="nm">Dawnspire</span></button>'; }
   var wl = v.b[40];
   slots += '<button class="wallbtn" data-act="slot" data-s="40">' + (wl ? esc(BUILD[wl.id].name) + ' ' + wl.lvl : 'Build a wall') + '</button>';
   var list = Object.keys(v.b).map(function (s) { return v.b[s]; }).filter(function (b) { return b.lvl > 0; }).sort(function (a, b) { return b.lvl - a.lvl; });
-  return '<div class="grid"><div><div class="plaza">' + slots + '</div></div><div>' + movesBox(v) + queueCard(v) +
+  return '<div class="grid"><div><div class="plaza">' + ambience(v.ww ? 18 : 10) + slots + '</div></div><div>' + movesBox(v) + queueCard(v) +
     '<div class="card"><h2>' + esc(v.name) + '</h2><div class="row"><input id="vname" value="' + esc(v.name) + '" aria-label="Village name" maxlength="30"><button class="small" data-act="rename">Rename</button></div>' +
-    '<p class="muted">Coordinates (' + v.x + '|' + v.y + ') · Population ' + fmt(population(v)) + ' · Culture ' + fmt(cpRate(v)) + '/day' + (isCapital(v) ? ' · Capital' : '') + (v.ww ? ' · Wonder village' : '') + '</p>' +
+    '<p class="muted">Coordinates (' + v.x + '|' + v.y + ') · Population ' + fmt(population(v)) + ' · Renown ' + fmt(cpRate(v)) + '/day' + (isCapital(v) ? ' · Capital' : '') + (v.ww ? ' · Dawnspire village' : '') + '</p>' +
     '<p>' + list.map(function (b) { return esc(BUILD[b.id].name) + ' ' + b.lvl; }).join(' · ') + '</p></div>' + '</div></div>';
 }
 
@@ -364,7 +387,7 @@ function npcBtn(v, cost, act, attrs, label) {
 function upgradeBox(v, kind, slot) {
   var info = upgradeInfo(v, kind, slot);
   if (!info.cost) return '<div class="box"><b>' + esc(info.why) + '</b></div>';
-  return '<div class="box"><h3 style="margin-top:0">Upgrade to level ' + info.lvl + '</h3><p>' + costHtml(info.cost, v) + ' &nbsp; <span class="num">' + dur(info.time) + '</span></p>' +
+  return '<div class="box"><h3 style="margin-top:0">Upgrade to level ' + info.lvl + '</h3><p>' + costHtml(info.cost, v) + ' &nbsp; <span class="num">' + dur(info.time) + '</span></p>' + storageNeed(v, info.cost) +
     '<div class="row"><button data-act="up" data-k="' + kind + '" data-s="' + slot + '"' + (info.ok ? '' : ' disabled') + '>Upgrade to level ' + info.lvl + '</button>' + (!info.ok && info.why === 'Not enough resources' ? npcBtn(v, info.cost, 'npcup', 'data-k="' + kind + '" data-s="' + slot + '"') : '') + (info.ok ? '' : '<span class="err">' + esc(info.why) + '</span>') + '</div></div>';
 }
 function modalField(v, i) {
@@ -382,7 +405,7 @@ function modalNew(v, slot) {
     if (d.tribe && d.tribe !== S.tribe) return;
     if (miss.indexOf('already built') >= 0) return;
     var c = buildCost('b', id, 1), ok = !miss.length && canAfford(v, c) && v.queue.length < maxQueue();
-    var card = '<div class="bcard' + (miss.length ? ' locked' : '') + '">' + bldArt(id) + '<div><h3>' + esc(d.name) + '</h3><p class="muted">' + esc(d.desc) + '</p>' +
+    var card = '<div class="bcard' + (miss.length ? ' locked' : '') + '">' + bldArt(id) + '<div><h3>' + esc(d.name) + '</h3>' + loreLine(id) + '<p class="muted">' + esc(d.desc) + '</p>' +
       (miss.length ? '<p class="req">Needs ' + esc(miss.join(', ')) + '</p>' : '<div class="row">' + costHtml(c, v) + '<span class="num">' + dur(buildTime(v, 'b', id, 1)) + '</span><button class="small" data-act="newb" data-s="' + slot + '" data-id="' + id + '"' + (ok ? '' : ' disabled') + '>Build</button>' + (v.queue.length < maxQueue() ? npcBtn(v, c, 'npcnewb', 'data-s="' + slot + '" data-id="' + id + '"') : '') + '</div>') + '</div></div>';
     (miss.length ? later : ready).push(card);
   });
@@ -391,7 +414,7 @@ function modalNew(v, slot) {
 }
 function modalBuilding(v, slot) {
   var b = v.b[slot]; if (!b) return modalNew(v, slot);
-  var d = BUILD[b.id], h = '<h2>' + esc(d.name) + ' <span class="muted">level ' + b.lvl + '</span></h2><p>' + esc(d.desc) + '</p>' + msgHtml() + upgradeBox(v, 'b', slot);
+  var d = BUILD[b.id], h = '<h2>' + esc(d.name) + ' <span class="muted">level ' + b.lvl + '</span></h2>' + loreLine(b.id) + '<p>' + esc(d.desc) + '</p>' + msgHtml() + upgradeBox(v, 'b', slot);
   switch (b.id) {
     case 'main': h += '<p>Construction time is ' + Math.round(Math.pow(0.964, Math.max(0, b.lvl - 1)) * 100) + '% of normal.</p>'; break;
     case 'warehouse': case 'granary': case 'greatWarehouse': case 'greatGranary': h += '<p>Stores ' + fmt(STORE_CAP[b.lvl] * (b.id.indexOf('great') === 0 ? 3 : 1)) + ' per resource at this level.</p>'; break;
@@ -400,24 +423,25 @@ function modalBuilding(v, slot) {
     case 'barracks': case 'stable': case 'workshop': case 'greatBarracks': case 'greatStable': h += trainPanel(v, b.id); break;
     case 'tournament': h += '<p>Trips longer than 20 fields: the part beyond 20 fields is ' + (b.lvl * 10) + '% faster.</p>'; break;
     case 'tradeOffice': h += '<p>Merchants here carry ' + fmt(merchantCap(v)) + ' each.</p>'; break;
-    case 'treasury': var ha = heldArtifact(v); h += '<p>' + (b.lvl >= 10 ? 'Your construction plans count.' : 'Reach level 10 so your construction plans count.') + ' Plans held: ' + S.plans + '.</p><div class="box">' + (ha ? '<b>Holds the ' + esc(artName(ha)) + '</b><br>' + esc(artEffectText(ha)) + ' (' + ART_SIZE[ha.size].scope + ')' + (ha.active > Date.now() ? '<br>Wakes in ' + tm(ha.active) : '') : 'Empty. Level 10 can take a small artefact; level 20 a large or unique one. <button class="small" data-act="tab" data-tab="arts">See artefacts</button>') + '</div>'; break;
+    case 'treasury': var ha = heldArtifact(v); h += '<p>' + (b.lvl >= 10 ? 'Your construction plans count.' : 'Reach level 10 so your construction plans count.') + ' Plans held: ' + S.plans + '.</p><div class="box">' + (ha ? '<b>Holds the ' + esc(artName(ha)) + '</b><br>' + esc(artEffectText(ha)) + ' (' + ART_SIZE[ha.size].scope + ')' + (ha.active > Date.now() ? '<br>Wakes in ' + tm(ha.active) : '') : 'Empty. Level 10 can take a small relic; level 20 a large or unique one. <button class="small" data-act="tab" data-tab="arts">See relics</button>') + '</div>'; break;
     case 'stonemason': h += '<p>Catapults and ballistae need ' + (b.lvl * 10) + '% more hits to damage buildings here.</p>'; break;
     case 'brewery': h += '<div class="box"><h3 style="margin-top:0">Mead festival</h3>' + (meadOn() ? '<p class="ok">Running: +' + maxBrewery() + '% attack for all your attacks, ends in ' + tm(S.mead) + '.</p>' : '<p>For ' + Math.round(MEAD.hours / SPEED) + ' hours every attack you launch gets <b>+' + b.lvl + '%</b> attack, counted when the battle happens. While it runs, chiefs lower loyalty only half as much, and catapults can only hit at random.</p><div class="row">' + costHtml(MEAD.cost, v) + '<button class="small" data-act="mead">Hold a mead festival</button></div>') + '</div>'; break;
     case 'trapper': h += '<p>' + Math.min(200, b.lvl * 10) + ' traps catch attackers before each battle.</p>'; break;
-    case 'horseTrough': h += '<p>Stable training ' + b.lvl + '% faster.' + (b.lvl >= 10 ? ' Equites Legati eat 1 less crop.' : '') + (b.lvl >= 15 ? ' Equites Imperatoris eat 1 less.' : '') + (b.lvl >= 20 ? ' Equites Caesaris eat 1 less.' : '') + '</p>'; break;
-    case 'embassy': h += '<p>Needed for a Palace.</p>'; break;
+    case 'horseTrough': h += '<p>Stables training ' + b.lvl + '% faster.' + (b.lvl >= 10 ? ' Outriders eat 1 less grain.' : '') + (b.lvl >= 15 ? ' Lance Knights eat 1 less.' : '') + (b.lvl >= 20 ? ' Knights of the Sun eat 1 less.' : '') + '</p>'; break;
+    case 'embassy': h += '<p>Needed for a Throne Keep.</p>'; break;
     case 'residence': case 'palace': h += expansionPanel(v) + trainPanel(v, 'residence'); break;
     case 'academy': h += researchPanel(v); break;
     case 'smithy': h += smithPanel(v); break;
     case 'marketplace': h += marketPanel(v); break;
     case 'townhall': h += celebrationPanel(v); break;
     case 'heroMansion': h += oasisPanel(v); break;
-    case 'rally': h += '<p><button data-act="tab" data-tab="rally">Open the rally point</button> <button class="ghost" data-act="tab" data-tab="farm" style="color:var(--ink)">Farm lists</button></p>'; break;
-    case 'wonder': h += '<div class="box">Construction plans held: <b>' + S.plans + '</b>. Level cap: <b>' + wwMax() + '</b>. Every 5 levels the Natars send an army against this village; keep it heavily defended.</div>'; break;
+    case 'rally': h += '<p><button data-act="tab" data-tab="rally">Open the muster field</button> <button class="ghost" data-act="tab" data-tab="farm" style="color:var(--ink)">Farm lists</button></p>'; break;
+    case 'wonder': h += '<div class="box">Construction plans held: <b>' + S.plans + '</b>. Level cap: <b>' + wwMax() + '</b>. Every 5 levels the Ashen Host send an army against this village; keep it heavily defended.</div>'; break;
   }
   return h;
 }
-function unitStats(u) { return '<small class="muted">' + sym('sword') + u.a + ' ' + sym('shield') + u.di + '/' + u.dc + ' · speed ' + u.sp * TROOP_SPEED + ' · carry ' + u.cap + '</small>'; }
+function loreLine(k) { return LORE[k] ? '<i class="lore">' + esc(LORE[k]) + '</i>' : ''; }
+function unitStats(u) { return loreLine(u.id) + '<small class="muted">' + sym('sword') + u.a + ' ' + sym('shield') + u.di + '/' + u.dc + ' · speed ' + u.sp * TROOP_SPEED + ' · carry ' + u.cap + '</small>'; }
 function trainPanel(v, bid) {
   var great = bid === 'greatBarracks' || bid === 'greatStable', src = bid === 'greatBarracks' ? 'barracks' : bid === 'greatStable' ? 'stable' : bid;
   var units = myUnits().filter(function (u) { return u.b === src; }), suf = great ? '-g' : '';
@@ -434,7 +458,7 @@ function trainPanel(v, bid) {
 }
 function expansionPanel(v) {
   var next = CP_NEEDED[S.villages.length + 1];
-  return '<div class="box">Expansion slots: <b>' + (slotsTotal(v) - v.slotsUsed) + '</b> free of ' + slotsTotal(v) + ' (used ' + v.slotsUsed + '). Each slot takes 3 settlers or 1 chief.<br>Culture points: <b>' + fmt(S.cp) + '</b>' + (next ? ' — your next village needs <b>' + fmt(next) + '</b>' : '') + ' (' + fmt(totalCpRate()) + ' per day).</div>';
+  return '<div class="box">Expansion slots: <b>' + (slotsTotal(v) - v.slotsUsed) + '</b> free of ' + slotsTotal(v) + ' (used ' + v.slotsUsed + '). Each slot takes 3 settlers or 1 chief.<br>Renown: <b>' + fmt(S.cp) + '</b>' + (next ? ' — your next village needs <b>' + fmt(next) + '</b>' : '') + ' (' + fmt(totalCpRate()) + ' per day).</div>';
 }
 function researchPanel(v) {
   var h = '<h3>Research</h3>';
@@ -457,7 +481,7 @@ function smithPanel(v) {
   myUnits().forEach(function (u) {
     if (u.k === 'settler' || u.k === 'chief' || !researched(v, u.id)) return;
     var l = v.smith[u.id] || 0, c = smithCost(u.id, l);
-    h += '<tr><td><b>' + esc(u.name) + '</b> level ' + l + ' <small class="muted">(+' + Math.round((Math.pow(1.015, l) - 1) * 100) + '%)</small></td><td>' + (l >= bLevel(v, 'smithy') ? '<small class="muted">Raise the smithy to go higher</small>' : costHtml(c, v) + ' <span class="num">' + dur(smithTime(v, u.id, l)) + '</span> <button class="small" data-act="smith" data-u="' + u.id + '"' + (v.smithing ? ' disabled' : '') + '>Upgrade</button>' + (v.smithing ? '' : ' ' + npcBtn(v, c, 'npcsmith', 'data-u="' + u.id + '"', 'Exchange and upgrade'))) + '</td></tr>';
+    h += '<tr><td><b>' + esc(u.name) + '</b> level ' + l + ' <small class="muted">(+' + Math.round((Math.pow(1.015, l) - 1) * 100) + '%)</small></td><td>' + (l >= bLevel(v, 'smithy') ? '<small class="muted">Raise the forge to go higher</small>' : costHtml(c, v) + ' <span class="num">' + dur(smithTime(v, u.id, l)) + '</span> <button class="small" data-act="smith" data-u="' + u.id + '"' + (v.smithing ? ' disabled' : '') + '>Upgrade</button>' + (v.smithing ? '' : ' ' + npcBtn(v, c, 'npcsmith', 'data-u="' + u.id + '"', 'Exchange and upgrade'))) + '</td></tr>';
   });
   return h + '</table></div>';
 }
@@ -480,7 +504,7 @@ function celebrationPanel(v) {
   if (v.celebration) h += '<p>' + CELEBRATIONS[v.celebration.kind].name + ' running: ' + tm(v.celebration.end) + '</p>';
   for (var k in CELEBRATIONS) {
     var c = CELEBRATIONS[k];
-    h += '<div class="box"><b>' + c.name + '</b> — +' + fmt(c.cp) + ' culture points (needs Town Hall ' + c.th + ')<br>' + costHtml(c.cost, v) + ' <span class="num">' + dur(c.hours * HOUR / SPEED * Math.pow(0.964, bLevel(v, 'townhall') - 1)) + '</span> <button class="small" data-act="celebrate" data-k="' + k + '"' + (v.celebration || bLevel(v, 'townhall') < c.th ? ' disabled' : '') + '>Hold</button></div>';
+    h += '<div class="box"><b>' + c.name + '</b> — +' + fmt(c.cp) + ' renown (needs Moot Hall ' + c.th + ')<br>' + costHtml(c.cost, v) + ' <span class="num">' + dur(c.hours * HOUR / SPEED * Math.pow(0.964, bLevel(v, 'townhall') - 1)) + '</span> <button class="small" data-act="celebrate" data-k="' + k + '"' + (v.celebration || bLevel(v, 'townhall') < c.th ? ' disabled' : '') + '>Hold</button></div>';
   }
   return h;
 }
@@ -490,10 +514,10 @@ function oasisPanel(v) {
     var t = S.tiles[k]; if (t.t !== 'oasis') continue;
     var p = k.split(','), x = +p[0], y = +p[1];
     if (t.owner === v.id) own.push('<tr><td>(' + x + '|' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="release" data-x="' + x + '" data-y="' + y + '">Release</button></td></tr>');
-    else if (!t.owner && Math.abs(x - v.x) <= 3 && Math.abs(y - v.y) <= 3) near.push('<tr><td>(' + x + '|' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td>' + fmt(sumUnits(t.an)) + ' animals</td><td class="n"><button class="small" data-act="goto" data-x="' + x + '" data-y="' + y + '">Map</button></td></tr>');
+    else if (!t.owner && Math.abs(x - v.x) <= 3 && Math.abs(y - v.y) <= 3) near.push('<tr><td>(' + x + '|' + y + ')</td><td>' + OASIS_TYPES[t.ot].name + '</td><td>' + fmt(sumUnits(t.an)) + ' monsters</td><td class="n"><button class="small" data-act="goto" data-x="' + x + '" data-y="' + y + '">Map</button></td></tr>');
   }
-  return '<h3>Oases</h3><p>Slots: <b>' + oasesOwned(v) + '</b> used of ' + oasisSlots(v) + ' (levels 10, 15, 20). To annex, clear the animals, then win a normal attack that includes your hero.</p>' +
-    (own.length ? '<table>' + own.join('') + '</table>' : '') + (near.length ? '<h3>Within reach (3 fields)</h3><div class="scroll"><table>' + near.join('') + '</table></div>' : '<p class="muted">No free oases within 3 fields.</p>');
+  return '<h3>Wildlands</h3><p>Slots: <b>' + oasesOwned(v) + '</b> used of ' + oasisSlots(v) + ' (levels 10, 15, 20). To annex, clear the monsters, then win a normal attack that includes your champion.</p>' +
+    (own.length ? '<table>' + own.join('') + '</table>' : '') + (near.length ? '<h3>Within reach (3 fields)</h3><div class="scroll"><table>' + near.join('') + '</table></div>' : '<p class="muted">No free wildlands within 3 fields.</p>');
 }
 function modalFlEdit(id) {
   var fl = S.farmLists.find(function (f) { return f.id === id; }); if (!fl) return '<p>List not found.</p>';
@@ -548,6 +572,16 @@ function modalNpcTrain(m) {
     msgHtml() + '<div class="row" style="justify-content:center;margin-top:12px"><button data-act="npcredeem"' + (m.n > 0 ? '' : ' disabled') + '>Redeem ' + coin() + GOLD_NPC + '</button></div><p class="muted" style="text-align:center;margin:6px 0 0"><small>Current gold: ' + fmt(S.gold) + '. Exchanges resources and starts training; training time is not changed.</small></p>';
   return h;
 }
+// the victory scroll: shown once when the Dawnspire is complete, and again from the Empire tab
+function victoryScroll() {
+  var days = Math.max(1, Math.round((S.won - S.created) / DAY)), held = (S.artifacts || []).filter(function (a) { return a.vid && vById(a.vid); }).length;
+  var rows = [['Days to raise the Dawnspire', fmt(days)], ['Villages', fmt(S.villages.length)], ['Population', fmt(totalPop())], ['Renown gathered', fmt(S.cp)],
+    ['Champion level', fmt(S.hero.level)], ['Crown Relics held', fmt(held)], ['Adventures', fmt(st('adventures'))], ['Monsters defeated', fmt(st('animals'))], ['Raids sent', fmt(st('raids'))]];
+  return '<div class="victory"><div class="vsun">' + ART.building('wonder', 'vtower') + '</div><h2>The Age of Crowns</h2>' +
+    '<p class="vtext">On day ' + days + ', the Dawnspire was completed. Its light rose over the realm and the Ash was sealed. ' + esc(TRIBES[S.tribe].name) + (S.tribe === 'romans' ? ' triumphs' : ' triumph') + ' under your leadership, ' + esc(S.player) + '.</p>' +
+    '<table class="vstats">' + rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="n num">' + r[1] + '</td></tr>'; }).join('') + '</table>' +
+    '<div class="row" style="justify-content:center;margin-top:12px"><button data-act="close">Continue the reign</button><button class="ghost" data-act="tab" data-tab="chron">Read the Chronicle</button></div></div>';
+}
 function renderModal() {
   var box = $('modal');
   if (!UI.modal) { box.innerHTML = ''; return; }
@@ -557,6 +591,7 @@ function renderModal() {
   else if (m.kind === 'sim') body = modalSim();
   else if (m.kind === 'fledit') body = modalFlEdit(m.fl);
   else if (m.kind === 'npctrain') body = modalNpcTrain(m);
+  else if (m.kind === 'victory') body = victoryScroll();
   else if (m.kind === 'confirm') body = '<h2>' + esc(m.title) + '</h2><p>' + esc(m.text) + '</p><div class="row"><button class="red" data-act="' + m.act + '">' + esc(m.yes) + '</button><button class="ghost" style="color:var(--ink)" data-act="close">Cancel</button></div>';
   var scroll = box.querySelector('.modalwrap') ? box.querySelector('.modalwrap').scrollTop : 0;
   box.innerHTML = '<div class="modalwrap" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true"><button class="x" data-act="close" aria-label="Close">×</button>' + body + '</div></div>';
@@ -573,7 +608,7 @@ var MAP_COLORS = { valley: '#7d9f52', c15: '#d8b84a', c9: '#c4ac5c', oasis: '#2f
 function tileTitle(t, x, y, v) {
   var d = dist(v.x, v.y, x, y).toFixed(1) + ' fields', k = tileKind(t, x, y);
   if (k === 'valley' || k === 'c15' || k === 'c9') return 'Valley (' + x + '|' + y + ') ' + valleyDist(x, y).join('-') + ' · ' + d;
-  if (k === 'oasis') return tileLabel(t, x, y) + ' · ' + OASIS_TYPES[t.ot].name + (t.owner ? '' : ' · ' + sumUnits(t.an) + ' animals') + ' · ' + d;
+  if (k === 'oasis') return tileLabel(t, x, y) + ' · ' + OASIS_TYPES[t.ot].name + (t.owner ? '' : ' · ' + sumUnits(t.an) + ' monsters') + ' · ' + d;
   if (k === 'inactive') return tileLabel(t, x, y) + ' · pop ' + t.pop + ' · ' + d;
   return tileLabel(t, x, y) + ' · ' + d;
 }
@@ -624,10 +659,10 @@ function viewMap(v) {
   for (var cx = x0; cx < x0 + N; cx++) colsLbl += '<span>' + (inMap(cx, 0) ? cx : '') + '</span>';
   for (var ry = y1; ry > y1 - N; ry--) rowsLbl += '<span>' + (inMap(0, ry) ? ry : '') + '</span>';
   var zoomBtns = [7, 11, 15, 21, 31, 51].map(function (z) { return '<button class="small' + (N === z ? '' : ' ghost') + '" data-act="zoom" data-z="' + z + '">' + z + '×' + z + '</button>'; }).join('');
-  var filters = [['all', 'Everything'], ['farm', 'Farm targets'], ['oasis', 'Wild oases'], ['crop', 'Croppers'], ['natar', 'Natars'], ['mine', 'My villages']].map(function (f) { return '<button class="small' + (filt === f[0] ? '' : ' ghost') + '" data-act="mfilt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
+  var filters = [['all', 'Everything'], ['farm', 'Farm targets'], ['oasis', 'Wildlands'], ['crop', 'Grain valleys'], ['natar', 'Ashen Host'], ['mine', 'My villages']].map(function (f) { return '<button class="small' + (filt === f[0] ? '' : ' ghost') + '" data-act="mfilt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
   var nav = '<div class="mapbar"><div class="row">' + zoomBtns + '</div><div class="row"><button class="small" data-act="pan" data-dx="-' + half + '" data-dy="0" aria-label="West">◀</button><button class="small" data-act="pan" data-dx="0" data-dy="' + half + '" aria-label="North">▲</button><button class="small" data-act="pan" data-dx="0" data-dy="-' + half + '" aria-label="South">▼</button><button class="small" data-act="pan" data-dx="' + half + '" data-dy="0" aria-label="East">▶</button>' +
     '<input type="number" id="gx" value="' + UI.mx + '" aria-label="x" style="width:4.5em"><input type="number" id="gy" value="' + UI.my + '" aria-label="y" style="width:4.5em"><button class="small" data-act="jump">Go</button><button class="small ghost" data-act="home">Home</button></div><div class="row">' + filters + '</div></div>';
-  var legend = '<div class="legend"><span><i style="background:#3f8fe0"></i>Your villages</span><span><i style="background:#2f7a3d"></i>Oasis (paw = animals)</span><span><i style="background:#8a8676"></i>Abandoned (number = pop)</span><span><i style="background:#8b2a35"></i>Natars</span><span><i style="background:#d8b84a"></i>15-crop</span><span><i style="background:#c4ac5c"></i>9-crop</span><span><i style="background:var(--gold);border-radius:50%"></i>Adventure</span><span><i style="background:var(--red)"></i>In a farm list</span>' + (S.artReleased ? '<span><i style="background:#5a48b0"></i>Artefact</span>' : '') + (S.endgame ? '<span><i style="background:#e2a72e"></i>Wonder site</span><span><i style="background:#9a5ad0"></i>Plan fortress</span>' : '') + '<span><i style="background:#ffb020;height:3px"></i>Troops out</span><span><i style="background:#7fe07f;height:3px"></i>Returning</span><span><i style="background:#ff5a4a;height:3px"></i>Natar attack</span></div>';
+  var legend = '<div class="legend"><span><i style="background:#3f8fe0"></i>Your villages</span><span><i style="background:#2f7a3d"></i>Wildland (paw = monsters)</span><span><i style="background:#8a8676"></i>Abandoned (number = pop)</span><span><i style="background:#8b2a35"></i>Ashen Host</span><span><i style="background:#d8b84a"></i>15-crop</span><span><i style="background:#c4ac5c"></i>9-crop</span><span><i style="background:var(--gold);border-radius:50%"></i>Adventure</span><span><i style="background:var(--red)"></i>In a farm list</span>' + (S.artReleased ? '<span><i style="background:#5a48b0"></i>Relic</span>' : '') + (S.endgame ? '<span><i style="background:#e2a72e"></i>Dawnspire site</span><span><i style="background:#9a5ad0"></i>Plan fortress</span>' : '') + '<span><i style="background:#ffb020;height:3px"></i>Troops out</span><span><i style="background:#7fe07f;height:3px"></i>Returning</span><span><i style="background:#ff5a4a;height:3px"></i>Ashen attack</span></div>';
   var board = '<div class="mapwrap"><div class="rul top" style="grid-template-columns:repeat(' + N + ',minmax(0,1fr))">' + colsLbl + '</div><div class="rul left" style="grid-template-rows:repeat(' + N + ',minmax(0,1fr))">' + rowsLbl + '</div>' +
     '<div class="map z' + N + '" id="mapgrid" style="grid-template-columns:repeat(' + N + ',minmax(0,1fr))">' + cells + '<svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg></div></div>';
   return '<div class="grid mapgridL"><div class="card mapcard">' + nav + board + '<p class="muted maphelp"><small>Drag the map or use the arrow keys to move. Hover a tile for details, click it for actions.</small></p>' + legend + '</div><div>' + tileCard(v) + miniMap(v, x0, y1, N) + '</div></div>';
@@ -657,7 +692,7 @@ function nearestCroppers(v, type) {
     if (tileAt(x, y)) continue;
     var d = valleyDist(x, y), t = d.join('-');
     if (type ? t !== type : d[3] < 9) continue;
-    // free crop oases inside the 7x7 square (3 fields each way) that a hero mansion can annex: best 3 count
+    // free crop oases inside the 7x7 square (3 fields each way) that a Champion's Hall can annex: best 3 count
     var oas = [];
     for (var ox = -3; ox <= 3; ox++) for (var oy = -3; oy <= 3; oy++) {
       var tt = tileAt(x + ox, y + oy);
@@ -675,7 +710,7 @@ function nearestCroppers(v, type) {
   return c15.concat(c9);
 }
 function oasCell(c) {
-  if (!c.oas.length) return '<small class="muted">no crop oasis</small>';
+  if (!c.oas.length) return '<small class="muted">no grain wildland</small>';
   var cnt = {}; c.oas.forEach(function (p) { cnt[p] = (cnt[p] || 0) + 1; });
   var parts = Object.keys(cnt).sort(function (a, b) { return b - a; }).map(function (p) { return (cnt[p] > 1 ? cnt[p] + '×' : '') + p + '%'; });
   var cls = c.tot >= 150 ? 'ok' : c.tot >= 100 ? 'warnc' : '';
@@ -701,7 +736,7 @@ function findCroppers(o) {
     if (!(c === 15 && o.type !== '9' || c === 9 && o.type !== '15')) continue;
     var co = cropOases(x, y);
     if (co.tot < o.min) continue;
-    out.push({ x: x, y: y, c: c, t: valleyDist(x, y).join('-'), d: dist(o.x, o.y, x, y), oas: co.oas, tot: co.tot, occ: t ? (t.t === 'natar' ? 'Natars' : 'abandoned village') : '' });
+    out.push({ x: x, y: y, c: c, t: valleyDist(x, y).join('-'), d: dist(o.x, o.y, x, y), oas: co.oas, tot: co.tot, occ: t ? (t.t === 'natar' ? 'Ashen Host' : 'abandoned village') : '' });
   }
   return out.sort(function (a, b) { return a.d - b.d; }).slice(0, 60);
 }
@@ -709,17 +744,17 @@ function tileCard(v) {
   if (!UI.sel) {
     var o = UI.cf || (UI.cf = { x: v.x, y: v.y, type: 'both', quad: 'all', min: 0, unocc: true });
     var radio = function (name, val, label, cur) { return '<label class="row" style="gap:4px"><input type="radio" name="' + name + '" value="' + val + '" data-chg="cf" data-f="' + name + '"' + (cur === val ? ' checked' : '') + ' style="min-height:0;width:18px;height:18px">' + label + '</label>'; };
-    var h = '<div class="card cfcard"><h2>9/15 cropper finder</h2><div class="box cfbox">' +
+    var h = '<div class="card cfcard"><h2>9/15 grain valley finder</h2><div class="box cfbox">' +
       '<div class="row"><span class="cfl">Start position:</span><label>X: <input type="number" id="cfx" value="' + o.x + '" style="width:5.5em"></label><label>Y: <input type="number" id="cfy" value="' + o.y + '" style="width:5.5em"></label></div>' +
-      '<div class="row"><span class="cfl">Type:</span>' + radio('type', '15', '15 cropper', o.type) + radio('type', '9', '9 cropper', o.type) + radio('type', 'both', 'both', o.type) + '</div>' +
+      '<div class="row"><span class="cfl">Type:</span>' + radio('type', '15', '15 grain valley', o.type) + radio('type', '9', '9 grain valley', o.type) + radio('type', 'both', 'both', o.type) + '</div>' +
       '<div class="row" style="align-items:flex-start"><span class="cfl">Quadrant:</span><div class="cfq">' + radio('quad', 'nw', 'North West', o.quad) + radio('quad', 'ne', 'North East', o.quad) + radio('quad', 'sw', 'South West', o.quad) + radio('quad', 'se', 'South East', o.quad) + radio('quad', 'all', 'all', o.quad) + '</div></div>' +
-      '<div class="row"><span class="cfl">Oasis crop bonus (at least):</span><select data-chg="cf" data-f="min">' + [0, 25, 50, 75, 100, 125, 150].map(function (m) { return '<option value="' + m + '"' + (o.min === m ? ' selected' : '') + '>' + (m ? '+' + m + '%' : 'any') + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row"><span class="cfl">Wildland grain bonus (at least):</span><select data-chg="cf" data-f="min">' + [0, 25, 50, 75, 100, 125, 150].map(function (m) { return '<option value="' + m + '"' + (o.min === m ? ' selected' : '') + '>' + (m ? '+' + m + '%' : 'any') + '</option>'; }).join('') + '</select></div>' +
       '<label class="row" style="gap:6px"><input type="checkbox" data-chg="cf" data-f="unocc"' + (o.unocc ? ' checked' : '') + ' style="min-height:0;width:18px;height:18px"> only show unoccupied</label></div>' +
-      '<button data-act="cfsearch">Search</button> <small class="muted">The oasis bonus counts only free crop oases within 3 fields, the ones a Hero\'s Mansion can annex (best 3, the level-20 limit).</small>';
+      '<button data-act="cfsearch">Search</button> <small class="muted">The wildland bonus counts only free grain wildlands within 3 fields, the ones a Champion\'s Hall can annex (best 3, the level-20 limit).</small>';
     if (UI.cfres) {
-      h += UI.cfres.length ? '<div class="scroll" style="margin-top:10px"><table><tr><th class="n">Dist.</th><th>Valley</th><th>Oasis crop bonus</th><th></th></tr>' + UI.cfres.map(function (c) {
+      h += UI.cfres.length ? '<div class="scroll" style="margin-top:10px"><table><tr><th class="n">Dist.</th><th>Valley</th><th>Wildland grain bonus</th><th></th></tr>' + UI.cfres.map(function (c) {
         return '<tr><td class="n num">' + c.d.toFixed(1) + '</td><td><b class="num">(' + c.x + '|' + c.y + ')</b><br><small class="muted">' + c.c + 'c · ' + c.t + (c.occ ? ' · ' + c.occ : '') + '</small></td><td>' + oasCell(c) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + c.x + '" data-y="' + c.y + '">Show</button></td></tr>';
-      }).join('') + '</table></div>' + (UI.cfres.length >= 60 ? '<p class="muted"><small>Showing the nearest 60.</small></p>' : '') : '<p class="muted" style="margin-top:10px">No croppers match. Try a lower oasis bonus or another quadrant.</p>';
+      }).join('') + '</table></div>' + (UI.cfres.length >= 60 ? '<p class="muted"><small>Showing the nearest 60.</small></p>' : '') : '<p class="muted" style="margin-top:10px">No grain valleys match. Try a lower wildland bonus or another quadrant.</p>';
     }
     return h + '</div>';
   }
@@ -729,7 +764,7 @@ function tileCard(v) {
     var tus = myUnits().filter(function (u) { return u.k === 'inf' || u.k === 'cav' || u.k === 'scout'; }), sp = {};
     tus.forEach(function (u) { sp[u.sp] = sp[u.sp] || u.name; });
     var ts = Object.keys(sp).map(Number).sort(function (a, b) { return b - a; }).slice(0, 3);
-    h += '<p class="trav">' + ts.map(function (q) { return '<span><small class="muted">' + esc(sp[q]) + '</small><b class="num">' + dur(travelMs(v.x, v.y, x, y, q * artVal('boots', v), bLevel(v, 'tournament'))) + '</b></span>'; }).join('') + (S.hero.alive ? '<span><small class="muted">Hero</small><b class="num">' + dur(travelMs(v.x, v.y, x, y, heroSpeed(), bLevel(v, 'tournament'))) + '</b></span>' : '') + '</p>';
+    h += '<p class="trav">' + ts.map(function (q) { return '<span><small class="muted">' + esc(sp[q]) + '</small><b class="num">' + dur(travelMs(v.x, v.y, x, y, q * artVal('boots', v), bLevel(v, 'tournament'))) + '</b></span>'; }).join('') + (S.hero.alive ? '<span><small class="muted">Champion</small><b class="num">' + dur(travelMs(v.x, v.y, x, y, heroSpeed(), bLevel(v, 'tournament'))) + '</b></span>' : '') + '</p>';
   }
   if (t && (t.t === 'oasis' && !t.owner || t.t === 'inactive' || t.t === 'natar' || t.t === 'art' || t.t === 'plan' || t.t === 'ww')) {
     var puu = plannerUnit(v, UI.opu);
@@ -738,19 +773,19 @@ function tileCard(v) {
   var acts = function (list) { return '<div class="row">' + list.map(function (a) { return '<button class="small" data-act="prep" data-type="' + a[0] + '" data-x="' + x + '" data-y="' + y + '">' + a[1] + '</button>'; }).join('') + '</div>'; };
   var farmBtn = '<div class="row" style="margin-top:8px"><button class="small ghost" style="color:var(--ink)" data-act="addfarm" data-x="' + x + '" data-y="' + y + '">Add to farm list</button></div>';
   var adv = S.adventures.find(function (a) { return a.x === x && a.y === y; });
-  if (adv) h += '<div class="box">An ' + (adv.hard ? '<b>hard</b> ' : '') + 'adventure awaits here. ' + tm(adv.expires) + ' left. <button class="small" data-act="adv" data-id="' + adv.id + '">Send hero</button></div>';
+  if (adv) h += '<div class="box">An ' + (adv.hard ? '<b>hard</b> ' : '') + 'adventure awaits here. ' + tm(adv.expires) + ' left. <button class="small" data-act="adv" data-id="' + adv.id + '">Send champion</button></div>';
   if (!t) {
     var dd = valleyDist(x, y);
     h += '<p>Empty valley: ' + dd.map(function (n, r) { return ic(r) + n; }).join(' ') + '</p>' + acts([['settle', 'Settle here']]);
   } else if (t.t === 'oasis') {
-    h += '<div class="oasishead"><div class="oart">' + ART.oasis(t.ot, sumUnits(t.an), !!t.owner) + '</div><div><b>' + OASIS_TYPES[t.ot].name + '</b><br>' + ART.oasisBadge(t.ot) + '<br><small class="muted">Annexed with your hero, this bonus applies to the village that owns it.</small>' + (t.owner ? '<br>Annexed by ' + esc((vById(t.owner) || {}).name) : '') + '</div></div>';
-    if (!t.owner) h += '<h3>Animals</h3>' + animalPower(t.an) + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + '<div class="row" style="margin-top:8px"><button class="small goldb" data-act="simopen" data-x="' + x + '" data-y="' + y + '">Simulate the fight</button></div>' + farmBtn;
+    h += '<div class="oasishead"><div class="oart">' + ART.oasis(t.ot, sumUnits(t.an), !!t.owner) + '</div><div><b>' + OASIS_TYPES[t.ot].name + '</b><br>' + ART.oasisBadge(t.ot) + '<br><small class="muted">Annexed with your champion, this bonus applies to the village that owns it.</small>' + (t.owner ? '<br>Annexed by ' + esc((vById(t.owner) || {}).name) : '') + '</div></div>';
+    if (!t.owner) h += '<h3>Monsters</h3>' + animalPower(t.an) + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + '<div class="row" style="margin-top:8px"><button class="small goldb" data-act="simopen" data-x="' + x + '" data-y="' + y + '">Simulate the fight</button></div>' + farmBtn;
   } else if (t.t === 'village') {
     var tv = vById(t.vid);
     h += '<p>Your village, population ' + fmt(population(tv)) + '.</p><div class="row"><button class="small" data-act="switch" data-vid="' + tv.id + '">Open village</button>' + (tv !== v ? '<button class="small" data-act="prep" data-type="reinforce" data-x="' + x + '" data-y="' + y + '">Reinforce</button>' : '') + '</div>';
   } else {
-    var desc = { inactive: 'Abandoned ' + (TRIBES[t.tribe] ? TRIBES[t.tribe].name + ' ' : '') + 'village, population ' + fmt(t.pop) + '. Its fields still produce, so its stores refill. Scout it to see defenders.', natar: 'A Natar stronghold. Well defended and rich. The Natars stay quiet until the endgame.', ww: 'A Natar Wonder of the World site. Conquer it with a chief to build the Wonder.', plan: t.plan ? 'This fortress guards a construction plan. Win a normal attack with your hero alive to take it.' : 'The plan here has been taken.', art: '' }[t.t];
-    if (t.t === 'art') { var ar = S.artifacts.find(function (a) { return a.id === t.aid; }); desc = ar ? 'This Natar treasury holds the ' + artName(ar) + ': ' + artEffectText(ar) + ' (' + ART_SIZE[ar.size].scope + '). Win a normal attack with your hero alive, sent from a village with an empty Treasury at level ' + ART_SIZE[ar.size].treasury + '.' + (function () { var b = artCaptureBlock(v, ar); return b ? ' Right now ' + b + '.' : ' ' + v.name + ' can take it.'; })() : 'The artefact here has been taken. Its defenders and stores remain.'; }
+    var desc = { inactive: 'Abandoned ' + (TRIBES[t.tribe] ? TRIBES[t.tribe].name + ' ' : '') + 'village, population ' + fmt(t.pop) + '. Its fields still produce, so its stores refill. Scout it to see defenders.', natar: 'An Ashen Hold. Well defended and rich. The Ashen Host stay quiet until the endgame.', ww: 'A Dawnspire site held by the Ashen Host. Conquer it with a chief to build the Dawnspire.', plan: t.plan ? 'This fortress guards a construction plan. Win a normal attack with your champion alive to take it.' : 'The plan here has been taken.', art: '' }[t.t];
+    if (t.t === 'art') { var ar = S.artifacts.find(function (a) { return a.id === t.aid; }); desc = ar ? 'This Ashen relic vault holds the ' + artName(ar) + ': ' + artEffectText(ar) + ' (' + ART_SIZE[ar.size].scope + '). Win a normal attack with your champion alive, sent from a village with an empty Relic Vault at level ' + ART_SIZE[ar.size].treasury + '.' + (function () { var b = artCaptureBlock(v, ar); return b ? ' Right now ' + b + '.' : ' ' + v.name + ' can take it.'; })() : 'The relic here has been taken. Its defenders and stores remain.'; }
     h += '<p>' + esc(desc) + '</p>' + (t.loyalty != null && t.loyalty < 100 ? '<p>Loyalty ' + Math.round(t.loyalty) + '</p>' : '') + acts([['raid', 'Raid'], ['attack', 'Attack'], ['scout', 'Scout']]) + '<div class="row" style="margin-top:8px"><button class="small goldb" data-act="simopen" data-x="' + x + '" data-y="' + y + '">Simulate the fight</button></div>' + (t.t === 'inactive' || t.t === 'natar' ? farmBtn : '');
   }
   return h + msgHtml() + '</div>';
@@ -762,14 +797,14 @@ function viewRally(v) {
   var hasRally = bLevel(v, 'rally') > 0;
   var units = myUnits();
   var types = [['raid', 'Raid'], ['attack', 'Normal attack'], ['scout', 'Scout'], ['reinforce', 'Reinforce'], ['settle', 'Settle']];
-  var form = '<div class="card"><h2>Send troops</h2>' + (hasRally ? '' : '<p class="err">Build a Rally Point in the village first.</p>') +
+  var form = '<div class="card"><h2>Send troops</h2>' + (hasRally ? '' : '<p class="err">Build a Muster Field in the village first.</p>') +
     '<div class="row"><label>x <input type="number" id="sx" class="sf" value="' + esc(f.x) + '" style="width:5em"></label><label>y <input type="number" id="sy" class="sf" value="' + esc(f.y) + '" style="width:5em"></label>' +
     '<select id="stype" class="sf" aria-label="Mission">' + types.map(function (t) { return '<option value="' + t[0] + '"' + (f.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></div>' +
     '<div class="scroll" style="margin-top:8px"><table>' + units.filter(function (u) { return researched(v, u.id) || v.units[u.id] >= 1 || u.k === 'settler'; }).map(function (u) {
       var have = Math.floor(v.units[u.id] || 0);
       return '<tr><td>' + uIcon(u.id) + ' ' + esc(u.name) + '</td><td class="n"><button class="small ghost" style="color:var(--ink)" data-act="sall" data-u="' + u.id + '">' + fmt(have) + '</button></td><td class="n"><input type="number" min="0" class="sf su" data-u="' + u.id + '" value="' + (f.u[u.id] || '') + '" aria-label="' + esc(u.name) + ' to send"></td></tr>';
     }).join('') + '</table></div>';
-  if (heroAt(v.id)) form += '<label class="row" style="margin-top:8px"><input type="checkbox" id="shero" class="sf"' + (f.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Send the hero (' + Math.floor(S.hero.health) + '% health)</label>' + (S.hero.items.cage ? '<label class="row">Cages to use (catch oasis animals instead of fighting) <input type="number" min="0" max="' + S.hero.items.cage + '" id="scages" class="sf" value="' + (f.cages || '') + '"></label>' : '');
+  if (heroAt(v.id)) form += '<label class="row" style="margin-top:8px"><input type="checkbox" id="shero" class="sf"' + (f.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Send the champion (' + Math.floor(S.hero.health) + '% health)</label>' + (S.hero.items.cage ? '<label class="row">Cages to use (catch wildland monsters instead of fighting) <input type="number" min="0" max="' + S.hero.items.cage + '" id="scages" class="sf" value="' + (f.cages || '') + '"></label>' : '');
   form += '<p id="spreview" class="muted">' + sendPreview(v) + '</p><div class="row"><button data-act="send"' + (hasRally ? '' : ' disabled') + '>Send</button><button class="small goldb" data-act="simrally">Simulate first</button>' + msgHtml() + '</div></div>';
   var sup = '';
   var mine = Object.keys(v.support || {});
@@ -825,7 +860,7 @@ function viewFarm(v) {
       '<div class="box"><label class="row" style="margin-bottom:6px"><input type="checkbox" data-act="fstop" data-fl="' + fl.id + '"' + (fl.stopOnLoss !== false ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Pause a target automatically when a raid on it is wiped out</label><div class="row"><label class="row"><input type="checkbox" data-act="fauto" data-fl="' + fl.id + '"' + (fl.auto ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Auto-send every</label><input type="number" min="10" step="5" data-chg="fsecs" data-fl="' + fl.id + '" value="' + secs + '" aria-label="Seconds between sends" style="width:6.5em"> seconds <small class="muted">(' + secsText(secs) + ')</small>' + (fl.auto && fl.next ? '<span class="pill gold">next send ' + tm(fl.next) + '</span>' : '') + '</div>' +
       '<div class="row" style="margin-top:6px">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']].map(function (o) { return '<button class="small ghost' + (secs === o[0] ? ' on' : '') + '" style="color:var(--ink)" data-act="fpreset" data-fl="' + fl.id + '" data-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="row" style="margin:6px 0">Work out <b>Needed</b> using ' + unitSelect(pu, 'data-chg="fpu" data-fl="' + fl.id + '" aria-label="Unit for the calculation"') + (fl.entries.length ? '<button class="small ghost" style="color:var(--ink)" data-act="feuseall" data-fl="' + fl.id + '" data-u="' + pu + '">Use Needed for every target</button>' : '') + '</div>' +
-      (rows ? '<div class="scroll"><table><tr><th>Target</th><th class="n">Dist.</th><th>Troops sent</th><th>Needed</th><th>Last raid</th><th></th><th></th></tr>' + rows + '</table></div>' : '<p class="muted">No targets yet. Use the oasis finder below, add coordinates, or add from the map.</p>') +
+      (rows ? '<div class="scroll"><table><tr><th>Target</th><th class="n">Dist.</th><th>Troops sent</th><th>Needed</th><th>Last raid</th><th></th><th></th></tr>' + rows + '</table></div>' : '<p class="muted">No targets yet. Use the wildland finder below, add coordinates, or add from the map.</p>') +
       '<h3>Add target</h3><div class="row"><label>x <input type="number" class="fa" data-fl="' + fl.id + '" data-f="x" value="' + esc(fa.x == null ? '' : fa.x) + '" style="width:5em"></label><label>y <input type="number" class="fa" data-fl="' + fl.id + '" data-f="y" value="' + esc(fa.y == null ? '' : fa.y) + '" style="width:5em"></label></div>' +
       '<div class="row" style="margin-top:6px">' + ru.map(function (u) { return '<label class="row" style="gap:4px" title="' + esc(u.name) + '">' + uIcon(u.id) + '<small>' + esc(u.name) + '</small><input type="number" min="0" class="fa" data-fl="' + fl.id + '" data-f="' + u.id + '" value="' + esc(fa[u.id] != null ? fa[u.id] : ((fl.def || {})[u.id] || '')) + '" style="width:5em"></label>'; }).join('') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="small" data-act="feadd" data-fl="' + fl.id + '">Add target</button><button class="small ghost" style="color:var(--ink)" data-act="fquick" data-fl="' + fl.id + '" data-what="inactive">Add 10 nearest abandoned villages</button></div><p class="muted" style="margin:4px 0 0"><small>Quick-add uses the troop numbers typed above for every target.</small></p></div>';
@@ -848,13 +883,13 @@ function oasisFinder(v, lists) {
   var shown = rows.slice(0, 40);
   UI.oshown = shown.map(function (o) { return [o.x, o.y]; });
   var chk = function (act, on, label) { return '<label class="row"><input type="checkbox" data-act="' + act + '"' + (on ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> ' + label + '</label>'; };
-  var listSel = lists.length ? '<select id="olist" aria-label="Add to list">' + lists.map(function (f) { return '<option value="' + f.id + '"' + (UI.olist === f.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</select>' : '<small class="muted">(a list called Oases will be created)</small>';
-  var h = '<div class="card"><h2>Oasis finder</h2><p class="muted">Wild oases near ' + esc(v.name) + '. Their stores fill up over time and the animals come back, so the troops needed change. Empty oases can be raided with a handful of troops.</p>' +
+  var listSel = lists.length ? '<select id="olist" aria-label="Add to list">' + lists.map(function (f) { return '<option value="' + f.id + '"' + (UI.olist === f.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') + '</select>' : '<small class="muted">(a list called Wildlands will be created)</small>';
+  var h = '<div class="card"><h2>Wildland finder</h2><p class="muted">Wild wildlands near ' + esc(v.name) + '. Their stores fill up over time and the monsters come back, so the troops needed change. Empty wildlands can be raided with a handful of troops.</p>' +
     '<div class="row">Within <select data-chg="ofr" aria-label="Radius">' + [5, 8, 10, 15, 20, 30].map(function (n) { return '<option' + (n === r ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select> fields, using ' + unitSelect(pu, 'data-chg="opu" aria-label="Unit"') + '</div>' +
-    '<div class="row" style="margin-top:6px">' + chk('ohide', UI.ohide !== false, 'Hide oases already in a list') + chk('onever', UI.onever, 'Only never raided') + chk('oempty', UI.oempty, 'Only without animals') + '</div>' +
+    '<div class="row" style="margin-top:6px">' + chk('ohide', UI.ohide !== false, 'Hide wildlands already in a list') + chk('onever', UI.onever, 'Only never raided') + chk('oempty', UI.oempty, 'Only without monsters') + '</div>' +
     '<div class="row" style="margin:8px 0">Add to ' + listSel + '<button class="small" data-act="oaddall" data-u="' + pu + '"' + (shown.length ? '' : ' disabled') + '>Add all ' + shown.length + ' shown</button><small class="muted" style="margin-left:6px">New targets get the list\'s default troops (Edit list).</small></div>';
-  if (!shown.length) return h + '<p class="muted">No oases match.</p></div>';
-  h += '<div class="scroll"><table><tr><th>Oasis</th><th class="n">Dist.</th><th>Bonus</th><th>Animals</th><th>Last raided</th><th>Needed</th><th></th></tr>' + shown.map(function (o) {
+  if (!shown.length) return h + '<p class="muted">No wildlands match.</p></div>';
+  h += '<div class="scroll"><table><tr><th>Wildland</th><th class="n">Dist.</th><th>Bonus</th><th>Monsters</th><th>Last raided</th><th>Needed</th><th></th></tr>' + shown.map(function (o) {
     var an = sumUnits(o.t.an), plan = raidPlan(v, o.x, o.y, pu);
     return '<tr><td><button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + o.x + '" data-y="' + o.y + '">(' + o.x + '|' + o.y + ')</button></td><td class="n num">' + o.d.toFixed(1) + '</td><td><small>' + OASIS_TYPES[o.t.ot].name + '</small></td><td>' + (an ? '<small>' + unitList(o.t.an) + '</small><br><small class="muted">defence ' + fmt(defenseValue(o.t.an)) + '</small>' : '<span class="ok">Empty</span>') + '</td><td>' + (o.t.lastRaid ? '<small>' + ago(o.t.lastRaid) + '</small>' : '<b>Never</b>') + '</td><td>' + planCell(v, o.x, o.y, pu) + '</td><td class="n"><button class="small" data-act="oadd" data-x="' + o.x + '" data-y="' + o.y + '" data-u="' + pu + '">Add</button></td></tr>';
   }).join('') + '</table></div>' + (rows.length > 40 ? '<p class="muted">Showing the nearest 40 of ' + rows.length + '.</p>' : '') + '</div>';
@@ -864,8 +899,7 @@ function oasisFinder(v, lists) {
 // ---------- hero ----------
 function heroSvg() { return ART.hero(S.tribe).replace('%CLS%', 'hero-pic'); }
 function itemIcon(it) {
-  var slot = ITEMS[it.k].slot, g = { helmet: 'shield', body: 'shield', right: 'sword', left: 'shield', shoes: 'star', horse: 'star' }[slot];
-  return '<span class="itm t' + it.tier + '">' + sym(g) + '</span>';
+  return '<span class="itm t' + it.tier + '">' + ART.item(it, 'iart') + '</span>';
 }
 function viewHero() {
   var h = S.hero, hv = vById(h.vid) || S.villages[0];
@@ -875,13 +909,13 @@ function viewHero() {
   var attr = function (k, label, note) { var p = pend[k] || 0, val = h.pts[k] + p; return '<tr><td><b>' + label + '</b><br><small class="muted">' + note + '</small></td><td class="n"><button class="small ghost" style="color:var(--ink);min-width:34px" data-act="ptm" data-k="' + k + '"' + (p > 0 ? '' : ' disabled') + ' aria-label="Take a point back from ' + label + '">−</button></td><td class="n num" style="min-width:64px"><div class="attrbar"><i style="width:' + Math.min(100, val) + '%"></i><b>' + val + (p ? ' <small class="ok">+' + p + '</small>' : '') + '</b></div></td><td class="n"><button class="small" style="min-width:34px" data-act="ptp" data-k="' + k + '"' + (left > 0 && val < 100 ? '' : ' disabled') + ' aria-label="Add a point to ' + label + '">+</button></td></tr>'; };
   var resNote = h.resType === 'all' ? '+' + fmt(h.pts.res * 3 * SPEED) + ' of each per hour' : '+' + fmt(h.pts.res * 10 * SPEED) + ' ' + RES_NAME[h.resType] + ' per hour';
   var stat = function (l, v) { return '<div class="stat"><small>' + l + '</small><b class="num">' + v + '</b></div>'; };
-  var top = '<div class="card herohead"><div class="row" style="align-items:flex-start;gap:18px">' + heroSvg() + '<div style="flex:1;min-width:220px"><h2>Your hero <small class="muted">level ' + h.level + '</small></h2><p style="margin:2px 0">' + status + '</p>' +
+  var top = '<div class="card herohead"><div class="row" style="align-items:flex-start;gap:18px">' + heroSvg() + '<div style="flex:1;min-width:220px"><h2>Your champion <small class="muted">level ' + h.level + '</small></h2><p style="margin:2px 0">' + status + '</p>' +
     '<p style="margin:6px 0 2px">Health ' + Math.floor(h.health) + '%</p><div class="hpbar"><i style="width:' + h.health + '%"></i></div>' +
     '<p style="margin:6px 0 2px">Experience ' + fmt(h.xp) + ' / ' + fmt(nextXp) + '</p><div class="hpbar xpbar"><i style="width:' + Math.max(0, Math.min(100, (h.xp - prevXp) / (nextXp - prevXp) * 100)) + '%"></i></div></div>' +
     '<div class="stats">' + stat('Fighting strength', fmt(heroStrength())) + stat('Speed', heroSpeed() * TROOP_SPEED + ' f/h') + stat('Regeneration', Math.round(heroRegen() * SPEED) + '%/day') + stat('Experience bonus', '+' + heq('helmXp') + '%') + stat('Reward bonus', '+' + Math.round((heroRewardMul() - 1) * 100) + '%') + '</div></div>';
-  if (!h.alive && !h.reviveEnd) { var rvv = vById(UI.rvid) || cur(), rc = reviveCost(rvv); top += '<div class="box"><b>Revive your hero</b> in <select data-chg="rvid">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === rvv.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select> ' + costHtml(rc, rvv) + ' <span class="num">' + dur(reviveTime()) + '</span> <button class="small" data-act="revive">Revive</button>' + (canAfford(rvv, rc) ? '' : npcBtn(rvv, rc, 'reviveNpc', '', 'Exchange and revive')) + '<br><small class="muted">He comes back in the village you pick. Experience is not gained while he is dead.</small>' + (h.items.bucket ? ' <button class="small" data-act="cons" data-k="bucket">Use a Bucket of Water</button>' : '') + '</div>'; }
+  if (!h.alive && !h.reviveEnd) { var rvv = vById(UI.rvid) || cur(), rc = reviveCost(rvv); top += '<div class="box"><b>Revive your champion</b> in <select data-chg="rvid">' + S.villages.map(function (x) { return '<option value="' + x.id + '"' + (x.id === rvv.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select> ' + costHtml(rc, rvv) + ' <span class="num">' + dur(reviveTime()) + '</span> <button class="small" data-act="revive">Revive</button>' + (canAfford(rvv, rc) ? '' : npcBtn(rvv, rc, 'reviveNpc', '', 'Exchange and revive')) + '<br><small class="muted">He comes back in the village you pick. Experience is not gained while he is dead.</small>' + (h.items.bucket ? ' <button class="small" data-act="cons" data-k="bucket">Use a Bucket of Water</button>' : '') + '</div>'; }
   top += msgHtml() + '</div>';
-  var attrs = '<div class="card"><h2>Attributes <small class="muted">' + (h.level >= HERO_MAX_LEVEL ? 'all at maximum' : h.free + ' free points') + '</small></h2><p class="muted" style="margin:0 0 6px"><small>Each level gives 4 points and full health. At level ' + HERO_MAX_LEVEL + ' every attribute becomes 100; after that the hero keeps levelling for health and bigger rewards.</small></p><table>' +
+  var attrs = '<div class="card"><h2>Attributes <small class="muted">' + (h.level >= HERO_MAX_LEVEL ? 'all at maximum' : h.free + ' free points') + '</small></h2><p class="muted" style="margin:0 0 6px"><small>Each level gives 4 points and full health. At level ' + HERO_MAX_LEVEL + ' every attribute becomes 100; after that the champion keeps levelling for health, bigger rewards and a skill point every ' + SKILL_EVERY + ' levels.</small></p><table>' +
     attr('str', 'Fighting strength', fmt(heroStrength()) + ' attack and defence (items included)') +
     attr('off', 'Offence bonus', '+' + (h.pts.off * 0.2).toFixed(1) + '% for the army he leads') +
     attr('def', 'Defence bonus', '+' + (h.pts.def * 0.2).toFixed(1) + '% for troops he defends with') +
@@ -892,7 +926,7 @@ function viewHero() {
   var eq = '<div class="card"><h2>Equipment</h2><div class="eqgrid">' + SLOTS.map(function (sl) {
     var it = h.eq[sl[0]];
     return '<div class="eqslot' + (it ? ' full' : '') + '"><small class="muted">' + sl[1] + '</small>' + (it ? itemIcon(it) + '<b>' + esc(itemName(it)) + '</b><small>' + esc(itemDesc(it)) + '</small><button class="small ghost" style="color:var(--ink)" data-act="uneq" data-s="' + sl[0] + '">Take off</button>' : '<span class="muted" style="font-size:13px">empty</span>') + '</div>';
-  }).join('') + '</div><p class="muted"><small>Items come from adventures. Equipment can only be changed while the hero is at home.</small></p></div>';
+  }).join('') + '</div><p class="muted"><small>Items come from adventures. Equipment can only be changed while the champion is at home.</small></p></div>';
   var bag = '<div class="card"><h2>Inventory</h2>' + (h.bag.length ? '<table>' + h.bag.map(function (it) {
     return '<tr><td>' + itemIcon(it) + '</td><td><b>' + esc(itemName(it)) + '</b><br><small class="muted">' + esc(itemDesc(it)) + ' · ' + SLOTS.find(function (x) { return x[0] === ITEMS[it.k].slot; })[1] + '</small></td><td class="n" style="white-space:nowrap"><button class="small" data-act="eq" data-id="' + it.id + '">Equip</button> <button class="small ghost" style="color:var(--ink)" data-act="sell" data-id="' + it.id + '" title="Sell for gold">Sell ' + coin() + itemGold(it) + '</button></td></tr>';
   }).join('') + '</table>' : '<p class="muted">No items yet. Adventures bring helmets, armour, weapons, horses and more.</p>') +
@@ -901,11 +935,25 @@ function viewHero() {
       return '<tr><td><b>' + c.name + '</b> <span class="num">×' + n + '</span><br><small class="muted">' + c.d + '</small></td><td class="n" style="white-space:nowrap">' + (usable && n ? ((k === 'ointment' || k === 'scroll') ? '<input type="number" min="1" id="cn-' + k + '" value="' + (k === 'ointment' ? Math.max(1, Math.min(n, Math.ceil(100 - h.health))) : n) + '" style="width:5em"> ' : '') + '<button class="small" data-act="cons" data-k="' + k + '">Use</button>' : '') + '</td></tr>';
     }).join('') + '</table></div>';
   var advs = S.adventures.slice().sort(function (a, b) { return dist(hv.x, hv.y, a.x, a.y) - dist(hv.x, hv.y, b.x, b.y); });
-  var adv = '<div class="card"><h2>Adventures</h2><p class="muted">The hero travels alone, takes some damage and brings back experience and loot. Hard adventures hurt more and drop better items.</p>' +
+  var adv = '<div class="card"><h2>Adventures</h2><p class="muted">The champion travels alone, takes some damage and brings back experience and loot. Hard adventures hurt more and drop better items.</p>' +
     (advs.length ? '<div class="scroll"><table><tr><th>Where</th><th>Kind</th><th class="n">Trip</th><th></th></tr>' + advs.map(function (a) {
       return '<tr><td>(' + a.x + '|' + a.y + ')</td><td>' + (a.hard ? '<b style="color:var(--red)">Hard</b>' : 'Normal') + '</td><td class="n num">' + dur(travelMs(hv.x, hv.y, a.x, a.y, heroSpeed())) + '</td><td class="n"><button class="small" data-act="adv" data-id="' + a.id + '"' + (heroAt(h.vid) ? '' : ' disabled') + '>Go</button></td></tr>';
     }).join('') + '</table></div>' : '<p>No adventures right now; new ones appear every few hours.</p>') + '</div>';
-  return top + stash + '<div class="grid"><div>' + eq + attrs + '</div><div>' + bag + adv + '</div></div>';
+  return top + stash + skillSummary() + '<div class="grid"><div>' + eq + attrs + '</div><div>' + bag + adv + '</div></div>';
+}
+function skillTree() {
+  var free = skillPointsFree();
+  var h = '<div class="card skills"><h2>Skill tree <small class="muted">kept in every game</small></h2><p class="muted">Levels 1 to ' + SKILL_START + ' are for attributes. From level ' + SKILL_START + ' your champion earns a skill point every ' + SKILL_EVERY + ' levels, and skill points and ranks carry over to every new game (' + skillPointsEarned() + ' earned, <b>' + free + ' free</b>). Each skill has ' + SKILL_MAX + ' ranks; the last skill of a branch needs ' + SKILL_CAP_NEED + ' points in that branch. A Book of Wisdom resets them. Skills add to your people\'s own champion bonus and never replace it.</p><div class="sbranches">';
+  SKILL_BRANCHES.forEach(function (b) {
+    h += '<div class="sbranch"><h3>' + esc(b.name) + ' <small class="muted">' + esc(b.d) + ' · ' + branchSpent(b) + ' pts</small></h3>';
+    b.skills.forEach(function (x) {
+      var r = sk(x.id), why = canLearn(x.id);
+      h += '<div class="skill' + (r ? ' has' : '') + (x.cap ? ' cap' : '') + '"><div><b>' + esc(x.name) + '</b> <span class="pips">' + [1, 2, 3].map(function (i) { return '<i class="' + (i <= r ? 'on' : '') + '"></i>'; }).join('') + '</span><br><small>' + esc(r ? x.d(r) : x.d(1)) + (r && r < SKILL_MAX ? ' (next: ' + esc(x.d(r + 1)) + ')' : '') + '</small></div>' +
+        (r >= SKILL_MAX ? '<small class="ok">Max</small>' : '<button class="small" data-act="learn" data-id="' + x.id + '"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Learn</button>') + '</div>';
+    });
+    h += '</div>';
+  });
+  return h + '</div></div>';
 }
 
 // ---------- quests ----------
@@ -913,20 +961,20 @@ function rewText(rew) {
   var parts = [];
   if (rew.res && rew.res[0]) parts.push('<span class="cost">' + rew.res.map(function (x, r) { return '<span>' + ic(r) + fmt(x) + '</span>'; }).join('') + '</span>');
   if (rew.items) for (var k in rew.items) if (rew.items[k]) parts.push(rew.items[k] + ' ' + CONSUMABLES[k].name + (rew.items[k] > 1 ? 's' : ''));
-  if (rew.xp) parts.push(rew.xp + ' hero experience');
-  if (rew.item) parts.push('a random hero item');
+  if (rew.xp) parts.push(rew.xp + ' champion experience');
+  if (rew.item) parts.push('a random champion item');
   return parts.join(' · ') || '<span class="muted">Glory</span>';
 }
 function stashCard(v) {
   var st = S.hero.stash || [0, 0, 0, 0], tot = st[0] + st[1] + st[2] + st[3], cap = capacity(v);
   var room = [0, 1, 2, 3].map(function (r) { return Math.max(0, Math.floor(cap[r] - v.res[r])); });
-  return '<div class="card stash"><div class="row" style="justify-content:space-between"><h2>Hero\'s resources</h2><small class="muted">From quests, chests, sold items and animals your hero defeats</small></div>' +
+  return '<div class="card stash"><div class="row" style="justify-content:space-between"><h2>Champion\'s resources</h2><small class="muted">From quests, chests, sold items and monsters your champion defeats</small></div>' +
     '<div class="stashrow">' + st.map(function (x, r) { return '<label><span>' + ic(r) + ' <b class="num">' + fmt(x) + '</b></span><input type="number" min="0" id="sw-' + r + '" placeholder="0" aria-label="' + RES_NAME[r] + ' to move"><small class="muted">room ' + fmt(room[r]) + '</small></label>'; }).join('') + '</div>' +
     '<div class="row" style="margin-top:8px"><button class="small" data-act="swfill"' + (tot ? '' : ' disabled') + '>Fill ' + esc(v.name) + ' as much as fits</button><button class="small ghost" style="color:var(--ink)" data-act="swmove"' + (tot ? '' : ' disabled') + '>Move the amounts typed</button><small class="muted">Switch village at the top to send them elsewhere.</small></div></div>';
 }
 function questHint() {
   var st = S.hero.stash || [0, 0, 0, 0], tot = st[0] + st[1] + st[2] + st[3];
-  var sh = tot >= 100 ? '<div class="card qhint" style="border-left-color:var(--gold)"><span><b>' + fmt(tot) + '</b> resources waiting with your hero</span><button class="small" data-act="swfill">Move into ' + esc(cur().name) + '</button></div>' : '';
+  var sh = tot >= 100 ? '<div class="card qhint" style="border-left-color:var(--gold)"><span><b>' + fmt(tot) + '</b> resources waiting with your champion</span><button class="small" data-act="swfill">Move into ' + esc(cur().name) + '</button></div>' : '';
   return sh + questHint2();
 }
 function questHint2() {
@@ -951,7 +999,7 @@ function viewQuests(v) {
   var daily = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Daily tasks</h2><span class="muted">New tasks in ' + tm(reset) + '</span></div>' +
     '<div class="dbar"><div class="hpbar xpbar" style="height:14px"><i style="width:' + pts + '%"></i></div><b class="num">' + pts + ' / 100 points</b></div>' +
     '<div class="scroll"><table>' + tasks + '</table></div><div class="chests">' + chests + '</div></div>';
-  var cats = ['All', 'Economy', 'Buildings', 'Military', 'Hero', 'Expansion'], cat = UI.qcat || 'All';
+  var cats = ['All', 'Economy', 'Buildings', 'Military', 'Champion', 'Expansion'], cat = UI.qcat || 'All';
   var list = QUESTS.filter(function (q) { return cat === 'All' || q.cat === cat; }).map(function (q) { return { q: q, s: questState(q, v) }; });
   var open = list.filter(function (x) { return !x.s.done; }), done = list.filter(function (x) { return x.s.done; });
   open.sort(function (a, b) { if (a.s.ready !== b.s.ready) return a.s.ready ? -1 : 1; return Math.min(1, b.s.val / b.s.target) - Math.min(1, a.s.val / a.s.target); });
@@ -963,7 +1011,7 @@ function viewQuests(v) {
   }).join('');
   var book = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Quest book</h2><div class="row">' + cats.map(function (c) { return '<button class="small' + (cat === c ? '' : ' ghost') + '"' + (cat === c ? '' : ' style="color:var(--ink)"') + ' data-act="qcat" data-c="' + c + '">' + c + '</button>'; }).join('') + '</div></div>' +
     (function () { var others = S.villages.filter(function (o) { return o !== v && questsReadyIn(o); }); return others.length ? '<div class="box">Rewards also waiting in: ' + others.map(function (o) { return '<button class="small ghost" data-act="switch" data-vid="' + o.id + '">' + esc(o.name) + ' (' + questsReadyIn(o) + ')</button>'; }).join(' ') + '</div>' : ''; })() +
-    '<p class="muted">Quests marked with a village name count separately in <b>every village</b>: switch village at the top to see each one. <b>Empire</b> quests count once. Every reward also gives hero experience. Each quest has several steps. Resource rewards go into your <b>hero\'s resources</b>, so nothing is lost to full storage; move them into any village from here or the Hero tab. Items and consumables go to the hero\'s inventory.</p>' + stashCard(v) + '' + msgHtml() +
+    '<p class="muted">Quests marked with a village name count separately in <b>every village</b>: switch village at the top to see each one. <b>Empire</b> quests count once. Every reward also gives champion experience. Each quest has several steps. Resource rewards go into your <b>champion\'s resources</b>, so nothing is lost to full storage; move them into any village from here or the Champion tab. Items and consumables go to the champion\'s inventory.</p>' + stashCard(v) + '' + msgHtml() +
     '<div class="qgrid">' + (cards || '<p class="muted">All done here.</p>') + '</div>' +
     (done.length ? '<details style="margin-top:10px"><summary>Completed (' + done.length + ')</summary><p>' + done.map(function (x) { return esc(x.q.t(x.q.steps[x.q.steps.length - 1])); }).join(' · ') + '</p></details>' : '') + '</div>';
   return '<div style="max-width:1080px;margin:0 auto">' + daily + book + '</div>';
@@ -971,55 +1019,61 @@ function viewQuests(v) {
 
 // ---------- artefacts ----------
 function artGem(a) { var c = { small: '#7d8a96', large: '#2c6aa0', unique: '#b9801a' }[a.size]; return '<svg class="gem" viewBox="0 0 64 64" style="color:' + c + '"><use href="#m-gem"/></svg>'; }
+function viewChronicle() {
+  var list = S.chronicle || [];
+  var day = function (t) { return Math.floor((t - S.created) / DAY) + 1; };
+  return '<div style="max-width:820px;margin:0 auto"><div class="card chron"><h2>The Chronicle of ' + esc(S.player) + '</h2><p class="muted">The great moments of your kingdom, newest first. Days are counted from the founding of your first village.</p>' +
+    (list.length ? '<ol class="chronlist">' + list.map(function (e) { return '<li><span class="cday">Day ' + day(e.t) + '</span><span>' + esc(e.text) + '</span></li>'; }).join('') + '</ol>' : '<p>Nothing has been written yet.</p>') + '</div></div>';
+}
 function viewArts(v) {
   if (!S.artReleased) {
     var day = Math.floor((Date.now() - S.created) / DAY) + 1;
-    return '<div style="max-width:1080px;margin:0 auto"><div class="card"><h2>Artefacts</h2><p>The Natars have not revealed their artefacts yet. They appear when your empire reaches <b>' + fmt(S.settings.artPop) + '</b> population (now ' + fmt(totalPop()) + ') or on day <b>' + S.settings.artDays + '</b> (now day ' + day + '), whichever comes first. You can change this in Empire → Settings.</p>' +
-      '<p>To capture one you will need a <b>Treasury</b> (Main Building 10): level 10 for small artefacts, level 20 for large and unique ones. Each Treasury holds one.</p><button class="small red" data-act="askart">Release them now</button></div>' + artGuide() + '</div>';
+    return '<div style="max-width:1080px;margin:0 auto"><div class="card"><h2>Relics</h2><p>The Ashen Host have not revealed their relics yet. They appear when your empire reaches <b>' + fmt(S.settings.artPop) + '</b> population (now ' + fmt(totalPop()) + ') or on day <b>' + S.settings.artDays + '</b> (now day ' + day + '), whichever comes first. You can change this in Empire → Settings.</p>' +
+      '<p>To capture one you will need a <b>Relic Vault</b> (Great Hall 10): level 10 for small relics, level 20 for large and unique ones. Each Relic Vault holds one.</p><button class="small red" data-act="askart">Release them now</button></div>' + artGuide() + '</div>';
   }
   var mine = S.artifacts.filter(function (a) { return a.vid; }), wild = S.artifacts.filter(function (a) { return !a.vid && a.x != null; });
   wild.sort(function (a, b) { return dist(v.x, v.y, a.x, a.y) - dist(v.x, v.y, b.x, b.y); });
-  var h = '<div class="card"><h2>Your artefacts</h2>' + (mine.length ? '<div class="arts">' + mine.map(function (a) {
+  var h = '<div class="card"><h2>Your relics</h2>' + (mine.length ? '<div class="arts">' + mine.map(function (a) {
     var hv = vById(a.vid);
     return '<div class="artc mine">' + artGem(a) + '<div><b>' + esc(artName(a)) + '</b><br><small>' + esc(artEffectText(a)) + '</small><br><small class="muted">In ' + esc(hv ? hv.name : '?') + ' · works in ' + ART_SIZE[a.size].scope + '</small>' + (a.active > Date.now() ? '<br><span class="pill gold">wakes in ' + tm(a.active) + '</span> ' + goldBtn('wake', GOLD_WAKE, 'data-id="' + a.id + '"', 'Wake now') : '<br><span class="ok">Active</span>') + (a.type === 'fool' && a.active <= Date.now() ? ' ' + goldBtn('reroll', GOLD_FOOL, 'data-id="' + a.id + '"', 'Reroll') : '') + (a.type === 'fool' && a.nextRoll ? ' <small class="muted">changes in ' + tm(a.nextRoll) + '</small>' : '') + '</div></div>';
   }).join('') + '</div>' : '<p class="muted">None yet.</p>') + '</div>';
-  var tr = S.villages.map(function (x) { var l = bLevel(x, 'treasury'), held = heldArtifact(x); return esc(x.name) + ': ' + (l ? 'Treasury ' + l + (held ? ' (full)' : l >= 20 ? ' (any artefact)' : l >= 10 ? ' (small only)' : ' (too low)') : 'no Treasury'); }).join(' · ');
-  h += '<div class="card"><h2>Held by the Natars <small class="muted">(' + wild.length + ')</small></h2><p class="muted">Sorted by distance from ' + esc(v.name) + '. Your treasuries: ' + tr + '</p><div class="scroll"><table class="stack"><thead><tr><th></th><th>Artefact</th><th>Effect</th><th class="n">Dist.</th><th>Defenders</th><th>Needs</th><th></th></tr></thead><tbody>' + wild.map(function (a) {
+  var tr = S.villages.map(function (x) { var l = bLevel(x, 'treasury'), held = heldArtifact(x); return esc(x.name) + ': ' + (l ? 'Relic Vault ' + l + (held ? ' (full)' : l >= 20 ? ' (any relic)' : l >= 10 ? ' (small only)' : ' (too low)') : 'no Relic Vault'); }).join(' · ');
+  h += '<div class="card"><h2>Held by the Ashen Host <small class="muted">(' + wild.length + ')</small></h2><p class="muted">Sorted by distance from ' + esc(v.name) + '. Your relic vaults: ' + tr + '</p><div class="scroll"><table class="stack"><thead><tr><th></th><th>Relic</th><th>Effect</th><th class="n">Dist.</th><th>Defenders</th><th>Needs</th><th></th></tr></thead><tbody>' + wild.map(function (a) {
     var t = tileAt(a.x, a.y), kd = knownDefenders(a.x, a.y), blk = artCaptureBlock(v, a);
-    return '<tr><td>' + artGem(a) + '</td><td><b>' + esc(artName(a)) + '</b><br><small class="muted">(' + a.x + '|' + a.y + ')</small></td><td><small>' + esc(artEffectText(a)) + ' · ' + ART_SIZE[a.size].scope + '</small></td><td class="n num">' + dist(v.x, v.y, a.x, a.y).toFixed(1) + '</td><td><small>' + (kd ? fmt(sumUnits(kd.units)) + ' troops, defence ' + fmt(defenseValue(kd.units)) + ' · wall ' + kd.wall + ' · ' + ago(kd.t) : 'Unknown — scout it') + '</small></td><td><small>Treasury ' + ART_SIZE[a.size].treasury + (blk ? '' : ' <span class="ok">✓</span>') + '</small></td><td class="n" style="white-space:nowrap"><button class="small ghost" style="color:var(--ink)" data-act="prep" data-type="scout" data-x="' + a.x + '" data-y="' + a.y + '">Scout</button> <button class="small" data-act="prepart" data-x="' + a.x + '" data-y="' + a.y + '">Attack</button> <button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + a.x + '" data-y="' + a.y + '">Map</button></td></tr>';
+    return '<tr><td>' + artGem(a) + '</td><td><b>' + esc(artName(a)) + '</b><br><small class="muted">(' + a.x + '|' + a.y + ')</small></td><td><small>' + esc(artEffectText(a)) + ' · ' + ART_SIZE[a.size].scope + '</small></td><td class="n num">' + dist(v.x, v.y, a.x, a.y).toFixed(1) + '</td><td><small>' + (kd ? fmt(sumUnits(kd.units)) + ' troops, defence ' + fmt(defenseValue(kd.units)) + ' · wall ' + kd.wall + ' · ' + ago(kd.t) : 'Unknown — scout it') + '</small></td><td><small>Relic Vault ' + ART_SIZE[a.size].treasury + (blk ? '' : ' <span class="ok">✓</span>') + '</small></td><td class="n" style="white-space:nowrap"><button class="small ghost" style="color:var(--ink)" data-act="prep" data-type="scout" data-x="' + a.x + '" data-y="' + a.y + '">Scout</button> <button class="small" data-act="prepart" data-x="' + a.x + '" data-y="' + a.y + '">Attack</button> <button class="small ghost" style="color:var(--ink)" data-act="goto" data-x="' + a.x + '" data-y="' + a.y + '">Map</button></td></tr>';
   }).join('') + '</tbody></table></div></div>';
   return '<div style="max-width:1080px;margin:0 auto">' + h + artGuide() + '</div>';
 }
 function artGuide() {
-  return '<div class="card"><h2>The eight artefacts</h2><div class="scroll"><table><tr><th>Artefact</th><th>Small (this village)</th><th>Large (all villages)</th><th>Unique (all villages)</th></tr>' + Object.keys(ART_TYPES).map(function (k) {
+  return '<div class="card"><h2>The eight relics</h2><div class="scroll"><table><tr><th>Relic</th><th>Small (this village)</th><th>Large (all villages)</th><th>Unique (all villages)</th></tr>' + Object.keys(ART_TYPES).map(function (k) {
     var t = ART_TYPES[k], cell = function (sz) { return t.v[sz] == null ? '<span class="muted">—</span>' : '<small>' + esc(k === 'fool' || k === 'storage' ? t.d() : t.d(t.v[sz])) + '</small>'; };
-    return '<tr><td><b>' + esc(t.name) + '</b></td><td>' + cell('small') + '</td><td>' + cell('large') + '</td><td>' + cell('unique') + '</td></tr>';
-  }).join('') + '</table></div><p class="muted"><small>A captured artefact wakes up ' + Math.round(24 / SPEED) + ' hours after it reaches your Treasury. Effects of several artefacts stack.</small></p></div>';
+    return '<tr><td><b>' + esc(t.name) + '</b>' + loreLine(k) + '</td><td>' + cell('small') + '</td><td>' + cell('large') + '</td><td>' + cell('unique') + '</td></tr>';
+  }).join('') + '</table></div><p class="muted"><small>A captured relic wakes up ' + Math.round(24 / SPEED) + ' hours after it reaches your Relic Vault. Effects of several relics stack.</small></p></div>';
 }
 
 // ---------- culture ----------
 function viewCulture() {
   var rate = totalCpRate(), n = S.villages.length, allowed = villagesAllowed();
   var next = CP_NEEDED[n + 1], eta = next && rate > 0 ? Date.now() + Math.max(0, next - S.cp) / rate * DAY : null;
-  var big = '<div class="card cphead"><div><small class="muted">Culture points</small><div class="cpbig num">' + fmt(S.cp) + '</div><small>+' + fmt(rate) + ' per day across ' + n + ' village' + (n > 1 ? 's' : '') + '</small></div>' +
+  var big = '<div class="card cphead"><div><small class="muted">Renown</small><div class="cpbig num">' + fmt(S.cp) + '</div><small>+' + fmt(rate) + ' per day across ' + n + ' village' + (n > 1 ? 's' : '') + '</small></div>' +
     '<div><small class="muted">Villages</small><div class="cpbig num">' + n + ' / ' + allowed + '</div><small>' + (allowed > n ? '<span class="ok">You can found or conquer ' + (allowed - n) + ' more now</span>' : next ? 'Next at ' + fmt(next) + ' CP' : '') + '</small></div>' +
     (next ? '<div style="flex:1;min-width:220px"><small class="muted">Progress to village ' + (n + 1) + '</small><div class="hpbar xpbar" style="height:16px;margin:8px 0"><i style="width:' + Math.min(100, S.cp / next * 100) + '%"></i></div><small>' + (S.cp >= next ? 'Reached' : fmt(next - S.cp) + ' to go' + (eta ? ', about ' + clock(eta) + ' at the current rate' : '')) + '</small></div>' : '') + '</div>';
-  var steps = '<div class="card"><h2>Culture needed per village</h2><div class="scroll"><table><tr><th>Village</th><th class="n">Culture points</th><th>Status</th></tr>' + CP_NEEDED.map(function (c, i) {
+  var steps = '<div class="card"><h2>Renown needed per village</h2><div class="scroll"><table><tr><th>Village</th><th class="n">Renown</th><th>Status</th></tr>' + CP_NEEDED.map(function (c, i) {
     if (i < 2) return '';
     var st = i <= n ? '<span class="ok">Founded</span>' : S.cp >= c ? '<span class="ok">Unlocked</span>' : rate > 0 ? 'about ' + clock(Date.now() + (c - S.cp) / rate * DAY) : '—';
     return '<tr' + (i === n + 1 ? ' style="background:#e2a72e22"' : '') + '><td>Village ' + i + '</td><td class="n num">' + fmt(c) + '</td><td>' + st + '</td></tr>';
   }).join('') + '</table></div></div>';
-  var vill = '<div class="card"><h2>By village</h2><div class="scroll"><table><tr><th>Village</th><th class="n">CP/day</th><th class="n">Town Hall</th><th>Celebration</th><th class="n">Expansion slots</th></tr>' + S.villages.map(function (v) {
+  var vill = '<div class="card"><h2>By village</h2><div class="scroll"><table><tr><th>Village</th><th class="n">Renown/day</th><th class="n">Moot Hall</th><th>Feast</th><th class="n">Expansion slots</th></tr>' + S.villages.map(function (v) {
     var th = bLevel(v, 'townhall'), cel;
     if (v.celebration) cel = CELEBRATIONS[v.celebration.kind].name + ' ' + tm(v.celebration.end);
-    else if (!th) cel = '<small class="muted">Build a Town Hall (Main Building 10, Academy 10)</small>';
+    else if (!th) cel = '<small class="muted">Build a Moot Hall (Great Hall 10, Hall of Lore 10)</small>';
     else cel = Object.keys(CELEBRATIONS).map(function (k) { var c = CELEBRATIONS[k]; return th >= c.th ? '<button class="small' + (canAfford(v, c.cost) ? '' : ' ghost') + '"' + (canAfford(v, c.cost) ? '' : ' style="color:var(--ink)" disabled') + ' data-act="celebrate" data-k="' + k + '" data-vid="' + v.id + '" title="' + c.cost.map(fmt).join(' / ') + '">' + (k === 'small' ? 'Small' : 'Great') + ' +' + fmt(c.cp) + '</button>' : ''; }).join(' ');
     return '<tr><td>' + esc(v.name) + '</td><td class="n num">' + fmt(cpRate(v)) + '</td><td class="n num">' + (th || '—') + '</td><td>' + cel + '</td><td class="n num">' + (slotsTotal(v) - v.slotsUsed) + ' free of ' + slotsTotal(v) + '</td></tr>';
   }).join('') + '</table></div></div>';
   var v = cur(), list = [];
   for (var sl in v.b) { var b = v.b[sl]; if (b.lvl > 0) list.push([b.id, b.lvl, Math.round(BUILD[b.id].cp * Math.pow(1.2, b.lvl)) * SPEED, Math.round(BUILD[b.id].cp * Math.pow(1.2, b.lvl + 1)) * SPEED]); }
   list.sort(function (a, b) { return b[2] - a[2]; });
-  var bl = '<div class="card"><h2>Where ' + esc(v.name) + '\'s culture comes from</h2><p class="muted">Every building produces culture, more at higher levels. Fields produce none. Celebrations add a lump sum.</p><div class="scroll"><table><tr><th>Building</th><th class="n">Level</th><th class="n">CP/day</th><th class="n">At next level</th></tr>' + list.map(function (r) { return '<tr><td>' + esc(BUILD[r[0]].name) + '</td><td class="n">' + r[1] + '</td><td class="n num">' + fmt(r[2]) + '</td><td class="n num">' + (r[1] < BUILD[r[0]].max ? '+' + fmt(r[3] - r[2]) : '—') + '</td></tr>'; }).join('') + '</table></div></div>';
+  var bl = '<div class="card"><h2>Where ' + esc(v.name) + '\'s renown comes from</h2><p class="muted">Every building produces renown, more at higher levels. Fields produce none. Feasts add a lump sum.</p><div class="scroll"><table><tr><th>Building</th><th class="n">Level</th><th class="n">Renown/day</th><th class="n">At next level</th></tr>' + list.map(function (r) { return '<tr><td>' + esc(BUILD[r[0]].name) + '</td><td class="n">' + r[1] + '</td><td class="n num">' + fmt(r[2]) + '</td><td class="n num">' + (r[1] < BUILD[r[0]].max ? '+' + fmt(r[3] - r[2]) : '—') + '</td></tr>'; }).join('') + '</table></div></div>';
   return '<div style="max-width:1080px;margin:0 auto">' + big + '<div class="grid"><div>' + vill + bl + '</div><div>' + steps + '</div></div></div>';
 }
 
@@ -1041,7 +1095,7 @@ function resultLabel(r) {
   if (['attack', 'raid', 'farm'].indexOf(r.kind) >= 0) return r.color === 'g' ? 'Victory' : r.color === 'y' ? 'Victory with losses' : 'Defeat';
   if (r.kind === 'defense') return r.color === 'g' ? 'Defended, no losses' : r.color === 'y' ? 'Defended with losses' : 'Village was raided';
   if (r.kind === 'scout') return r.color === 'r' ? 'Scouts caught' : 'Scouting successful';
-  if (r.kind === 'adventure') return r.color === 'r' ? 'Hero lost' : 'Adventure complete';
+  if (r.kind === 'adventure') return r.color === 'r' ? 'Champion lost' : 'Adventure complete';
   return 'Notice';
 }
 function reportDetail(r) {
@@ -1073,13 +1127,13 @@ function viewReports() {
 }
 function unitTable(side) { return reportSide('', side, 'enemy'); }
 
-// ---------- animal strength and combat simulator ----------
+// ---------- monster strength and combat simulator ----------
 function animalPower(an) {
   var ids = Object.keys(an || {}).filter(function (k) { return an[k] >= 1; });
-  if (!ids.length) return '<p class="ok">No animals: safe to raid.</p>';
+  if (!ids.length) return '<p class="ok">No monsters: safe to raid.</p>';
   var A = 0, DI = 0, DC = 0;
   var rows = ids.map(function (k) { var u = UNIT[k], n = Math.floor(an[k]); A += u.a * n; DI += u.di * n; DC += u.dc * n; return '<tr><td>' + uIcon(k) + ' ' + esc(u.name) + '</td><td class="n num">' + fmt(n) + '</td><td class="n num">' + u.a + '</td><td class="n num">' + u.di + '</td><td class="n num">' + u.dc + '</td></tr>'; }).join('');
-  return '<div class="scroll"><table class="ptab"><tr><th>Animal</th><th class="n">Count</th><th class="n" title="Attack">' + sym('sword') + '</th><th class="n" title="Defence against infantry">' + sym('shield') + ' inf</th><th class="n" title="Defence against cavalry">' + sym('shield') + ' cav</th></tr>' + rows +
+  return '<div class="scroll"><table class="ptab"><tr><th>Monster</th><th class="n">Count</th><th class="n" title="Attack">' + sym('sword') + '</th><th class="n" title="Defence against infantry">' + sym('shield') + ' inf</th><th class="n" title="Defence against cavalry">' + sym('shield') + ' cav</th></tr>' + rows +
     '<tr class="tot"><td>Total strength</td><td class="n num">' + fmt(sumUnits(an)) + '</td><td class="n num">' + fmt(A) + '</td><td class="n num">' + fmt(DI) + '</td><td class="n num">' + fmt(DC) + '</td></tr></table></div><p class="muted" style="margin:4px 0 0"><small>Attack with infantry against the infantry defence, cavalry against the cavalry defence. Use the simulator to see your losses.</small></p>';
 }
 function simUnits() { return myUnits().filter(function (u) { return u.k !== 'settler'; }); }
@@ -1098,7 +1152,7 @@ function simResultHtml() {
   var lostN = sumUnits(r.attLost), sentN = sumUnits(r.att), pct = sentN ? Math.round(lostN / sentN * 100) : 0;
   var verdict = !r.win ? '<div class="simv bad">You lose' + (r.raid ? ': about ' + pct + '% of your troops die' : ': every unit dies') + '</div>' : lostN ? '<div class="simv mid">You win, losing ' + fmt(lostN) + ' of ' + fmt(sentN) + ' (' + pct + '%)</div>' : '<div class="simv good">You win without losses</div>';
   var h = verdict + (r.known ? '' : '<p class="err">Defenders unknown: scout this target first, the result assumes it is empty.</p>');
-  if (st.hero) h += '<p>' + (r.heroDies ? '<b class="err">Your hero would die</b> (needs ' + r.heroDmg + ' health, has ' + Math.floor(S.hero.health) + ').' : 'Your hero loses about <b>' + r.heroDmg + '</b> health (has ' + Math.floor(S.hero.health) + ').') + '</p>';
+  if (st.hero) h += '<p>' + (r.heroDies ? '<b class="err">Your champion would die</b> (needs ' + r.heroDmg + ' health, has ' + Math.floor(S.hero.health) + ').' : 'Your champion loses about <b>' + r.heroDmg + '</b> health (has ' + Math.floor(S.hero.health) + ').') + '</p>';
   h += '<div class="simsides">' + reportSide('You', { name: v.name, units: r.att, lost: r.attLost, hero: st.hero }, 'mine') + reportSide('Defender', { name: tileLabel(tileAt(st.x, st.y), st.x, st.y), units: r.def, lost: r.defLost }, 'enemy') + '</div>';
   h += '<p class="muted"><small>Attack strength ' + fmt(r.A) + ' against defence ' + fmt(r.D) + (r.wall ? ' (wall level ' + r.wall + ')' : '') + '. Survivors can carry ' + fmt(r.carry) + '. ' + (r.raid ? 'A raid never wipes out the loser completely; a normal attack is all or nothing for the side that loses.' : 'In a normal attack the losing side loses everything.') + '</small></p>';
   var pu = Object.keys(units)[0];
@@ -1110,10 +1164,10 @@ function modalSim() {
   var h = '<h2>Combat simulator</h2><p class="muted">Target: <b>' + esc(tileLabel(t, st.x, st.y)) + '</b> · ' + dist(v.x, v.y, st.x, st.y).toFixed(1) + ' fields from ' + esc(v.name) + '. Nothing is sent; this only predicts the fight.</p>';
   h += '<div class="row" style="margin-bottom:8px"><button class="small' + (st.mode === 'raid' ? '' : ' ghost') + '" data-act="simmode" data-m="raid">Raid</button><button class="small' + (st.mode === 'attack' ? '' : ' ghost') + '" data-act="simmode" data-m="attack">Normal attack</button>' +
     (t && t.t !== 'oasis' ? '<label class="row" style="gap:4px;margin-left:auto">Wall level <input type="number" min="0" max="20" class="simf" data-f="wall" value="' + (st.wall != null ? st.wall : (t.wall || 0)) + '" style="width:4.5em"></label>' : '') + '</div>';
-  if (t && t.t === 'oasis' && !t.owner) h += '<details><summary>Animal strength</summary>' + animalPower(t.an) + '</details>';
+  if (t && t.t === 'oasis' && !t.owner) h += '<details><summary>Monster strength</summary>' + animalPower(t.an) + '</details>';
   h += '<div class="simgrid">' + simUnits().map(function (u) { return '<label class="siminp" title="' + esc(u.name) + '">' + uIcon(u.id, 'ui rt') + '<span>' + esc(u.name) + '<small class="muted"> (' + fmt(Math.floor(v.units[u.id] || 0)) + ' home)</small></span><input type="number" min="0" class="simf" data-u="' + u.id + '" value="' + (st.u[u.id] || '') + '"></label>'; }).join('') + '</div>';
-  h += '<label class="row" style="margin:8px 0"><input type="checkbox" class="simf" data-f="hero"' + (st.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Include the hero (strength ' + fmt(heroStrength()) + ', ' + Math.floor(S.hero.health) + '% health)</label>';
-  h += '<div id="simout">' + simResultHtml() + '</div><div class="row" style="margin-top:8px"><button data-act="simsend">Use these troops in the rally point</button></div>';
+  h += '<label class="row" style="margin:8px 0"><input type="checkbox" class="simf" data-f="hero"' + (st.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Include the champion (strength ' + fmt(heroStrength()) + ', ' + Math.floor(S.hero.health) + '% health)</label>';
+  h += '<div id="simout">' + simResultHtml() + '</div><div class="row" style="margin-top:8px"><button data-act="simsend">Use these troops in the muster field</button></div>';
   return h;
 }
 
@@ -1131,11 +1185,11 @@ function empireBonusCard() {
     '<div class="row" style="margin-top:8px"><button data-act="ebdon">Donate</button><button class="small ghost" style="color:var(--ink)" data-act="ebmax">Fill in everything</button></div></div>';
 }
 function protCard() {
-  if (!isProtected()) return '<div class="card" id="protcard"><h2>Beginner protection</h2><p class="muted">Protection has ended. Villages and Natars can be attacked now.</p></div>';
-  return '<div class="card" id="protcard"><h2>Beginner protection</h2><p>Protected for ' + tm(S.protectionEnd) + '. Until then you can raid oases and go on adventures, but not attack villages or Natars.</p>' +
+  if (!isProtected()) return '<div class="card" id="protcard"><h2>Beginner protection</h2><p class="muted">Protection has ended. Villages and Ashen Host can be attacked now.</p></div>';
+  return '<div class="card" id="protcard"><h2>Beginner protection</h2><p>Protected for ' + tm(S.protectionEnd) + '. Until then you can raid wildlands and go on adventures, but not attack villages or Ashen Host.</p>' +
     (S.protExtended ? '<p class="muted">Already extended once.</p>' : '<button data-act="extprot">Extend by 3 days</button> <small class="muted">One time only.</small>') + msgHtml() + '</div>';
 }
-// ---------- village overview (Travian style) ----------
+// ---------- village overview ----------
 function ovTabs(key, list, cur) { return '<div class="ttabs">' + list.map(function (t) { return '<button class="ttab' + (cur === t[0] ? ' on' : '') + '" data-act="ovtab" data-k="' + key + '" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
 function ovSub(key, list, cur) { return '<div class="ovsub">' + list.map(function (t) { return '<button class="small' + (cur === t[0] ? '' : ' ghost') + '"' + (cur === t[0] ? '' : ' style="color:var(--ink)"') + ' data-act="ovtab" data-k="' + key + '" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>'; }
 function ovName(v) { return '<button class="ovname' + (v.id === UI.vid ? ' on' : '') + '" data-act="ovgo" data-vid="' + v.id + '">' + esc(v.name) + '</button>'; }
@@ -1150,7 +1204,7 @@ function armyPower(v, units) {
   return [Math.round(a), Math.round(di), Math.round(dc)];
 }
 function viewOverview() {
-  var tab = UI.ov || 'overview', h = '<div class="card ovcard"><h2>Village overview</h2>' + ovTabs('ov', [['overview', 'Overview'], ['resources', 'Resources'], ['culture', 'Culture points'], ['troops', 'Troops']], tab);
+  var tab = UI.ov || 'overview', h = '<div class="card ovcard"><h2>Village overview</h2>' + ovTabs('ov', [['overview', 'Overview'], ['resources', 'Resources'], ['culture', 'Renown'], ['troops', 'Troops']], tab);
   var vs = S.villages, dash = '<span class="muted">-</span>', dot = '<span class="muted">•</span>';
   if (tab === 'overview') {
     h += '<div class="scroll"><table class="ovt ovmain"><tr><th>Village</th><th class="c"><span class="lg">Attacks</span><span class="sm">Att.</span></th><th class="c"><span class="lg">Building</span><span class="sm">Bld.</span></th><th class="c"><span class="lg">Troops</span><span class="sm">Trp.</span></th><th class="c"><span class="lg">Merchants</span><span class="sm">Mer.</span></th></tr>' + vs.map(function (v) {
@@ -1167,9 +1221,9 @@ function viewOverview() {
     }).join('') + '</table></div>';
   } else if (tab === 'resources') {
     var sub = UI.ovr || 'res';
-    h += ovSub('ovr', [['res', 'Resources'], ['wh', 'Warehouse'], ['prod', 'Production'], ['cap', 'Capacity']], sub);
+    h += ovSub('ovr', [['res', 'Resources'], ['wh', 'Storehouse'], ['prod', 'Production'], ['cap', 'Capacity']], sub);
     var head = '<th>' + ic(0) + '</th><th>' + ic(1) + '</th><th>' + ic(2) + '</th>';
-    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + (sub === 'cap' ? '<th class="n">Warehouse</th><th class="n">Granary</th>' : sub === 'wh' ? head + '<th>' + sym('clock') + '</th><th>' + ic(3) + '</th><th>' + sym('clock') + '</th>' : head + '<th>' + ic(3) + '</th>') + '</tr>' + vs.map(function (v) {
+    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + (sub === 'cap' ? '<th class="n">Storehouse</th><th class="n">Granary</th>' : sub === 'wh' ? head + '<th>' + sym('clock') + '</th><th>' + ic(3) + '</th><th>' + sym('clock') + '</th>' : head + '<th>' + ic(3) + '</th>') + '</tr>' + vs.map(function (v) {
       var cap = capacity(v), p = production(v), row = '<td>' + ovName(v) + '</td>';
       if (sub === 'res') row += [0, 1, 2, 3].map(function (r) { return '<td class="n num' + (v.res[r] >= cap[r] * 0.95 ? ' err' : '') + '">' + fmt(v.res[r]) + '</td>'; }).join('');
       else if (sub === 'prod') row += [0, 1, 2, 3].map(function (r) { var x = r < 3 ? p.gross[r] : p.net[3]; return '<td class="n num' + (x < 0 ? ' err' : '') + '">' + fmt(x) + '</td>'; }).join('');
@@ -1184,14 +1238,14 @@ function viewOverview() {
     }).join('') + '</table></div>';
   } else if (tab === 'culture') {
     var rate = totalCpRate(), next = CP_NEEDED[villagesAllowed() + 1], eta = next != null && rate > 0 ? S.now + Math.max(0, next - S.cp) / rate * DAY : null;
-    h += '<div class="box" style="margin-bottom:10px"><b>About settlement slots and culture points</b><br><small>To found or conquer more villages you need a settlement slot, unlocked with culture points. You have ' + fmt(S.cp) + ' CP and make ' + fmt(rate) + ' per day.' + (eta ? ' The next slot should unlock on ' + clock(eta) + '.' : '') + '</small></div>';
-    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th><th class="n">CPs/Day</th><th class="c">Celebrations</th><th class="c">Troops</th><th class="c">Slots</th></tr>' + vs.map(function (v) {
+    h += '<div class="box" style="margin-bottom:10px"><b>About settlement slots and renown</b><br><small>To found or conquer more villages you need a settlement slot, unlocked with renown. You have ' + fmt(S.cp) + ' CP and make ' + fmt(rate) + ' per day.' + (eta ? ' The next slot should unlock on ' + clock(eta) + '.' : '') + '</small></div>';
+    h += '<div class="scroll"><table class="ovt"><tr><th>Village</th><th class="n">Renown/day</th><th class="c">Feasts</th><th class="c">Troops</th><th class="c">Slots</th></tr>' + vs.map(function (v) {
       var ex = ''; ['r9', 'r10', 't9', 't10', 'g9', 'g10'].forEach(function (k) { if (v.units[k]) for (var i = 0; i < Math.min(5, v.units[k]); i++) ex += uIcon(k); });
       return '<tr><td>' + ovName(v) + '</td><td class="n num">' + fmt(cpRate(v)) + '</td><td class="c num">' + (v.celebration ? '<b class="ok">' + hms(v.celebration.end - S.now) + '</b>' : dash) + '</td><td class="c">' + (ex || dash) + '</td><td class="c num">' + v.slotsUsed + '/' + slotsTotal(v) + '</td></tr>';
     }).join('') + '</table></div>';
   } else {
     var st = UI.ovt || 'own', units = myUnits();
-    h += ovSub('ovt', [['own', 'Own troops'], ['in', 'Troops in villages'], ['smith', 'Smithy'], ['train', 'Training']], st);
+    h += ovSub('ovt', [['own', 'Own troops'], ['in', 'Troops in villages'], ['smith', 'Forge'], ['train', 'Training']], st);
     if (st === 'own') {
       var sum = {};
       h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + units.map(function (x) { return '<th class="c" title="' + esc(x.name) + '">' + uIcon(x.id) + '</th>'; }).join('') + '</tr>' + vs.map(function (v) {
@@ -1212,7 +1266,7 @@ function viewOverview() {
         return '<tr><td>' + ovName(v) + '</td><td class="c">' + (!has ? dash : v.smithing ? uIcon(v.smithing.uid) + ' ' + hms(v.smithing.end - S.now) : dot) + '</td>' + su.map(function (x) { return '<td class="c num">' + (!researched(v, x.id) ? dash : (v.smith[x.id] || 0)) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</table></div>';
     } else {
-      var lanes = [['barracks', 'Barracks'], ['stable', 'Stable'], ['workshop', 'Workshop'], ['greatBarracks', 'Great Barracks'], ['greatStable', 'Great Stable'], ['residence', 'Residence / Palace']];
+      var lanes = [['barracks', 'Barracks'], ['stable', 'Stables'], ['workshop', 'Siege Yard'], ['greatBarracks', 'Grand Barracks'], ['greatStable', 'Grand Stables'], ['residence', 'Manor / Throne Keep']];
       h += '<div class="scroll"><table class="ovt"><tr><th>Village</th>' + lanes.map(function (l) { return '<th class="c" title="' + l[1] + '">' + ART.building(l[0] === 'residence' ? 'residence' : l[0], 'ovb') + '<br><small>' + l[1] + '</small></th>'; }).join('') + '</tr>' + vs.map(function (v) {
         return '<tr><td>' + ovName(v) + '</td>' + lanes.map(function (l) {
           var lvl = l[0] === 'residence' ? Math.max(bLevel(v, 'residence'), bLevel(v, 'palace')) : bLevel(v, l[0]);
@@ -1233,20 +1287,20 @@ function viewEmpire() {
   var ww = S.villages.filter(function (v) { return v.ww; }).map(function (v) { return esc(v.name) + ': level ' + v.b[41].lvl; }).join(', ');
   var st = S.settings;
   var h = '<div class="card"><h2>' + esc(S.player) + ' of the ' + tribe().name + '</h2><div class="scroll"><table><tr><th>Village</th><th></th><th class="n">Pop.</th><th class="n">' + ic(0) + '</th><th class="n">' + ic(1) + '</th><th class="n">' + ic(2) + '</th><th class="n">' + ic(3) + '</th><th class="n">Troops</th></tr>' + rows + '</table></div>' +
-    '<p>Total population <b>' + fmt(totalPop()) + '</b>. Culture points <b>' + fmt(S.cp) + '</b> (+' + fmt(totalCpRate()) + ' per day)' + (next ? '; village ' + (S.villages.length + 1) + ' needs <b>' + fmt(next) + '</b>' : '') + '.</p></div>';
+    '<p>Total population <b>' + fmt(totalPop()) + '</b>. Renown <b>' + fmt(S.cp) + '</b> (+' + fmt(totalCpRate()) + ' per day)' + (next ? '; village ' + (S.villages.length + 1) + ' needs <b>' + fmt(next) + '</b>' : '') + '.</p></div>';
   h += protCard() + empireBonusCard();
-  h += '<div class="card"><h2>The Natars</h2>' + (S.won ? '<p class="ok">You completed the Wonder of the World on ' + clock(S.won) + '. The realm is yours. You can keep playing.</p>' : '') +
-    (S.endgame ? '<p>The Natars woke on ' + clock(S.endgame.started) + '. Construction plans held: <b>' + S.plans + '</b>. ' + (ww ? 'Wonder: ' + ww + '.' : 'Conquer a Wonder site with a chief to start building.') + '</p>' :
-      '<p>The Natars sleep until your empire reaches <b>' + fmt(st.endgamePop) + '</b> population or day <b>' + st.endgameDays + '</b> of the game (now day ' + Math.floor((Date.now() - S.created) / DAY + 1) + '). Then Wonder sites appear and they start attacking.</p><button class="small red" data-act="askend">Wake them now</button>') + '</div>';
+  h += '<div class="card"><h2>The Ashen Host</h2>' + (S.won ? '<p class="ok">You completed the Dawnspire on ' + clock(S.won) + '. The realm is yours. You can keep playing.</p><button class="small" data-act="victory">View the victory scroll</button>' : '') +
+    (S.endgame ? '<p>The Ashen Host woke on ' + clock(S.endgame.started) + '. Construction plans held: <b>' + S.plans + '</b>. ' + (ww ? 'Dawnspire: ' + ww + '.' : 'Conquer a Dawnspire site with a chief to start building.') + '</p>' :
+      '<p>The Ashen Host sleep until your empire reaches <b>' + fmt(st.endgamePop) + '</b> population or day <b>' + st.endgameDays + '</b> of the game (now day ' + Math.floor((Date.now() - S.created) / DAY + 1) + '). Then Dawnspire sites appear and they start attacking.</p><button class="small red" data-act="askend">Wake them now</button>') + '</div>';
   var gm = S.settings.goldMode;
   h += '<div class="card"><h2>' + coin() + ' Gold</h2><p class="goldbig num">' + (unlimitedGold() ? 'Unlimited' : fmt(S.gold)) + '</p>' +
-    '<p>Gold is earned by playing and can never be bought. <b>Earn it from</b>: every quest step (5 to 30), daily chests (10 to 40), a daily bonus of 10, adventures (sometimes), and 50 for each artefact you capture.</p>' +
-    '<p><b>Spend it on</b>: finishing all constructions in a village right away (' + GOLD_FINISH + ', however long they have left), research and smithy upgrades (' + GOLD_FINISH + ' each). Troop training cannot be sped up, the NPC trader (' + GOLD_NPC + '), +25% production of one resource for 24 hours in all villages (' + GOLD_BONUS + '), waking a captured artefact (' + GOLD_WAKE + ') and rerolling the Artefact of the Fool (' + GOLD_FOOL + ').</p>' +
-    '<div class="row"><label>Gold income <select data-chg="goldmode">' + [[1, 'Normal'], [2, 'Double'], [5, 'Five times'], ['inf', 'Unlimited (sandbox)']].map(function (o) { return '<option value="' + o[0] + '"' + (String(gm) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div></div>';
-  h += '<div class="card"><h2>Settings</h2>' +
-    '<label class="row"><input type="checkbox" data-act="setraids"' + (st.npcRaids ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Natar border raids before the endgame (after your protection ends)</label>' +
-    '<div class="row" style="margin-top:8px"><label>Wake the Natars at population <input type="number" min="200" step="100" data-chg="endpop" value="' + st.endgamePop + '"></label><label>or on day <input type="number" min="3" data-chg="enddays" value="' + st.endgameDays + '"></label></div>' +
-    (S.artReleased ? '' : '<div class="row" style="margin-top:8px"><label>Release artefacts at population <input type="number" min="100" step="100" data-chg="artpop" value="' + st.artPop + '"></label><label>or on day <input type="number" min="1" data-chg="artdays" value="' + st.artDays + '"></label></div>') +
+    '<p>Gold is earned by playing and can never be bought. <b>Earn it from</b>: every quest step (5 to 30), daily chests (10 to 40), a daily bonus of 10, adventures (sometimes), and 50 for each relic you capture.</p>' +
+    '<p><b>Spend it on</b>: finishing all constructions in a village right away (' + GOLD_FINISH + ', however long they have left), research and forge upgrades (' + GOLD_FINISH + ' each). Troop training cannot be sped up, the NPC trader (' + GOLD_NPC + '), +25% production of one resource for 24 hours in all villages (' + GOLD_BONUS + '), waking a captured relic (' + GOLD_WAKE + ') and rerolling the Relic of the Fool (' + GOLD_FOOL + ').</p>' +
+    '<div class="row"><label>Gold income ' + (charter() ? '' : LOCK_ICON) + ' <select data-chg="goldmode"' + (charter() ? '' : ' disabled') + '>' + [[1, 'Normal'], [2, 'Double'], [5, 'Five times'], ['inf', 'Unlimited (sandbox)']].map(function (o) { return '<option value="' + o[0] + '"' + (String(gm) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div></div>';
+  h += '<div class="card"><h2>Realm settings</h2>' + (charter() ? '' : '<p class="muted"><small>' + LOCK_ICON + ' Gold income and endgame timing are unlocked with the <b>Royal Charter</b>, a one-time purchase in the <a href="#" data-act="mstore">Store</a>.</small></p>') +
+    '<label class="row"><input type="checkbox" data-act="setraids"' + (st.npcRaids ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Ashen border raids before the endgame (after your protection ends)</label>' +
+    '<div class="row" style="margin-top:8px"><label>Wake the Ashen Host at population <input type="number" min="200" step="100" data-chg="endpop" value="' + st.endgamePop + '"' + (charter() ? '' : ' disabled') + '></label><label>or on day <input type="number" min="3" data-chg="enddays" value="' + st.endgameDays + '"' + (charter() ? '' : ' disabled') + '></label></div>' +
+    (S.artReleased ? '' : '<div class="row" style="margin-top:8px"><label>Release relics at population <input type="number" min="100" step="100" data-chg="artpop" value="' + st.artPop + '"' + (charter() ? '' : ' disabled') + '></label><label>or on day <input type="number" min="1" data-chg="artdays" value="' + st.artDays + '"' + (charter() ? '' : ' disabled') + '></label></div>') +
     '<h3>Saving</h3><p id="savestate">' + saveText() + '</p><p class="muted">The game also keeps going while this page is closed; everything that happened is worked out when you come back.</p>' +
     '<details><summary>Back up or restore</summary><p><button class="small" data-act="export">Show save code</button> <button class="small ghost" style="color:var(--ink)" data-act="copy">Copy</button></p><textarea id="savebox" aria-label="Save code" placeholder="Paste a save code here to restore it"></textarea><p><button class="small" data-act="import">Load this save code</button></p></details>' +
     '<h3>Start over</h3><button class="red" data-act="asknew">New game</button>' + msgHtml() + '</div>';
@@ -1256,9 +1310,9 @@ function viewEmpire() {
 // ---------- start screen ----------
 var pick = { tribe: 'teutons' };
 function renderStart() {
-  $('top').innerHTML = '<div class="top-in"><div class="brandrow"><span class="brand">Dominion</span><span style="color:#e8f0d8">Solo edition · 3x speed</span></div></div>'; $('bnav').innerHTML = ''; if ($('side')) $('side').innerHTML = '';
-  $('main').innerHTML = '<div class="start"><h1 style="font-size:clamp(32px,6vw,52px);color:#3b5d1e;margin:10px 0 6px">Found your village</h1><p style="max-width:62ch">A single-player realm with the classic rules: 18 resource fields, oases full of animals, abandoned villages to farm, a hero to send on adventures and the Natars waiting for the endgame. It runs in real time at 3x speed and keeps going while you are away. ' + (UI.cloud === 'checking' ? '<b>Checking your account for a saved game…</b>' : '') + '</p>' +
-    '<div class="tribes">' + Object.keys(TRIBES).map(function (k) { var t = TRIBES[k]; return '<button class="tribe' + (pick.tribe === k ? ' on' : '') + '" data-act="pick" data-t="' + k + '"><h3>' + t.name + '</h3><p style="margin:0 0 8px">' + t.blurb + '</p><small class="muted">' + t.units.slice(0, 6).map(function (u) { return u.name; }).join(', ') + '</small></button>'; }).join('') + '</div>' +
+  $('top').innerHTML = '<div class="top-in"><div class="brandrow"><span class="brand">Aldvaren</span><span style="color:#e8f0d8">Age of Crowns · 3x speed</span></div></div>'; $('bnav').innerHTML = ''; if ($('side')) $('side').innerHTML = '';
+  $('main').innerHTML = '<div class="start"><button class="ghost mback" data-act="mopen">‹ Menu</button><h1 style="font-size:clamp(32px,6vw,52px);color:#3b5d1e;margin:10px 0 6px">Found your village</h1><p style="max-width:62ch">Five hundred years after the Old Kings fell, the Ashen Host stirs again in its grey holds and the Crown Relics lie scattered. Grow one village into a kingdom, send your champion on adventures, win back the relics and raise the Dawnspire before the Ash returns. It runs in real time at 3x speed and keeps going while you are away. ' + (UI.cloud === 'checking' ? '<b>Checking your account for a saved game…</b>' : '') + '</p>' +
+    '<div class="tribes">' + Object.keys(TRIBES).map(function (k) { var t = TRIBES[k]; return '<button class="tribe' + (pick.tribe === k ? ' on' : '') + '" data-act="pick" data-t="' + k + '"><h3 style="display:flex;align-items:center;gap:8px">' + ART.emblem(k, 'emb') + t.name + '</h3><p style="margin:0 0 8px">' + t.blurb + '</p><small class="muted">' + t.units.slice(0, 6).map(function (u) { return u.name; }).join(', ') + '</small></button>'; }).join('') + '</div>' +
     '<div class="card"><div class="row"><label>Your name <input id="pname" maxlength="24" value="Commander"></label><label>Village name <input id="vname0" maxlength="30" value="Capital"></label><button data-act="begin"' + (UI.cloud === 'checking' ? ' disabled' : '') + '>Start the game</button></div><p class="muted" style="margin:8px 0 0">Beginner protection lasts ' + PROTECTION_HOURS + ' hours.</p></div></div>';
   $('modal').innerHTML = '';
 }
@@ -1266,7 +1320,11 @@ function renderStart() {
 // ---------- render ----------
 var pending = false;
 function render() {
+  try { document.body.dataset.menu = UI.menu ? '1' : ''; } catch (e) { }
+  if (UI.menu) return renderMenu();
   if (!S) return renderStart();
+  try { document.body.dataset.tribe = S.tribe; } catch (e) { }
+  if (S.won && !S.wonSeen && !UI.modal) { S.wonSeen = true; UI.modal = { kind: 'victory' }; leg().wins = (leg().wins || 0) + 1; saveLocal(); }
   var v = cur();
   renderTop();
   var html;
@@ -1279,6 +1337,7 @@ function render() {
     case 'hero': html = viewHero(); break;
     case 'reports': html = viewReports(); break;
     case 'culture': html = viewCulture(); break;
+    case 'chron': html = viewChronicle(); break;
     case 'arts': html = viewArts(v); break;
     case 'quests': html = viewQuests(v); break;
     case 'overview': html = viewOverview(); break;
@@ -1300,7 +1359,7 @@ function done(why, okMsg) { if (why) flash(why); else flash(okMsg || null, true)
 var cloudTimer = null;
 function soonCloud() { if (!cloud.db) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(function () { saveCloud(); }, 15000); }
 var A = {
-  tab: function (d) { UI.tab = d.tab; UI.modal = null; UI.msg = null; UI.more = false; render(); window.scrollTo(0, 0); },
+  tab: function (d) { if (d.tab === 'menu') return openMenu(); UI.tab = d.tab; UI.modal = null; UI.msg = null; UI.more = false; render(); window.scrollTo(0, 0); },
   more: function () { UI.more = !UI.more; renderMore(); },
   moreclose: function (d, el, ev) { if (ev.target === el) { UI.more = false; renderMore(); } },
   field: function (d) { UI.msg = null; UI.modal = { kind: 'field', i: +d.i }; renderModal(); },
@@ -1309,7 +1368,9 @@ var A = {
   backdrop: function (d, el, ev) { if (ev.target === el) A.close(); },
   up: function (d) { var v = cur(); done(enqueue(v, d.k, +d.s)); },
   newb: function (d) { var v = cur(); var why = enqueue(v, 'b', +d.s, d.id); if (!why) UI.modal = { kind: 'slot', s: +d.s }; done(why); },
-  cancel: function (d) { done(cancelBuild(cur(), +d.q)); },
+  cancel: function (d) { var v = cur(), q = v.queue.find(function (x) { return x.id === +d.q; }); var lost = q ? overflowOf(v, q.cost, false) : 0; if (lost > 0 && !d.ok) { UI.modal = { kind: 'confirm', title: 'Storage is full', text: 'Cancelling gives back ' + fmt(q.cost.reduce(function (a, b) { return a + b; }, 0)) + ' resources, but about ' + fmt(lost) + ' do not fit in your storage and will be lost. Cancel anyway?', yes: 'Cancel anyway', act: 'cancelok', q: q.id }; renderModal(); return; } done(cancelBuild(v, +d.q)); },
+  cancelok: function () { var q = UI.modal && UI.modal.q; UI.modal = null; done(cancelBuild(cur(), q)); },
+  marketok: function () { var m = UI.modal; UI.modal = null; if (!m) return; done(sendResources(cur(), vById(m.to), m.amt), 'Merchants are on their way'); },
   trmax: function (d) { var el = $('tr-' + d.u + (d.g ? '-g' : '')); if (el) el.value = d.max; },
   train: function (d) { var g = !!d.g, n = num('tr-' + d.u + (g ? '-g' : '')); done(train(cur(), d.u, n, g), n ? 'Training ' + n + ' ' + UNIT[d.u].name : null); },
   research: function (d) { done(startResearch(cur(), d.u)); },
@@ -1324,12 +1385,12 @@ var A = {
   npcres: function (d) { var v = cur(), e = npcFor(v, researchCost(d.u)); if (e) return done(e); done(startResearch(v, d.u), 'Resources exchanged, research started'); },
   npcsmith: function (d) { var v = cur(), e = npcFor(v, smithCost(d.u, v.smith[d.u] || 0)); if (e) return done(e); done(startSmith(v, d.u), 'Resources exchanged, upgrade started'); },
   smith: function (d) { done(startSmith(cur(), d.u)); },
-  celebrate: function (d) { done(startCelebration(d.vid ? vById(+d.vid) : cur(), d.k), 'Celebration started'); },
-  market: function () { var v = cur(), to = vById(+$('mk-to').value); done(sendResources(v, to, [0, 1, 2, 3].map(function (r) { return num('mk-' + r); })), 'Merchants are on their way'); },
+  celebrate: function (d) { done(startCelebration(d.vid ? vById(+d.vid) : cur(), d.k), 'Feast started'); },
+  market: function (d) { var v = cur(), to = vById(+$('mk-to').value); var amt = [0, 1, 2, 3].map(function (r) { return num('mk-' + r); }); var lost = to && !d.ok ? overflowOf(to, amt, true) : 0; if (lost > 0) { UI.modal = { kind: 'confirm', title: 'Some resources will be lost', text: esc(to.name) + ' cannot store it all. About ' + fmt(lost) + ' resources would be lost when the merchants arrive (storage is nearly full). Send anyway?', yes: 'Send anyway', act: 'marketok', amt: amt, to: to.id }; renderModal(); return; } done(sendResources(v, to, [0, 1, 2, 3].map(function (r) { return num('mk-' + r); })), 'Merchants are on their way'); },
   npceven: function () { var v = cur(), tot = Math.floor(v.res.reduce(function (a, b) { return a + b; }, 0)), cap = capacity(v); var each = Math.floor(tot / 4); [0, 1, 2, 3].forEach(function (r) { $('npc-' + r).value = Math.min(cap[r], r === 3 ? tot - each * 3 : each); }); npcLeft(); },
   npc: function () { var v = cur(); var target = [0, 1, 2, 3].map(function (r) { return num('npc-' + r); }); var have = v.res.reduce(function (a, b) { return a + b; }, 0), want = target.reduce(function (a, b) { return a + b; }, 0); if (want < have && want > have - 3) target[3] += have - want; done(npcTrade(v, target), 'Resources redistributed'); },
   rename: function () { var v = cur(), n = $('vname').value.trim(); if (n) v.name = n.slice(0, 30); done(null, 'Renamed'); },
-  release: function (d) { var t = tileAt(+d.x, +d.y); if (t && t.owner === cur().id) { t.owner = null; t.an = {}; t.res = [0, 0, 0, 0]; t.last = S.now; } done(null, 'Oasis released'); },
+  release: function (d) { var t = tileAt(+d.x, +d.y); if (t && t.owner === cur().id) { t.owner = null; t.an = {}; t.res = [0, 0, 0, 0]; t.last = S.now; } done(null, 'Wildland released'); },
   "switch": function (d) { UI.vid = +d.vid; UI.mx = null; UI.sel = null; UI.tab = UI.tab === 'map' ? 'fields' : UI.tab; render(); },
   incoming: function (d) { UI.vid = +d.vid; UI.tab = 'rally'; render(); },
   tile: function (d) { UI.sel = { x: +d.x, y: +d.y }; UI.msg = null; render(); },
@@ -1425,9 +1486,11 @@ var A = {
   oint: function () { done(useOintment(num('oint')), 'Healed'); },
   cons: function (d) { done(useConsumable(d.k, num('cn-' + d.k) || 1), 'Used ' + CONSUMABLES[d.k].name); },
   eq: function (d) { done(equip(+d.id), 'Equipped'); },
+  victory: function () { UI.modal = { kind: 'victory' }; render(); },
+  learn: function (d) { done(learnSkill(d.id), 'Skill learned'); },
   uneq: function (d) { done(unequip(d.s)); },
   sell: function (d) { var it = S.hero.bag.find(function (x) { return x.id === +d.id; }), g = it ? itemGold(it) : 0; done(sellItem(+d.id), 'Sold for ' + g + ' gold'); },
-  swfill: function () { var m = stashWithdraw(cur(), null), n = m[0] + m[1] + m[2] + m[3]; done(n ? null : 'No room in ' + cur().name, n ? 'Moved ' + fmt(n) + ' into ' + cur().name + (stashTotal() ? '; the rest stays with the hero (storage full)' : '') : null); },
+  swfill: function () { var m = stashWithdraw(cur(), null), n = m[0] + m[1] + m[2] + m[3]; done(n ? null : 'No room in ' + cur().name, n ? 'Moved ' + fmt(n) + ' into ' + cur().name + (stashTotal() ? '; the rest stays with the champion (storage full)' : '') : null); },
   swmove: function () { var m = stashWithdraw(cur(), [0, 1, 2, 3].map(function (r) { return num('sw-' + r); })), n = m[0] + m[1] + m[2] + m[3]; done(n ? null : 'Nothing moved (enter amounts, or storage is full)', n ? 'Moved ' + fmt(n) + ' into ' + cur().name : null); },
   fpreset: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.secs = +d.s; if (fl.auto) scheduleFarm(fl); done(); },
   feuse: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); en.u = {}; en.u[d.u] = +d.n; done(null, 'Troops updated'); },
@@ -1440,24 +1503,24 @@ var A = {
   onever: function (d, el) { UI.onever = el.checked; render(); },
   oempty: function (d, el) { UI.oempty = el.checked; render(); },
   oadd: function (d) { var r = addOases([[+d.x, +d.y]], d.u); done(r.why, r.why ? null : 'Added to ' + r.name); },
-  oaddall: function (d) { var r = addOases(UI.oshown || [], d.u); done(r.why, r.why ? null : 'Added ' + r.n + ' oases to ' + r.name); },
+  oaddall: function (d) { var r = addOases(UI.oshown || [], d.u); done(r.why, r.why ? null : 'Added ' + r.n + ' wildlands to ' + r.name); },
   ebdon: function () { var res = [0, 1, 2, 3].map(function (r) { var el = document.querySelector('.ebin[data-r="' + r + '"]'); return el ? +el.value || 0 : 0; }); var why = ebDonate(cur(), UI.ebk || 'rec', res); if (!why) UI.ebres = null; done(why, 'Donated to ' + EBONUS[UI.ebk || 'rec'].name); },
   ebmax: function () { var v = cur(); UI.ebres = v.res.map(function (x) { return Math.floor(x); }); render(); },
   cfsearch: function () { var o = UI.cf; o.x = Math.round(+$('cfx').value || 0); o.y = Math.round(+$('cfy').value || 0); UI.cfres = findCroppers(o); render(); },
   extprot: function () { done(extendProtection(), 'Beginner protection extended by 3 days'); },
-  revive: function () { done(heroRevive(vById(UI.rvid) || cur()), 'Your hero is being revived'); },
-  reviveNpc: function () { var v = vById(UI.rvid) || cur(), why = npcFor(v, reviveCost(v)); done(why || heroRevive(v), 'Resources exchanged; your hero is being revived'); },
-  adv: function (d) { var a = S.adventures.find(function (x) { return x.id === d.id; }); done(a ? startAdventure(a) : 'That adventure has expired', 'Your hero set out'); },
+  revive: function () { done(heroRevive(vById(UI.rvid) || cur()), 'Your champion is being revived'); },
+  reviveNpc: function () { var v = vById(UI.rvid) || cur(), why = npcFor(v, reviveCost(v)); done(why || heroRevive(v), 'Resources exchanged; your champion is being revived'); },
+  adv: function (d) { var a = S.adventures.find(function (x) { return x.id === d.id; }); done(a ? startAdventure(a) : 'That adventure has expired', 'Your champion set out'); },
   rf: function (d) { UI.rep = d.f; UI.openRep = null; render(); },
   openrep: function (d) { var id = +d.id, r = S.reports.find(function (x) { return x.id === id; }); if (r) r.read = true; UI.openRep = UI.openRep === id ? null : id; render(); },
   readall: function () { S.reports.forEach(function (r) { r.read = true; }); render(); },
   clearrep: function () { var f = UI.rep; S.reports = S.reports.filter(function (r) { if (f === 'all') return r.kind === 'farm'; if (f === 'farm') return r.kind !== 'farm' && !r.farm; if (f === 'battle') return ['attack', 'raid', 'defense', 'scout'].indexOf(r.kind) < 0; return ['info', 'adventure'].indexOf(r.kind) < 0; }); done(); },
   setraids: function (d, el) { S.settings.npcRaids = el.checked; done(null, 'Saved'); },
-  askend: function () { UI.modal = { kind: 'confirm', title: 'Wake the Natars?', text: 'Wonder sites appear right away and the Natars start attacking your villages every 8 to 16 hours. This cannot be undone.', yes: 'Wake them', act: 'doend' }; renderModal(); },
-  doend: function () { UI.modal = null; if (!S.endgame) startEndgame(); done(null, 'The Natars are awake'); },
+  askend: function () { UI.modal = { kind: 'confirm', title: 'Wake the Ashen Host?', text: 'Dawnspire sites appear right away and the Ashen Host start attacking your villages every 8 to 16 hours. This cannot be undone.', yes: 'Wake them', act: 'doend' }; renderModal(); },
+  doend: function () { UI.modal = null; if (!S.endgame) startEndgame(); done(null, 'The Ashen Host are awake'); },
   asknew: function () { UI.modal = { kind: 'confirm', title: 'Start a new game?', text: 'Your current realm will be deleted from this browser and your account. Copy the save code first if you want to keep it.', yes: 'Delete and start over', act: 'donew' }; renderModal(); },
   donew: function () {
-    UI.modal = null; S = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) { }
+    UI.modal = null; S = null; try { localStorage.removeItem(curKey()); } catch (e) { }
     render();
     // wipe the account save, then reload so the new game always starts on the latest version
     Promise.race([wipeCloud(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { try { location.reload(); } catch (e) { } });
@@ -1467,29 +1530,30 @@ var A = {
   finr: function () { done(finishResearch(cur())); },
   fins: function () { done(finishSmith(cur())); },
   bonus: function (d) { done(buyBonus(+d.r), '+25% ' + RES_NAME[+d.r] + ' for 24 more hours'); },
-  wake: function (d) { done(wakeArtifact(+d.id), 'The artefact is awake'); },
+  wake: function (d) { done(wakeArtifact(+d.id), 'The relic is awake'); },
   reroll: function (d) { done(rerollFool(+d.id), 'The Fool shows a new face'); },
   mead: function () { done(startMead(cur()), 'The mead is flowing'); },
   claimq: function (d) { var r = claimQuest(cur(), d.id); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Reward collected' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
   chest: function (d) { var r = claimChest(cur(), +d.c); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Chest opened' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
   qcat: function (d) { UI.qcat = d.c; UI.msg = null; render(); },
-  askart: function () { UI.modal = { kind: 'confirm', title: 'Release the artefacts now?', text: 'The Natars place their artefact treasuries on the map right away, defended according to your current size.', yes: 'Release them', act: 'doart' }; renderModal(); },
-  doart: function () { UI.modal = null; if (!S.artReleased) spawnArtifacts(); done(null, 'Artefacts released'); },
-  "export": function () { $('savebox').value = JSON.stringify(S); },
-  copy: function () { var t = $('savebox'); if (!t.value) t.value = JSON.stringify(S); try { navigator.clipboard.writeText(t.value).then(function () { flash('Copied', true); render(); }, function () { t.select(); }); } catch (e) { t.select(); } },
+  askart: function () { UI.modal = { kind: 'confirm', title: 'Release the relics now?', text: 'The Ashen Host place their relic relic vaults on the map right away, defended according to your current size.', yes: 'Release them', act: 'doart' }; renderModal(); },
+  doart: function () { UI.modal = null; if (!S.artReleased) spawnArtifacts(); done(null, 'Relics released'); },
+  "export": function () { $('savebox').value = saveCode(S); },
+  copy: function () { var t = $('savebox'); if (!t.value) t.value = saveCode(S); try { navigator.clipboard.writeText(t.value).then(function () { flash('Copied', true); render(); }, function () { t.select(); }); } catch (e) { t.select(); } },
   "import": function () {
-    try { var o = JSON.parse($('savebox').value); if (!o || !o.villages || !o.tiles) throw 0; S = o; afterLoad(); saveLocal(); saveCloud(); UI.tab = 'fields'; done(null, 'Save loaded'); }
+    try { var o = readSaveCode($('savebox').value); if (o === 'edited') { done('This save code was changed by hand, so it cannot be loaded'); return; } if (!o || !o.villages || !o.tiles) throw 0; S = o; afterLoad(); saveLocal(); saveCloud(); UI.tab = 'fields'; done(null, 'Save loaded'); }
     catch (e) { done('That is not a valid save code'); }
   },
   pick: function (d) { pick.tribe = d.t; renderStart(); },
   begin: function () {
     newGame(pick.tribe, $('pname').value.trim().slice(0, 24) || 'Commander', $('vname0').value.trim().slice(0, 30) || 'Capital');
-    migrate(); UI.vid = S.villages[0].id; UI.tab = 'fields'; UI.booting = false; saveLocal(); saveCloud(); render();
+    mergeLegacy(loadLegacyLocal()); mergeLegacy(cloud.legacy);
+    migrate(); enforceCharter(); leg().games = (leg().games || 0) + 1; UI.vid = S.villages[0].id; UI.tab = 'fields'; UI.booting = false; saveLocal(); saveCloud(); render();
   }
 };
 function addOases(list, uid) {
   var v = cur(), sel = $('olist'), fl = sel ? S.farmLists.find(function (f) { return f.id === +sel.value; }) : null;
-  if (!fl) { fl = { id: nid(), vid: v.id, name: 'Oases', entries: [], auto: false, secs: 300 }; S.farmLists.push(fl); }
+  if (!fl) { fl = { id: nid(), vid: v.id, name: 'Wildlands', entries: [], auto: false, secs: 300 }; S.farmLists.push(fl); }
   UI.olist = fl.id;
   var n = 0;
   list.forEach(function (c) {
@@ -1504,17 +1568,17 @@ var CHG = {
   opu: function (el) { UI.opu = el.value; render(); },
   ofr: function (el) { UI.ofr = +el.value; render(); },
   restype: function (el) { S.hero.resType = el.value === 'all' ? 'all' : +el.value; done(); },
-  endpop: function (el) { S.settings.endgamePop = Math.max(200, +el.value || 8500); done(null, 'Saved'); },
+  endpop: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.endgamePop = Math.max(200, +el.value || 8500); done(null, 'Saved'); },
   ebk: function (el) { UI.ebk = el.value; render(); },
   cf: function (el) { var o = UI.cf, f = el.dataset.f; if (f === 'min') o.min = +el.value; else if (f === 'unocc') o.unocc = el.checked; else o[f] = el.value; },
   rvid: function (el) { UI.rvid = +el.value; render(); },
   vtype: function (el) { UI.vt = el.value || null; render(); },
   vsort: function (el) { UI.vsort = el.value; render(); },
   vmin: function (el) { UI.vmin = +el.value || 0; render(); },
-  goldmode: function (el) { S.settings.goldMode = el.value === 'inf' ? 'inf' : +el.value; done(null, 'Saved'); },
-  artpop: function (el) { S.settings.artPop = Math.max(100, +el.value || 2000); done(null, 'Saved'); },
-  artdays: function (el) { S.settings.artDays = Math.max(1, +el.value || 10); done(null, 'Saved'); },
-  enddays: function (el) { S.settings.endgameDays = Math.max(3, +el.value || 30); done(null, 'Saved'); }
+  goldmode: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.goldMode = el.value === 'inf' ? 'inf' : +el.value; done(null, 'Saved'); },
+  artpop: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.artPop = Math.max(100, +el.value || 2000); done(null, 'Saved'); },
+  artdays: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.artDays = Math.max(1, +el.value || 10); done(null, 'Saved'); },
+  enddays: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.endgameDays = Math.max(3, +el.value || 30); done(null, 'Saved'); }
 };
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-act]'); if (!el) return;
@@ -1600,14 +1664,14 @@ setInterval(function () {
   var n = advance(Date.now());
   var now = Date.now();
   document.querySelectorAll('.tm').forEach(function (el) { el.textContent = dur(+el.dataset.end - now); });
-  if (n > 0) softRender(); else updateTop();
+  if (UI.menu) { if (n > 0 && UI.menuPage === 'main') softRender(); } else if (n > 0) softRender(); else updateTop();
   if (now - lastLocal > 10000) { lastLocal = now; saveLocal(); }
   if (cloud.db && now - cloud.last > 60000) saveCloud();
 }, 1000);
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-09-11";
+var BUILD_V = '2026-12-10-06';
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
@@ -1622,7 +1686,7 @@ function checkVersion() {
       btn.onclick = function () {
         mark(); saveLocal(); btn.disabled = true; btn.textContent = 'Loading…';
         // refresh the cached game files first, so the reload really gets the new code
-        var files = ['index.html', 'data.js', 'engine.js', 'art.js', 'ui.js'].map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () { }); });
+        var files = ['index.html', 'data.js', 'engine.js', 'art.js', 'meta.js', 'ui.js'].map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () { }); });
         var go = function () { try { location.reload(); } catch (e) { } };
         Promise.race([Promise.all(files.concat([saveCloud()])), new Promise(function (r) { setTimeout(r, 4000); })]).then(go);
       };
@@ -1637,8 +1701,9 @@ setTimeout(checkVersion, 15000); setInterval(checkVersion, 5 * 60000);
 // ---------- boot ----------
 S = loadLocal();
 // one-time reset requested by the player: saves from before this version start over
-if (S && !S.fresh2) { S = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) { } }
+if (S && !S.fresh2) { S = null; try { localStorage.removeItem(curKey()); } catch (e) { } }
 if (S) afterLoad(); else UI.booting = false;
+UI.menu = true; UI.menuPage = 'main'; Object.assign(A, MENU_ACTS); applyPrefs();
 render();
 connectCloud();
 // when hosted on its own (e.g. GitHub Pages) register the offline worker so it installs as an app

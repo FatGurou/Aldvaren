@@ -1,4 +1,4 @@
-// ===== Dominion: solo edition — game engine =====
+// ===== Aldvaren: Age of Crowns — game engine =====
 var S = null;            // the whole game state (saved as JSON)
 var HOUR = 3600000, MIN = 60000, DAY = 24 * HOUR;
 var TICK = 15 * MIN;
@@ -53,9 +53,25 @@ function addEvent(e) {
 function removeEvents(pred) { S.events = S.events.filter(function (e) { return !pred(e); }); }
 
 // ---------- reports ----------
+// ---------- the Chronicle: the kingdom's great moments, told as a saga ----------
+function chron(text, t) {
+  if (!S.chronicle) S.chronicle = [];
+  S.chronicle.unshift({ t: t || S.now, text: text });
+  if (S.chronicle.length > 400) S.chronicle.length = 400;
+}
+function chronFromReport(r) {
+  var m, title = r.title || '';
+  if ((m = /^You founded (.+)$/.exec(title))) chron('Settlers raised the banner of ' + TRIBES[S.tribe].name.replace(/^The /, 'the ') + ' at ' + m[1] + '.');
+  else if ((m = /^Your champion reached level (\d+)$/.exec(title)) && +m[1] % 10 === 0) chron('The champion grew in renown and reached level ' + m[1] + '.');
+  else if (/^Relics have appeared/.test(title)) chron('The Crown Relics of the Old Kings were found in the Ashen relic vaults.');
+  else if (/^The Ashen Host have awakened/.test(title)) chron('The Ashen Host awoke, and the first Dawnspire sites were revealed.');
+  else if ((m = /^Dawnspire reached level (\d+)$/.exec(title)) && +m[1] % 10 === 0) chron('The Dawnspire rose to level ' + m[1] + '.');
+  else if (/^Victory/.test(title)) chron('The Dawnspire was completed. Its light sealed the Ash, and a new age began.');
+}
 function report(r) {
   r.id = nid(); r.t = r.t || S.now; r.read = false;
   S.reports.unshift(r);
+  try { chronFromReport(r); } catch (e) { }
   var farm = 0;
   for (var i = 0; i < S.reports.length; i++) if (S.reports[i].kind === 'farm' && ++farm > 120) { S.reports.splice(i, 1); i--; }
   if (S.reports.length > 300) S.reports.length = 300;
@@ -117,8 +133,8 @@ function rollFool(a) {
 function heldArtifact(v) { return (S.artifacts || []).find(function (a) { return a.vid === v.id; }) || null; }
 function artCaptureBlock(v, a) {
   var need = ART_SIZE[a.size].treasury, have = bLevel(v, 'treasury');
-  if (have < need) return 'the attack must come from a village with a Treasury at level ' + need + ' (' + v.name + ' has ' + have + ')';
-  if (heldArtifact(v)) return v.name + '\'s Treasury already holds an artefact';
+  if (have < need) return 'the attack must come from a village with a Relic Vault at level ' + need + ' (' + v.name + ' has ' + have + ')';
+  if (heldArtifact(v)) return v.name + '\'s Relic Vault already holds an relic';
   return null;
 }
 function spawnArtifacts() {
@@ -131,10 +147,10 @@ function spawnArtifacts() {
     var a = { id: nid(), type: it[0], size: it[1], x: p.x, y: p.y, vid: null, active: null };
     S.artifacts.push(a);
     var n = Math.max(sz.min, Math.round(pop * sz.def));
-    S.tiles[key(p.x, p.y)] = { t: 'art', name: 'Natar Treasury', aid: a.id, pop: 250, wall: it[1] === 'small' ? 10 : 20, cranny: 0,
+    S.tiles[key(p.x, p.y)] = { t: 'art', name: 'Ashen Relic Vault', aid: a.id, pop: 250, wall: it[1] === 'small' ? 10 : 20, cranny: 0,
       units: mixUnits(n, { n1: 0.35, n3: 0.3, n2: 0.1, n6: 0.15, n4: 0.05, n7: 0.05 }), prod: 80, cap: 20000, res: [6000, 6000, 6000, 6000], last: S.now };
   });
-  report({ kind: 'info', color: 'b', title: 'Artefacts have appeared', notes: ['The Natars have hidden ' + S.artifacts.length + ' artefacts in treasuries across the map. See the Artefacts tab.', 'To take one, win a normal attack with your hero alive, sent from a village whose Treasury is level 10 (small) or 20 (large and unique) and still empty.'] });
+  report({ kind: 'info', color: 'b', title: 'Relics have appeared', notes: ['The Ashen Host have hidden ' + S.artifacts.length + ' relics in relic vaults across the map. See the Relics tab.', 'To take one, win a normal attack with your champion alive, sent from a village whose Relic Vault is level 10 (small) or 20 (large and unique) and still empty.'] });
 }
 function population(v) {
   var p = 0;
@@ -157,7 +173,29 @@ function heq(k) { var h = S.hero; if (!h || !h.eq) return 0; for (var s in h.eq)
 function heroStrength() { return 100 + S.hero.pts.str * tribe().heroPerPoint + S.hero.level * 10 + heq('bodyPlate') + heq('leftShield'); }
 function heroSpeed() { var h = heq('horse'); return h ? h + heq('shoeSpurs') + (S.tribe === 'gauls' ? 5 : 0) : 7; }
 // Legends: fixed base heal (10%/day x speed = 30% on 3x); only regeneration items add to it
-function heroRegen() { return 10 + heq('helmRegen') + heq('bodyRegen') + heq('shoeRegen'); }
+// ---------- champion skills ----------
+// skills are the champion's legacy: points and ranks live in S.legacy and carry over to every new game
+function leg() { if (!S.legacy) S.legacy = { earned: 0, skills: {} }; if (!S.legacy.skills) S.legacy.skills = {}; return S.legacy; }
+function sk(id) { return (S && S.legacy && S.legacy.skills && S.legacy.skills[id]) || 0; }
+function skillPtsForLevel(l) { return l >= SKILL_START ? Math.floor((l - SKILL_START) / SKILL_EVERY) + 1 : 0; }
+// add the points this game's champion has reached; returns how many were new
+function legacyCatchUp() { var want = skillPtsForLevel((S.hero && S.hero.level) || 0), got = S.legGot || 0; if (want <= got) return 0; leg().earned += want - got; S.legGot = want; return want - got; }
+function heroHere(v) { return !!(S.hero && S.hero.alive && v && S.hero.vid === v.id); }
+function skillBranchOf(id) { for (var i = 0; i < SKILL_BRANCHES.length; i++) for (var j = 0; j < SKILL_BRANCHES[i].skills.length; j++) if (SKILL_BRANCHES[i].skills[j].id === id) return SKILL_BRANCHES[i]; return null; }
+function skillPointsEarned() { return (S.legacy && S.legacy.earned) || 0; }
+function skillPointsSpent() { var n = 0, s = (S.legacy && S.legacy.skills) || {}; for (var k in s) n += s[k]; return n; }
+function skillPointsFree() { return Math.max(0, skillPointsEarned() - skillPointsSpent()); }
+function branchSpent(b) { var n = 0; b.skills.forEach(function (x) { n += sk(x.id); }); return n; }
+function canLearn(id) {
+  var b = skillBranchOf(id); if (!b) return 'Unknown skill';
+  var def = b.skills.find(function (x) { return x.id === id; });
+  if (sk(id) >= SKILL_MAX) return 'Already at the highest rank';
+  if (skillPointsFree() < 1) return 'No skill points left (one at champion level ' + SKILL_START + ' and every ' + SKILL_EVERY + ' after)';
+  if (def.cap && branchSpent(b) - sk(id) < SKILL_CAP_NEED) return 'Needs ' + SKILL_CAP_NEED + ' points in ' + b.name + ' first';
+  return null;
+}
+function learnSkill(id) { var why = canLearn(id); if (why) return why; leg().skills[id] = sk(id) + 1; return null; }
+function heroRegen() { return 10 + heq('helmRegen') + heq('bodyRegen') + heq('shoeRegen') + 5 * sk('mender'); }
 function heroWeapon() { var it = eqItem('right'); return it && it.k === 'weapon' ? { uid: it.uid, b: ITEMS.weapon.v[it.tier - 1] } : null; }
 function heroUpkeep(vid) { return S.hero && S.hero.alive && S.hero.vid === vid ? 6 : 0; }
 function upkeepOf(units) { var c = 0; for (var k in units) c += (units[k] || 0) * UNIT[k].up; return c; }
@@ -169,7 +207,7 @@ function upkeep(v) {
     var tr = bLevel(v, 'horseTrough');
     if (tr >= 10) { var own = ownedUnits(v); c -= (own.r4 || 0) * (tr >= 10 ? 1 : 0) + (own.r5 || 0) * (tr >= 15 ? 1 : 0) + (own.r6 || 0) * (tr >= 20 ? 1 : 0); }
   }
-  return Math.round(c * artVal('diet', v)) + heroUpkeep(v.id);
+  return Math.round(c * artVal('diet', v) * (1 - 0.03 * sk('provisioner'))) + heroUpkeep(v.id);
 }
 function ownedUnits(v) {
   var all = copy(v.units);
@@ -192,6 +230,7 @@ function production(v) {
   var bb = [bLevel(v, 'sawmill') * 5, bLevel(v, 'brickyard') * 5, bLevel(v, 'ironFoundry') * 5, (bLevel(v, 'grainMill') + bLevel(v, 'bakery')) * 5];
   var p = [];
   for (var r = 0; r < 4; r++) p[r] = base[r] * (1 + (ob[r] + bb[r]) / 100) * SPEED * (bonusOn(r) ? 1.25 : 1);
+  if (heroHere(v) && sk('harvest')) for (var rh = 0; rh < 4; rh++) p[rh] *= 1 + 0.01 * sk('harvest');
   if (S.hero && S.hero.alive && S.hero.vid === v.id) {
     var hp = S.hero.pts.res;
     if (S.hero.resType === 'all') for (var r2 = 0; r2 < 4; r2++) p[r2] += hp * 3 * SPEED;
@@ -203,7 +242,7 @@ function production(v) {
 function cpRate(v) {
   var c = 0;
   for (var s in v.b) { var b = v.b[s], d = BUILD[b.id]; if (b.lvl > 0) c += Math.round(d.cp * Math.pow(1.2, b.lvl)); }
-  return c * SPEED * ebMul('phil');
+  return c * SPEED * ebMul('phil') * (1 + 0.05 * sk('feast'));
 }
 function totalCpRate() { var c = 0; S.villages.forEach(function (v) { c += cpRate(v); }); return c; }
 function villagesAllowed() { var n = 1; while (n + 1 < CP_NEEDED.length && S.cp >= CP_NEEDED[n + 1]) n++; return n; }
@@ -232,7 +271,7 @@ function starve(v) {
     var id = ids[0], need = Math.ceil(-production(v).net[3] / UNIT[id].up);
     var kill = Math.min(v.units[id], Math.max(1, need));
     v.units[id] -= kill; cleanUnits(v.units);
-    report({ kind: 'info', color: 'r', title: v.name + ': ' + kill + ' ' + UNIT[id].name + ' starved', notes: ['Your granary ran empty while crop production was negative.'] });
+    report({ kind: 'info', color: 'r', title: v.name + ': ' + kill + ' ' + UNIT[id].name + ' starved', notes: ['Your granary ran empty while grain production was negative.'] });
   }
 }
 function updateVillage(v, t) {
@@ -255,7 +294,7 @@ function updateAll(t) { S.villages.forEach(function (v) { updateVillage(v, t); }
 
 // remote tiles (oases, abandoned villages, Natars) accumulate resources lazily
 function tileProd(t) {
-  // Travian 3x: 30/h of every resource, the bonus resource 120/h (+25%) or 240/h (+50%)
+  // 3x speed: 30/h of every resource, the bonus resource 120/h (+25%) or 240/h (+50%)
   if (t.t === 'oasis') { var p = [10, 10, 10, 10]; OASIS_TYPES[t.ot].bonus.forEach(function (x) { p[x[0]] = x[1] / 25 * 40; }); return p.map(function (x) { return x * SPEED; }); }
   return [t.prod * SPEED, t.prod * SPEED, t.prod * SPEED, t.prod * SPEED];
 }
@@ -263,7 +302,7 @@ function tileCap(t) { return t.t === 'oasis' ? 3000 : t.cap; }
 function oasisCleared(t) { if (t.t === 'oasis' && !t.cleared && !sumUnits(t.an)) { t.cleared = true; t.last = S.now; } }
 function updateTile(t, now) {
   if (!t.res || t.owner) return;
-  if (t.t === 'oasis' && !t.cleared) { t.last = now; return; } // no production until its first animals are cleared
+  if (t.t === 'oasis' && !t.cleared) { t.last = now; return; } // no production until its first monsters are cleared
   var dt = (now - t.last) / HOUR; if (dt <= 0) return;
   var p = tileProd(t), c = tileCap(t);
   for (var r = 0; r < 4; r++) t.res[r] = Math.min(c, t.res[r] + p[r] * dt);
@@ -283,7 +322,7 @@ function buildTime(v, kind, id, lvl) {
   if (kind === 'f') { var b = FIELD_BASE[id].t; t = lvl <= 10 ? b * Math.pow(1.6, lvl - 1) : b * Math.pow(1.6, 9) * Math.pow(1.3, lvl - 10); }
   else t = BUILD[id].t * Math.pow(BUILD[id].tk, lvl - 1);
   var mb = Math.max(1, bLevel(v, 'main'));
-  return Math.max(5, Math.round(t / SPEED * Math.pow(0.964, mb - 1))) * 1000;
+  return Math.max(5, Math.round(t / SPEED * Math.pow(0.964, mb - 1) * (heroHere(v) ? 1 - 0.02 * sk('builder') : 1))) * 1000;
 }
 function queuedLevels(v, kind, slot) { return v.queue.filter(function (q) { return q.kind === kind && q.slot === slot; }).length; }
 function lane(kind) { return S.tribe === 'romans' ? kind : 'all'; }
@@ -304,7 +343,7 @@ function reqMet(v, id) {
   if (d.capitalOnly && !isCapital(v)) miss.push('capital only');
   if (d.notCapital && isCapital(v)) miss.push('not in the capital');
   if (d.unique && S.villages.some(function (o) { return o !== v && hasBuilding(o, id); })) miss.push('only one per empire');
-  if (d.wwOnly && !v.ww && !(id !== 'wonder' && artHas('storage', v))) miss.push(id === 'wonder' ? 'Wonder village only' : 'Wonder village or a Storage Masterplan artefact');
+  if (d.wwOnly && !v.ww && !(id !== 'wonder' && artHas('storage', v))) miss.push(id === 'wonder' ? 'Dawnspire village only' : 'Dawnspire village or a Storage Masterplan relic');
   if (d.multi && hasBuilding(v, id)) {
     var allMax = true; for (var s in v.b) if (v.b[s].id === id && v.b[s].lvl < d.max) allMax = false;
     if (!allMax) miss.push('the existing one at level ' + d.max);
@@ -318,7 +357,7 @@ function upgradeInfo(v, kind, slot) {
   else { var b = v.b[slot]; if (!b) return { ok: false, why: 'empty' }; cur = b.lvl; id = b.id; max = BUILD[id].max; if (id === 'wonder') max = Math.min(max, wwMax()); }
   var lvl = cur + queuedLevels(v, kind, slot) + 1;
   var res = { lvl: lvl, cost: null, time: 0, ok: true, why: '' };
-  if (lvl > max) { res.ok = false; res.why = id === 'wonder' ? (S.plans < 1 ? 'Needs a construction plan' : !hasTreasury() ? 'Needs a Treasury at level 10' : 'Needs a second construction plan') : 'Maximum level reached'; return res; }
+  if (lvl > max) { res.ok = false; res.why = id === 'wonder' ? (S.plans < 1 ? 'Needs a construction plan' : !hasTreasury() ? 'Needs a Relic Vault at level 10' : 'Needs a second construction plan') : 'Maximum level reached'; return res; }
   res.cost = buildCost(kind, id, lvl); res.time = buildTime(v, kind, id, lvl);
   var cap = capacity(v);
   for (var r = 0; r < 4; r++) if (res.cost[r] > cap[r]) { res.ok = false; res.why = 'Upgrade your ' + (r === 3 ? 'granary' : 'warehouse') + ' first'; return res; }
@@ -359,9 +398,10 @@ function onBuild(e) {
   v.queue = v.queue.filter(function (x) { return x !== q; });
   if (q.kind === 'f') v.f[q.slot] = q.lvl; else if (v.b[q.slot]) v.b[q.slot].lvl = q.lvl;
   stat('levels', 1);
+  if (q.kind === 'b' && v.b[q.slot] && v.b[q.slot].id !== 'wonder') { var bd = BUILD[v.b[q.slot].id]; if (bd && bd.max >= 10 && q.lvl === bd.max) chron('The ' + bd.name + ' of ' + v.name + ' was completed to its full height.'); }
   if (q.kind === 'b' && v.b[q.slot] && v.b[q.slot].id === 'wonder') {
-    report({ kind: 'info', color: 'b', title: 'Wonder of the World reached level ' + q.lvl });
-    if (q.lvl >= 100 && !S.won) { S.won = S.now; report({ kind: 'info', color: 'g', title: 'Victory! Your Wonder of the World is complete.' }); }
+    report({ kind: 'info', color: 'b', title: 'Dawnspire reached level ' + q.lvl });
+    if (q.lvl >= 100 && !S.won) { S.won = S.now; report({ kind: 'info', color: 'g', title: 'Victory! Your Dawnspire is complete.' }); }
     else if (q.lvl % 5 === 0) natarWave(v, q.lvl);
   }
 }
@@ -389,9 +429,9 @@ function startResearch(v, uid) {
 function smithCost(uid, lvl) { return UNIT[uid].cost.map(function (c) { return r5(c * (2.5 + lvl * 1.2) * Math.pow(1.05, lvl)); }); }
 function smithTime(v, uid, lvl) { return Math.round(UNIT[uid].t * 1.5 * Math.pow(1.12, lvl) / SPEED * Math.pow(0.964, bLevel(v, 'smithy') - 1)) * 1000; }
 function startSmith(v, uid) {
-  if (v.smithing) return 'Smithy is busy';
+  if (v.smithing) return 'Forge is busy';
   var lvl = v.smith[uid] || 0;
-  if (lvl >= bLevel(v, 'smithy')) return 'Upgrade the smithy first';
+  if (lvl >= bLevel(v, 'smithy')) return 'Upgrade the forge first';
   if (!researched(v, uid)) return 'Research it first';
   var c = smithCost(uid, lvl); if (!canAfford(v, c)) return 'Not enough resources';
   pay(v, c);
@@ -429,7 +469,7 @@ function maxTrainable(v, uid, great) {
 function canTrain(v, uid, great) {
   var u = UNIT[uid];
   if (trainBuildingLevel(v, u, great) < 1) return 'Needs ' + BUILD[great ? greatOf(u.b) : u.b].name;
-  if (!researched(v, uid)) return 'Research in the Academy first';
+  if (!researched(v, uid)) return 'Research in the Hall of Lore first';
   return null;
 }
 function trainTime(v, u, great) {
@@ -541,11 +581,11 @@ function travelMs(fx, fy, x, y, sp, ts) {
 function sendTroops(v, x, y, units, type, opt) {
   opt = opt || {};
   units = cleanUnits(copy(units || {}));
-  if (bLevel(v, 'rally') < 1) return 'Build a Rally Point first';
+  if (bLevel(v, 'rally') < 1) return 'Build a Muster Field first';
   for (var id in units) if ((v.units[id] || 0) < units[id]) return 'Not enough ' + UNIT[id].name;
-  for (var id2 in units) if (UNIT[id2].tribe === 'nature') return 'Captured animals cannot leave the village';
+  for (var id2 in units) if (UNIT[id2].tribe === 'nature') return 'Captured monsters cannot leave the village';
   var withHero = !!opt.hero;
-  if (withHero && !heroAt(v.id)) return 'Your hero is not in this village';
+  if (withHero && !heroAt(v.id)) return 'Your champion is not in this village';
   if (!sumUnits(units) && !withHero) return 'Select some troops';
   if (!inMap(x, y)) return 'Outside the map';
   if (x === v.x && y === v.y) return 'That is this village';
@@ -554,7 +594,7 @@ function sendTroops(v, x, y, units, type, opt) {
     var sid = myUnits()[9].id;
     if ((units[sid] || 0) !== 3 || sumUnits(units) !== 3 || withHero) return 'Send exactly 3 settlers';
     if (t) return 'That tile is not an empty valley';
-    if (S.villages.length >= villagesAllowed()) return 'Not enough culture points (' + Math.floor(S.cp) + ' / ' + CP_NEEDED[S.villages.length + 1] + ')';
+    if (S.villages.length >= villagesAllowed()) return 'Not enough renown (' + Math.floor(S.cp) + ' / ' + CP_NEEDED[S.villages.length + 1] + ')';
     if (!canAfford(v, [750, 750, 750, 750])) return 'Settlers need 750 of each resource';
     pay(v, [750, 750, 750, 750]);
   } else if (type === 'reinforce') {
@@ -564,7 +604,7 @@ function sendTroops(v, x, y, units, type, opt) {
   } else {
     if (!t) return 'Nothing to attack there';
     if (t.t === 'village') return 'That is your own village';
-    if (t.t === 'oasis' && t.owner) return 'That oasis is already yours';
+    if (t.t === 'oasis' && t.owner) return 'That wildland is already yours';
     var pb = attackBlocked(t); if (pb) return pb;
     if (type === 'scout') { for (var s in units) if (UNIT[s].k !== 'scout') return 'Scouting uses scouts only'; if (withHero) return 'Scouting uses scouts only'; }
   }
@@ -573,6 +613,7 @@ function sendTroops(v, x, y, units, type, opt) {
   if (withHero) S.hero.status = 'moving';
   var ms = travelMs(v.x, v.y, x, y, slowest(units, withHero) * artVal('boots', v), bLevel(v, 'tournament'));
   if (withHero && type === 'reinforce' && heq('leftPennant')) ms = Math.round(ms / (1 + heq('leftPennant') / 100));
+  if (type === 'raid' && sk('swift')) ms = Math.round(ms / (1 + 0.05 * sk('swift')));
   var arrive = S.now + ms;
   var m = { id: nid(), type: type, owner: 'p', from: v.id, fx: v.x, fy: v.y, x: x, y: y, units: units, hero: withHero, start: S.now, arrive: arrive };
   if (opt.cats) m.cats = opt.cats;
@@ -598,12 +639,12 @@ function sendReturn(m, units, extra) {
   addEvent({ t: arrive, type: 'arrive', mid: r.id });
 }
 function heroSide() {
-  return { str: heroStrength(), bonus: S.hero.pts.off * 0.002, wpn: heroWeapon(), cav: !!heq('horse') };
+  return { str: heroStrength(), bonus: S.hero.pts.off * 0.002 + 0.02 * sk('battleCry'), wpn: heroWeapon(), cav: !!heq('horse') };
 }
-function heroDefSide() { return { str: heroStrength(), bonus: S.hero.pts.def * 0.002, wpn: heroWeapon() }; }
+function heroDefSide() { return { str: heroStrength(), bonus: S.hero.pts.def * 0.002 + 0.02 * sk('shieldWall'), wpn: heroWeapon() }; }
 function meadOn() { return S.tribe === 'teutons' && S.mead && S.mead > S.now && maxBrewery() > 0; }
 function startMead(v) {
-  var lvl = bLevel(v, 'brewery'); if (!lvl) return 'Needs a Brewery';
+  var lvl = bLevel(v, 'brewery'); if (!lvl) return 'Needs a Mead Hall';
   if (meadOn()) return 'A mead festival is already running';
   if (!canAfford(v, MEAD.cost)) return 'Not enough resources';
   pay(v, MEAD.cost);
@@ -622,8 +663,8 @@ function heroHit(frac, reportNotes) {
   var dmg = Math.round(frac * 100);
   if (frac >= 0.9) dmg = 100; else dmg = Math.max(0, dmg - heq('bodyScale'));
   h.health -= dmg;
-  if (h.health <= 0) { h.health = 0; h.alive = false; h.status = 'dead'; reportNotes.push('Your hero fell in battle.'); return false; }
-  if (dmg > 0) reportNotes.push('Your hero lost ' + dmg + ' health.');
+  if (h.health <= 0) { h.health = 0; h.alive = false; h.status = 'dead'; reportNotes.push('Your champion fell in battle.'); return false; }
+  if (dmg > 0) reportNotes.push('Your champion lost ' + dmg + ' health.');
   return true;
 }
 function heroXp(xp) {
@@ -637,7 +678,7 @@ function heroXp(xp) {
       h.pts.str = h.pts.off = h.pts.def = h.pts.res = 100; h.free = 0;
       note = full ? 'Fully healed. All attributes are already at their maximum.' : 'Fully healed, and every attribute is now at its maximum of 100.';
     } else { h.free += 4; note = 'Fully healed. 4 new attribute points to spend.'; }
-    report({ kind: 'info', color: 'b', title: 'Your hero reached level ' + h.level, notes: [note] });
+    report({ kind: 'info', color: 'b', title: 'Your champion reached level ' + h.level, notes: legacyCatchUp() ? [note, 'A new skill point is ready. Spend it in your Profile (main menu); it counts in every game.'] : [note] });
   }
 }
 function xpFor(l) { return 25 * l * (l + 1); }
@@ -677,11 +718,11 @@ function arriveHome(m) {
   if (m.loot) { var cap = capacity(v); for (var r = 0; r < 4; r++) v.res[r] = Math.min(cap[r], v.res[r] + m.loot[r]); if (m.type === 'return' && sumUnits(m.units)) stat('loot', m.loot[0] + m.loot[1] + m.loot[2] + m.loot[3]); }
   if (m.art) {
     var a = S.artifacts.find(function (x) { return x.id === m.art; });
-    if (a) { a.vid = v.id; a.active = S.now + 24 * HOUR / SPEED; if (a.type === 'fool') rollFool(a);
+    if (a) { a.vid = v.id; a.active = S.now + 24 * HOUR / SPEED / (1 + 0.2 * sk('relicSeeker')); if (a.type === 'fool') rollFool(a);
       earnGold(50);
-      report({ kind: 'info', color: 'g', title: 'The ' + artName(a) + ' is in ' + v.name + '\'s Treasury', notes: ['It wakes up in ' + Math.round(24 / SPEED) + ' hours. ' + artEffectText(a) + ' (' + ART_SIZE[a.size].scope + ').'] }); }
+      report({ kind: 'info', color: 'g', title: 'The ' + artName(a) + ' is in ' + v.name + '\'s Relic Vault', notes: ['It wakes up in ' + Math.round(24 / SPEED) + ' hours. ' + artEffectText(a) + ' (' + ART_SIZE[a.size].scope + ').'] }); }
   }
-  if (m.plan) { S.plans++; report({ kind: 'info', color: 'g', title: 'A construction plan reached ' + v.name, notes: ['You now hold ' + S.plans + ' plan' + (S.plans > 1 ? 's' : '') + '. Wonder level cap: ' + wwMax() + '.' + (hasTreasury() ? '' : ' Plans only count once you own a Treasury at level 10.')] }); }
+  if (m.plan) { S.plans++; report({ kind: 'info', color: 'g', title: 'A construction plan reached ' + v.name, notes: ['You now hold ' + S.plans + ' plan' + (S.plans > 1 ? 's' : '') + '. Dawnspire level cap: ' + wwMax() + '.' + (hasTreasury() ? '' : ' Plans only count once you own a Relic Vault at level 10.')] }); }
 }
 function tileDefenders(t) {
   if (t.t === 'oasis') return t.an;
@@ -689,7 +730,7 @@ function tileDefenders(t) {
 }
 function tileLabel(t, x, y) {
   if (!t) return 'Valley (' + x + '|' + y + ')';
-  if (t.t === 'oasis') return (t.owner ? 'Your oasis' : 'Unoccupied oasis') + ' (' + x + '|' + y + ')';
+  if (t.t === 'oasis') return (t.owner ? 'Your wildland' : 'Unoccupied wildland') + ' (' + x + '|' + y + ')';
   if (t.t === 'village') { var v = vById(t.vid); return (v ? v.name : 'Village') + ' (' + x + '|' + y + ')'; }
   return t.name + ' (' + x + '|' + y + ')';
 }
@@ -703,13 +744,13 @@ function attackArrive(m, v, t) {
     return sendReturn(m, m.units, { hero: m.hero });
   }
   updateTile(t, S.now);
-  // hero with cages captures animals without a fight
+  // hero with cages captures monsters without a fight
   if (t.t === 'oasis' && m.hero && m.cages && sumUnits(t.an)) {
-    var caught = {}, left = m.cages;
+    var per = 1 + sk('tamer'), caught = {}, left = m.cages * per;
     var ids = Object.keys(t.an).sort(function (a, b) { return UNIT[b].di - UNIT[a].di; });
     ids.forEach(function (id) { var c = Math.min(left, t.an[id]); if (c > 0) { caught[id] = c; t.an[id] -= c; left -= c; } });
-    cleanUnits(t.an); S.hero.items.cage += left; oasisCleared(t);
-    report({ kind: 'attack', color: 'g', title: 'Your hero caged animals at ' + label, def: [{ name: 'Captured', units: caught, lost: {} }], notes: ['Captured animals will defend ' + (v ? v.name : 'your village') + '.'] });
+    cleanUnits(t.an); S.hero.items.cage += Math.floor(left / per); oasisCleared(t);
+    report({ kind: 'attack', color: 'g', title: 'Your champion caged monsters at ' + label, def: [{ name: 'Captured', units: caught, lost: {} }], notes: ['Captured monsters will defend ' + (v ? v.name : 'your village') + '.'] });
     var back = addUnits(copy(m.units), caught);
     return sendReturn(m, back, { hero: true });
   }
@@ -719,21 +760,25 @@ function attackArrive(m, v, t) {
   var wall = t.wall || 0;
   var natarT = t.t === 'natar' || t.t === 'ww' || t.t === 'plan' || t.t === 'art';
   var res = battle({ units: m.units, smith: v ? v.smith : null, hero: m.hero ? heroSide() : null }, [{ units: defUnits }],
-    { raid: raid, wall: wall, wallBonus: t.tribe ? BUILD[TRIBES[t.tribe].wall].wallBonus : 1.025, baseDef: t.t === 'oasis' ? 0 : 10, attMul: attackMul() * (natarT && m.hero ? 1 + heq('leftHorn') / 100 : 1) });
+    { raid: raid, wall: wall, wallBonus: t.tribe ? BUILD[TRIBES[t.tribe].wall].wallBonus : 1.025, baseDef: t.t === 'oasis' ? 0 : 10, attMul: attackMul() * (natarT && m.hero ? 1 + heq('leftHorn') / 100 : 1) * (natarT ? 1 + 0.05 * sk('ashbane') : 1) });
   var attLost = applyLoss(m.units, res.attLoss);
   var defLost = applyLoss(defUnits, res.defLoss);
   if (t.t === 'oasis') { stat('animals', sumUnits(defLost)); cleanUnits(t.an); oasisCleared(t); }
   var heroAlive = m.hero ? heroHit(res.attLoss, notes) : false;
-  if (t.t === 'oasis' && m.hero && heroAlive && sumUnits(defLost)) {
-    var bounty = animalBounty(defLost); stashAdd([bounty, bounty, bounty, bounty]);
-    notes.push('Your hero collected ' + fmt4(bounty * 4) + ' resources (' + bounty + ' of each) from the defeated animals. They wait in the hero\'s resources.');
+  if (t.t === 'oasis' && !(m.hero && heroAlive) && sumUnits(defLost) && sumUnits(m.units) > 0) { // soldiers without the champion: same bounty into the champion's pouch, no experience
+    var sb = Math.round(animalBounty(defLost) * (1 + 0.05 * sk('scavenger'))); stashAdd([sb, sb, sb, sb]);
+    notes.push('Your soldiers collected ' + fmt4(sb * 4) + ' resources (' + sb + ' of each) from the defeated monsters. They wait in the champion\'s resources.');
   }
-  if (m.hero && heroAlive) heroXp(upkeepOf(defLost));
+  if (t.t === 'oasis' && m.hero && heroAlive && sumUnits(defLost)) {
+    var bounty = Math.round(animalBounty(defLost) * (1 + 0.05 * sk('scavenger'))); stashAdd([bounty, bounty, bounty, bounty]);
+    notes.push('Your champion collected ' + fmt4(bounty * 4) + ' resources (' + bounty + ' of each) from the defeated monsters. They wait in the champion\'s resources.');
+  }
+  if (m.hero && heroAlive) heroXp(Math.round(upkeepOf(defLost) * (1 + 0.1 * sk('veteran'))));
   var survivors = m.units;
   var won = res.win;
   var loot = null, carryCap = 0;
   if (won || raid) {
-    carryCap = carryOf(survivors);
+    carryCap = Math.floor(carryOf(survivors) * (raid ? 1 + 0.05 * sk('plunder') : 1) * (natarT ? 1 + 0.1 * sk('pillage') : 1));
     if (t.res && carryCap > 0) {
       var dip = S.tribe === 'teutons' && m.hero ? 0.8 : 1;
       var hidden = [0, 0, 0, 0].map(function () { return (t.cranny || 0) * dip; });
@@ -746,21 +791,21 @@ function attackArrive(m, v, t) {
   if (won && !raid) {
     var rams = 0, cats = 0, chiefs = 0, chiefId = null;
     for (var id in survivors) { var k = UNIT[id].k; if (k === 'ram') rams += survivors[id]; if (k === 'cat') cats += survivors[id]; if (k === 'chief') { chiefs += survivors[id]; chiefId = id; } }
-    if (rams && t.wall) { var d = demolish(t.wall, t.tribe === 'teutons' ? rams / 5 : rams); if (d.down) notes.push('Rams knocked the wall down ' + d.down + ' level' + (d.down > 1 ? 's' : '') + ' (now ' + d.lvl + ').'); t.wall = d.lvl; }
-    if (cats && t.pop) { var dp = demolish(Math.min(20, Math.round(t.pop / 40)), cats); if (dp.down) { t.pop = Math.max(5, t.pop - dp.down * 25); notes.push('Catapults damaged buildings; population now ' + t.pop + '.'); } }
+    if (rams && t.wall) { var d = demolish(t.wall, (t.tribe === 'teutons' ? rams / 5 : rams) * (1 + 0.05 * sk('siege'))); if (d.down) notes.push('Rams knocked the wall down ' + d.down + ' level' + (d.down > 1 ? 's' : '') + ' (now ' + d.lvl + ').'); t.wall = d.lvl; }
+    if (cats && t.pop) { var dp = demolish(Math.min(20, Math.round(t.pop / 40)), cats * (1 + 0.05 * sk('siege'))); if (dp.down) { t.pop = Math.max(5, t.pop - dp.down * 25); notes.push('Catapults damaged buildings; population now ' + t.pop + '.'); } }
     if (t.t === 'oasis' && m.hero && heroAlive && !sumUnits(t.an)) {
       var free = v ? oasisSlots(v) - oasesOwned(v) : 0;
       var near = v && Math.abs(m.x - v.x) <= 3 && Math.abs(m.y - v.y) <= 3;
-      if (free > 0 && near) { t.owner = v.id; t.res = [0, 0, 0, 0]; notes.push('Your hero annexed this oasis for ' + v.name + '.'); }
-      else if (!near) notes.push('Too far to annex: oases must be within 3 fields of the village.');
-      else notes.push("No free oasis slot: raise the Hero's Mansion to 10, 15 or 20.");
+      if (free > 0 && near) { t.owner = v.id; t.res = [0, 0, 0, 0]; notes.push('Your champion annexed this wildland for ' + v.name + '.'); }
+      else if (!near) notes.push('Too far to annex: wildlands must be within 3 fields of the village.');
+      else notes.push("No free wildland slot: raise the Champion's Hall to 10, 15 or 20.");
     }
     if (t.t === 'art' && t.aid) {
-      var art = S.artifacts.find(function (a) { return a.id === t.aid; }), blk = !m.hero ? 'your hero must lead the attack' : !heroAlive ? 'your hero fell' : artCaptureBlock(v, art);
-      if (blk) notes.push('The artefact stays here: ' + blk + '.');
-      else { t.aid = null; t.name = 'Natar Treasury (looted)'; extra.art = art.id; art.x = null; art.y = null; notes.push('Your hero took the ' + artName(art) + ' and is carrying it home.'); }
+      var art = S.artifacts.find(function (a) { return a.id === t.aid; }), blk = !m.hero ? 'your champion must lead the attack' : !heroAlive ? 'your champion fell' : artCaptureBlock(v, art);
+      if (blk) notes.push('The relic stays here: ' + blk + '.');
+      else { t.aid = null; t.name = 'Ashen Relic Vault (looted)'; extra.art = art.id; art.x = null; art.y = null; notes.push('Your champion took the ' + artName(art) + ' and is carrying it home.'); chron('The champion seized the ' + artName(art) + ' from the Ashen Host.'); }
     }
-    if (t.t === 'plan' && m.hero && heroAlive && t.plan) { t.plan = false; extra.plan = true; notes.push('Your hero seized the construction plan and is carrying it home.'); }
+    if (t.t === 'plan' && m.hero && heroAlive && t.plan) { t.plan = false; extra.plan = true; notes.push('Your champion seized the construction plan and is carrying it home.'); }
     if (chiefs && (t.t === 'inactive' || t.t === 'natar' || t.t === 'ww')) {
       var hit = 0; for (var c = 0; c < chiefs; c++) hit += rint(tribe().loyaltyHit[0], tribe().loyaltyHit[1]);
       if (meadOn()) { hit = Math.round(hit / 2); notes.push('The mead festival halves your chiefs\' persuasion.'); }
@@ -769,7 +814,7 @@ function attackArrive(m, v, t) {
       if (t.loyalty <= 0) {
         var why = conquerBlock(v);
         if (why) notes.push('Could not take the village: ' + why + '.');
-        else { survivors[chiefId]--; cleanUnits(survivors); var nv = conquer(t, m.x, m.y, v); notes.push('You conquered ' + nv.name + '!'); }
+        else { survivors[chiefId]--; cleanUnits(survivors); var nv = conquer(t, m.x, m.y, v); notes.push('You conquered ' + nv.name + '!'); chron(nv.name + ' was won by a chief and swore loyalty to ' + S.player + '.'); }
       }
     }
   }
@@ -781,7 +826,7 @@ function attackArrive(m, v, t) {
   var lostN = sumUnits(attLost);
   if (lostN || (m.hero && !heroAlive)) {
     var defTxt = Object.keys(defBefore).filter(function (k) { return defBefore[k] > 0; }).map(function (k) { return Math.round(defBefore[k]) + ' ' + UNIT[k].name; }).join(', ') || 'no troops';
-    var why = (lostN ? lostN + ' of your ' + sumUnits(attBefore) + ' troops died ' : 'Your hero died ') + (won ? 'winning the fight against ' : 'and lost the fight against ') + defTxt + (wall ? ' behind a level ' + wall + ' wall' : '') + '.';
+    var why = (lostN ? lostN + ' of your ' + sumUnits(attBefore) + ' troops died ' : 'Your champion died ') + (won ? 'winning the fight against ' : 'and lost the fight against ') + defTxt + (wall ? ' behind a level ' + wall + ' wall' : '') + '.';
     if (!won) why += ' The defenders were stronger: send more troops (use Needed in the farm list) or the Simulator first.';
     else if (raid) why += ' A raid always loses some units when the defenders are strong; send more troops so fewer die.';
     notes.unshift('Why: ' + why);
@@ -792,7 +837,7 @@ function attackArrive(m, v, t) {
   report({
     kind: m.fe && color === 'g' ? 'farm' : (raid ? 'raid' : 'attack'), farm: !!m.fe, color: color, title: (v ? v.name : 'Your troops') + (raid ? ' raids ' : ' attacks ') + label + (m.fe && lostN ? ' (farm list, ' + lostN + ' lost)' : ''),
     att: { name: v ? v.name : '', units: attBefore, lost: attLost, hero: m.hero },
-    def: [{ name: t.t === 'oasis' ? 'Oasis animals' : (t.name || 'Defenders'), units: defBefore, lost: defLost }], loot: loot, cap: carryCap, notes: notes
+    def: [{ name: t.t === 'oasis' ? 'Wildland monsters' : (t.name || 'Defenders'), units: defBefore, lost: defLost }], loot: loot, cap: carryCap, notes: notes
   });
   if (m.fe) markFarm(m.fe, color, loot, full, !sumUnits(survivors) && !(m.hero && heroAlive));
   sendReturn(m, survivors, extra);
@@ -821,7 +866,7 @@ function scoutArrive(m, v, t) {
   if (sumUnits(m.units) && t) {
     updateTile(t, S.now);
     if (t.t !== 'oasis') S.intel[key(m.x, m.y)] = { t: S.now, units: copy(defs), wall: t.wall || 0 };
-    if (t.res) notes.push('Resources: ' + t.res.map(function (x, i) { return RES_NAME[i] + ' ' + Math.floor(x); }).join(', ') + (t.cranny ? ' (cranny hides ' + t.cranny + ' each)' : ''));
+    if (t.res) notes.push('Resources: ' + t.res.map(function (x, i) { return RES_NAME[i] + ' ' + Math.floor(x); }).join(', ') + (t.cranny ? ' (hidden cellar hides ' + t.cranny + ' each)' : ''));
     if (t.wall) notes.push('Wall level ' + t.wall);
     if (t.loyalty != null) notes.push('Loyalty ' + Math.round(t.loyalty));
   } else if (!t) notes.push('An empty valley.');
@@ -833,7 +878,7 @@ function scoutArrive(m, v, t) {
 function conquerBlock(v) {
   if (!v) return 'no home village';
   if (slotsTotal(v) - v.slotsUsed <= 0) return 'no free expansion slot in ' + v.name;
-  if (S.villages.length >= villagesAllowed()) return 'not enough culture points';
+  if (S.villages.length >= villagesAllowed()) return 'not enough renown';
   return null;
 }
 function makeVillage(x, y, name, ft) {
@@ -846,7 +891,7 @@ function makeVillage(x, y, name, ft) {
 }
 function conquer(t, x, y, fromV) {
   var lv = Math.min(10, Math.max(1, Math.round((t.pop || 100) / 60)));
-  var v = makeVillage(x, y, t.t === 'ww' ? 'Wonder ' + S.villages.length : 'New village ' + S.villages.length, fieldTypes(valleyDist(x, y), x, y));
+  var v = makeVillage(x, y, t.t === 'ww' ? 'Dawnspire ' + S.villages.length : 'New village ' + S.villages.length, fieldTypes(valleyDist(x, y), x, y));
   for (var i = 0; i < 18; i++) v.f[i] = Math.max(0, lv - rint(0, 2));
   v.b[19] = { id: 'main', lvl: Math.min(15, lv + 2) };
   v.b[20] = { id: 'warehouse', lvl: Math.min(15, lv + 1) };
@@ -862,7 +907,7 @@ function conquer(t, x, y, fromV) {
 function settleArrive(m, v, t) {
   var why = null;
   if (t) why = 'the valley is taken';
-  else if (S.villages.length >= villagesAllowed()) why = 'not enough culture points';
+  else if (S.villages.length >= villagesAllowed()) why = 'not enough renown';
   else if (!v || slotsTotal(v) - v.slotsUsed <= 0) why = 'no free expansion slot';
   if (why) {
     report({ kind: 'info', color: 'r', title: 'Settlers could not found a village', notes: ['Reason: ' + why + '. They are heading home; the 750 of each resource is lost.'] });
@@ -883,7 +928,7 @@ function recallSupport(host, fromVid) {
 
 // ---------- marketplace ----------
 function merchantsTotal(v) { return bLevel(v, 'marketplace'); }
-function merchantCap(v) { return Math.round(tribe().merchantCap * (1 + bLevel(v, 'tradeOffice') * 0.1) * ebMul('com')); }
+function merchantCap(v) { return Math.round(tribe().merchantCap * (1 + bLevel(v, 'tradeOffice') * 0.1) * ebMul('com') * (1 + 0.1 * sk('trader'))); }
 function merchantsBusy(v) { var n = 0; S.moves.forEach(function (m) { if ((m.type === 'trade' || m.type === 'tradeback') && m.from === v.id) n += m.merchants; }); return n; }
 function sendResources(v, target, amounts) {
   amounts = amounts.map(function (a) { return Math.max(0, Math.floor(a || 0)); });
@@ -946,8 +991,8 @@ function npcFor(v, cost, mult) {
 // ---------- empire bonuses (stand-in for alliance bonuses): you fund them yourself ----------
 var EBONUS = {
   rec: { name: 'Recruitment', per: 2, d: function (l) { return 'Troops train ' + l * 2 + '% faster'; } },
-  phil: { name: 'Philosophy', per: 2, d: function (l) { return 'Culture points +' + l * 2 + '%'; } },
-  met: { name: 'Metallurgy', per: 1, d: function (l) { return 'Troop attack and defence +' + l + '%, on top of the Smithy'; } },
+  phil: { name: 'Philosophy', per: 2, d: function (l) { return 'Renown +' + l * 2 + '%'; } },
+  met: { name: 'Metallurgy', per: 1, d: function (l) { return 'Troop attack and defence +' + l + '%, on top of the Forge'; } },
   com: { name: 'Commerce', per: 20, d: function (l) { return 'Merchants carry ' + l * 20 + '% more'; } }
 };
 var EB_COST = [30000, 90000, 240000, 600000, 1400000]; // total donated for levels 1..5
@@ -973,8 +1018,8 @@ function ebDonate(v, k, res) {
 function heroRevive(v) {
   var h = S.hero;
   if (!v) return 'Choose a village';
-  if (h.alive) return 'Your hero is alive';
-  if (h.reviveEnd) return 'Your hero is already being revived';
+  if (h.alive) return 'Your champion is alive';
+  if (h.reviveEnd) return 'Your champion is already being revived';
   var cost = reviveCost(v);
   if (!canAfford(v, cost)) return 'Not enough resources';
   pay(v, cost);
@@ -983,7 +1028,7 @@ function heroRevive(v) {
   return null;
 }
 // grows with level but never above 90% of the village's storage, so a revive is always reachable
-function reviveCost(v) { var l = S.hero.level + 1, cap = v ? capacity(v) : null; return [130, 115, 180, 75].map(function (c, r) { var x = r5(c * (1 + l * 0.6)); return cap ? Math.min(x, r5(cap[r] * 0.9)) : x; }); }
+function reviveCost(v) { var l = S.hero.level + 1, cap = v ? capacity(v) : null; return [130, 115, 180, 75].map(function (c, r) { var x = r5(c * (1 + l * 0.6) * (1 - 0.1 * sk('secondWind'))); return cap ? Math.min(x, r5(cap[r] * 0.9)) : x; }); }
 function reviveTime() { return Math.round(Math.min(24 * HOUR, HOUR + S.hero.level * 0.5 * HOUR) / SPEED); }
 function rollItem(hard) {
   var kinds = Object.keys(ITEMS), k = kinds[rint(0, kinds.length - 1)];
@@ -993,20 +1038,20 @@ function rollItem(hard) {
   return it;
 }
 function itemName(it) {
-  if (it.k === 'horse') return HORSE_NAMES[it.tier];
-  if (it.k === 'weapon') return ITEM_TIER[it.tier] + ' weapon of the ' + (UNIT[it.uid] ? UNIT[it.uid].name : '');
+  if (it.k === 'horse') return ((S && MOUNT_NAMES[S.tribe]) || HORSE_NAMES)[it.tier];
+  if (it.k === 'weapon') { var wn = WEAPONS[it.uid]; return ITEM_TIER[it.tier] + ' ' + (wn ? wn[0] : 'weapon') + ' of the ' + (UNIT[it.uid] ? UNIT[it.uid].name : ''); }
   return ITEM_TIER[it.tier] + ' ' + ITEMS[it.k].name;
 }
 function itemDesc(it) { return ITEMS[it.k].d(ITEMS[it.k].v[it.tier - 1], it); }
 function equip(itemId) {
   var h = S.hero, i = h.bag.findIndex(function (x) { return x.id === itemId; }); if (i < 0) return 'Item not found';
-  if (h.status !== 'home' && h.alive) return 'The hero must be at home to change equipment';
+  if (h.status !== 'home' && h.alive) return 'The champion must be at home to change equipment';
   var it = h.bag[i], slot = ITEMS[it.k].slot;
   h.bag.splice(i, 1);
   if (h.eq[slot]) h.bag.push(h.eq[slot]);
   h.eq[slot] = it; return null;
 }
-function unequip(slot) { var h = S.hero; if (h.status !== 'home' && h.alive) return 'The hero must be at home to change equipment'; if (h.eq[slot]) { h.bag.push(h.eq[slot]); h.eq[slot] = null; } return null; }
+function unequip(slot) { var h = S.hero; if (h.status !== 'home' && h.alive) return 'The champion must be at home to change equipment'; if (h.eq[slot]) { h.bag.push(h.eq[slot]); h.eq[slot] = null; } return null; }
 function itemGold(it) { return [0, 4, 10, 25][it.tier] || 4; }
 function sellItem(itemId) {
   var h = S.hero, i = h.bag.findIndex(function (x) { return x.id === itemId; }); if (i < 0) return 'Item not found';
@@ -1014,10 +1059,10 @@ function sellItem(itemId) {
   earnGold(g);
   h.bag.splice(i, 1); return null;
 }
-// hero resource stash: quest rewards, chests, sold items and animal bounty land here
+// hero resource stash: quest rewards, chests, sold items and monster bounty land here
 function stashAdd(res) { ensureHero(); for (var r = 0; r < 4; r++) S.hero.stash[r] += Math.max(0, Math.floor(res[r] || 0)); }
 function stashTotal() { ensureHero(); return S.hero.stash.reduce(function (a, b) { return a + b; }, 0); }
-// each animal pays out 40 of every resource per crop it eats (a rat 40 each, an elephant 200 each)
+// each monster pays out 40 of every resource per crop it eats (a rat 40 each, an elephant 200 each)
 function animalBounty(lost) { var b = 0; for (var k in lost) b += lost[k] * UNIT[k].up * 40; return b; }
 function fmt4(n) { return Math.floor(n).toLocaleString('en-US'); }
 // move from stash into a village; null amounts = as much as fits
@@ -1036,9 +1081,9 @@ function useConsumable(k, n) {
   var h = S.hero; n = Math.max(1, Math.floor(n || 1));
   if (!(h.items[k] >= 1)) return 'You have none';
   if (k === 'ointment') return useOintment(n);
-  if (k === 'scroll') { n = Math.min(n, h.items.scroll); if (!h.alive) return 'Your hero is dead'; h.items.scroll -= n; heroXp(n * 10); return null; }
-  if (k === 'bucket') { if (h.alive) return 'Your hero is alive'; h.items.bucket--; h.alive = true; h.health = 100; h.status = 'home'; h.reviveEnd = null; removeEvents(function (e) { return e.type === 'revive'; }); return null; }
-  if (k === 'book') { if (h.level >= HERO_MAX_LEVEL) return 'Your hero has mastered every attribute'; h.items.book--; var p = h.pts; h.free += p.str + p.off + p.def + p.res; p.str = p.off = p.def = p.res = 0; return null; }
+  if (k === 'scroll') { n = Math.min(n, h.items.scroll); if (!h.alive) return 'Your champion is dead'; h.items.scroll -= n; heroXp(n * 10); return null; }
+  if (k === 'bucket') { if (h.alive) return 'Your champion is alive'; h.items.bucket--; h.alive = true; h.health = 100; h.status = 'home'; h.reviveEnd = null; removeEvents(function (e) { return e.type === 'revive'; }); return null; }
+  if (k === 'book') { if (h.level >= HERO_MAX_LEVEL && !skillPointsSpent()) return 'Your champion has mastered every attribute'; h.items.book--; var p = h.pts; if (h.level < HERO_MAX_LEVEL) { h.free += p.str + p.off + p.def + p.res; p.str = p.off = p.def = p.res = 0; } leg().skills = {}; return null; }
   return 'Cannot be used directly';
 }
 function useOintment(n) {
@@ -1050,8 +1095,8 @@ function useOintment(n) {
 function spendPoint(attr) { var h = S.hero; if (h.free <= 0) return h.level >= HERO_MAX_LEVEL ? 'Every attribute is at its maximum' : 'No free points'; if (h.pts[attr] >= 100) return 'Maximum'; h.pts[attr]++; h.free--; return null; }
 function startAdventure(adv) {
   var h = S.hero;
-  if (!heroAt(h.vid)) return 'Your hero must be at home';
-  if (h.health < 10) return 'Your hero is too weak';
+  if (!heroAt(h.vid)) return 'Your champion must be at home';
+  if (h.health < 10) return 'Your champion is too weak';
   var v = vById(h.vid);
   var why = sendTroops(v, adv.x, adv.y, {}, 'adventure', { hero: true, adv: adv.id });
   if (why) return why;
@@ -1066,25 +1111,25 @@ function adventureArrive(m) {
   hard = !!(m.adv && String(m.adv).indexOf('h') >= 0);
   var mit = Math.max(0.35, 1 - heroStrength() / 4000);
   var done = h.fixedAdv || 0, early = done < FIXED_ADV.length;
-  // the first ten adventures are gentle, as in Travian (about 1-3 health on the first, rising slowly)
+  // the first ten adventures are gentle (about 1-3 health on the first, rising slowly)
   var dmg = early ? Math.max(1, Math.round(rnd(1 + done * 0.6, 3 + done * 1.3) * (hard ? 1.8 : 1)))
     : Math.max(1, Math.round((hard ? rnd(25, 55) : rnd(6, 22)) * mit) - heq('bodyScale'));
   h.health -= dmg;
   if (h.health <= 0) {
     h.health = 0; h.alive = false; h.status = 'dead';
-    report({ kind: 'adventure', color: 'r', title: 'Your hero died on an adventure', notes: ['Revive the hero from the hero page.'] });
+    report({ kind: 'adventure', color: 'r', title: 'Your champion died on an adventure', notes: ['Revive the champion from the champion page.'] });
     return;
   }
   notes.push('Lost ' + dmg + ' health.');
-  var xp = advXp(hard), mul = heroRewardMul(), sc = function (n) { return Math.max(1, Math.round(n * mul)); };
+  var xp = advXp(hard), mul = heroRewardMul() * (1 + 0.1 * sk('fortune')), sc = function (n) { return Math.max(1, Math.round(n * mul)); };
   var roll = Math.random(), loot = null;
   if (early) {
     var fx = FIXED_ADV[done], hv0 = vById(m.from);
     notes.push('Adventure ' + (done + 1) + ' of the first ' + FIXED_ADV.length + ' (fixed reward).');
     if (fx === 'horse') {
       var horse = { id: nid(), k: 'horse', tier: 1 };
-      if (!h.eq.horse) { h.eq.horse = horse; notes.push('Found a Gelding. Your hero rides home on it: he now travels at ' + (heroSpeed() * TROOP_SPEED) + ' fields per hour.'); }
-      else { h.bag.push(horse); notes.push('Found a Gelding (in the inventory).'); }
+      if (!h.eq.horse) { h.eq.horse = horse; notes.push('Found a ' + itemName(horse) + '. Your champion rides home on it and now travels at ' + (heroSpeed() * TROOP_SPEED) + ' fields per hour.'); }
+      else { h.bag.push(horse); notes.push('Found a ' + itemName(horse) + ' (in the inventory).'); }
     } else if (fx === 'res') {
       loot = [0, 0, 0, 0].map(function () { return sc(rnd(300, 600)); });
     } else if (fx === 'units') {
@@ -1097,7 +1142,7 @@ function adventureArrive(m) {
     else if (fx === 'cages') { var fcg = sc(5); h.items.cage += fcg; notes.push('Found ' + fcg + ' cages.'); }
     else { xp *= 3; notes.push('No loot this time, only a lot of experience.'); }
     h.fixedAdv = done + 1;
-  } else if (Math.random() < (hard ? 0.5 : 0.35)) {
+  } else if (Math.random() < (hard ? 0.5 : 0.35) * (1 + 0.1 * sk('treasure'))) {
     // no auction house in a solo world, so adventures hand out items much more often
     var it = rollItem(hard); h.bag.push(it); notes.push('Found an item: ' + itemName(it) + '.');
   } else if (roll < 0.4) {
@@ -1114,9 +1159,9 @@ function adventureArrive(m) {
     var it = rollItem(hard); h.bag.push(it); notes.push('Found an item: ' + itemName(it) + '.');
   } else { var cons = ['scroll', 'scroll', 'bucket', 'book'][rint(0, 3)], cn = cons === 'scroll' ? rint(2, 6) * (hard ? 2 : 1) : 1; h.items[cons] += cn; notes.push('Found ' + cn + ' ' + CONSUMABLES[cons].name + (cn > 1 ? 's' : '') + '.'); }
   // adventure resources go straight into the hero's pouch
-  if (loot) { stashAdd(loot); notes.push('Found ' + loot.map(function (x) { return x.toLocaleString('en-US'); }).join(' / ') + ' resources. They are in the hero\'s resources.'); }
+  if (loot) { stashAdd(loot); notes.push('Found ' + loot.map(function (x) { return x.toLocaleString('en-US'); }).join(' / ') + ' resources. They are in the champion\'s resources.'); }
   notes.push('+' + xp + ' experience.');
-  report({ kind: 'adventure', color: 'g', title: 'Your hero returns from ' + (hard ? 'a hard' : 'an') + ' adventure', notes: notes, xp: xp, loot: loot });
+  report({ kind: 'adventure', color: 'g', title: 'Your champion returns from ' + (hard ? 'a hard' : 'an') + ' adventure', notes: notes, xp: xp, loot: loot });
   heroXp(xp);
   stat('adventures', 1);
   sendReturn(m, {}, { hero: true });
@@ -1143,7 +1188,7 @@ function extendProtection() {
   if (S.protExtended) return 'Protection can only be extended once';
   S.protExtended = true; S.protectionEnd += 3 * DAY; return null;
 }
-function attackBlocked(t) { return isProtected() && t && /^(inactive|natar|ww|plan|art)$/.test(t.t) ? 'Not during beginner protection: you can only raid oases until it ends' : null; }
+function attackBlocked(t) { return isProtected() && t && /^(inactive|natar|ww|plan|art)$/.test(t.t) ? 'Not during beginner protection: you can only raid wildlands until it ends' : null; }
 function natarArrive(m) {
   var v = vById(m.target); if (!v) return;
   var raid = m.type === 'raid', notes = [];
@@ -1163,25 +1208,25 @@ function natarArrive(m) {
   var attLost = applyLoss(m.units, res.attLoss);
   var defLost = defs.map(function (d) { return applyLoss(d.units, res.defLoss); });
   for (var sid2 in v.support) if (!sumUnits(v.support[sid2])) delete v.support[sid2];
-  if (defs[0].hero) { heroHit(res.defLoss, notes); if (S.hero.alive) heroXp(upkeepOf(attLost)); }
+  if (defs[0].hero) { heroHit(res.defLoss, notes); if (S.hero.alive) heroXp(Math.round(upkeepOf(attLost) * (1 + 0.1 * sk('veteran')))); }
   if (res.win) {
     var surv = m.units, carry = 0, rams = 0, cats = 0;
     for (var id in surv) { carry += 80 * surv[id]; if (UNIT[id].k === 'cat') cats += surv[id]; }
     var hid = crannyCap(v), loot = lootFrom(v.res, [hid, hid, hid, hid], carry);
     for (var r = 0; r < 4; r++) v.res[r] -= loot[r];
-    notes.push('The Natars carried off ' + loot.join(' / ') + '.');
+    notes.push('The Ashen Host carried off ' + loot.join(' / ') + '.');
     if (!raid && cats) {
       var slots = Object.keys(v.b).filter(function (s) { return v.b[s].lvl > 0 && v.b[s].id !== 'rally'; });
       if (slots.length) {
         var s = slots[rint(0, slots.length - 1)], b = v.b[s];
-        if (b.id === 'wonder') { if (cats >= 50) { b.lvl = Math.max(0, b.lvl - 1); notes.push('Ballistae knocked the Wonder down to level ' + b.lvl + '.'); } }
+        if (b.id === 'wonder') { if (cats >= 50) { b.lvl = Math.max(0, b.lvl - 1); notes.push('Ballistae knocked the Dawnspire down to level ' + b.lvl + '.'); } }
         else { var d = demolish(b.lvl, cats / (1 + bLevel(v, 'stonemason') * 0.1) / artVal('architect', v)); if (d.down) { b.lvl = d.lvl; notes.push('Ballistae damaged ' + BUILD[b.id].name + ' (now level ' + b.lvl + ').'); } if (b.lvl === 0 && !BUILD[b.id].fixed && b.id !== 'main') delete v.b[s]; }
       }
     }
   } else notes.push('Your defenders held the village.');
   report({ kind: 'defense', color: res.win ? 'r' : (defLost.some(function (l) { return sumUnits(l); }) ? 'y' : 'g'),
-    title: 'Natars ' + (raid ? 'raided ' : 'attacked ') + v.name + (m.note ? ' — ' + m.note : ''),
-    att: { name: 'Natars', units: attBefore, lost: attLost }, def: defs.map(function (d, i) { return { name: d.name, units: before[i], lost: defLost[i] }; }), notes: notes });
+    title: 'Ashen Host ' + (raid ? 'raided ' : 'attacked ') + v.name + (m.note ? ' — ' + m.note : ''),
+    att: { name: 'Ashen Host', units: attBefore, lost: attLost }, def: defs.map(function (d, i) { return { name: d.name, units: before[i], lost: defLost[i] }; }), notes: notes });
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
 function natarWave(v, lvl) {
@@ -1190,23 +1235,23 @@ function natarWave(v, lvl) {
   var balMul = 1 + 0.5 * Math.floor(lvl / 10), restMul = lvl >= 50 ? 1 + 0.5 * (1 + Math.floor((lvl - 50) / 10)) : 1;
   for (var k in units) units[k] = Math.round(units[k] * (k === 'n8' ? balMul : restMul));
   var total = sumUnits(units);
-  launchNatar(v, units, false, 'Wonder level ' + lvl + ' wave');
-  report({ kind: 'info', color: 'r', title: 'The Natars are sending an army against your Wonder', notes: ['About ' + fmtNum(total) + ' troops, ' + fmtNum(units.n8 || 0) + ' of them Ballistas. Check the rally point for the arrival time.'] });
+  launchNatar(v, units, false, 'Dawnspire level ' + lvl + ' wave');
+  report({ kind: 'info', color: 'r', title: 'The Ashen Host are sending an army against your Dawnspire', notes: ['About ' + fmtNum(total) + ' troops, ' + fmtNum(units.n8 || 0) + ' of them Ballistas. Check the muster field for the arrival time.'] });
 }
 function animalCap(t) {
   var days = (S.now - S.created) / DAY;
   return Math.round(Math.min(220, 18 + days * 6) * (t.ot === 'k50' ? 1.4 : 1));
 }
-// pick one animal for an oasis: weaker kinds are more common; any oasis can rarely get an elephant
+// pick one monster for an oasis: weaker kinds are more common; any oasis can rarely get a mammoth
 function pickAnimal(ot, rng) {
   rng = rng || Math.random;
   if (rng() < 0.01) return 'a10';
   var tbl = OASIS_TYPES[ot].animals;
   return tbl[Math.min(tbl.length - 1, Math.floor(Math.pow(rng(), 1.7) * tbl.length))];
 }
-// animals come back one by one after beginner protection: fast when the oasis is empty, slow when nearly full
+// monsters come back one by one after beginner protection: fast when the oasis is empty, slow when nearly full
 function regenAnimals(t, minutes) {
-  if (S.now < S.created + 3 * DAY) return; // killed animals start coming back on day 3 of the game
+  if (S.now < S.created + 3 * DAY) return; // killed monsters start coming back on day 3 of the game
   var cap = animalCap(t), have = sumUnits(t.an);
   if (have >= cap) return;
   var spawned = 0, left = minutes;
@@ -1238,7 +1283,7 @@ function onTick() {
   var now = S.now;
   ensureDaily();
   S.tickN = (S.tickN || 0) + 1;
-  var regen = S.tickN % 4 === 0; // animals are topped up once an hour (keeps catch-up fast on the big map)
+  var regen = S.tickN % 4 === 0; // monsters are topped up once an hour (keeps catch-up fast on the big map)
   for (var k in S.tiles) {
     var t = S.tiles[k];
     if (regen && t.t === 'oasis' && !t.owner) regenAnimals(t, 4 * TICK / MIN);
@@ -1262,7 +1307,7 @@ function onTick() {
         if (S.endgame) {
           var days = (now - S.endgame.started) / DAY;
           var size = Math.round(Math.max(60, pop * 0.35 * (1 + days / 6)));
-          launchNatar(v, mixUnits(size, { n2: 0.35, n5: 0.3, n6: 0.2, n7: 0.1, n8: 0.05 }), false, 'Natar offensive');
+          launchNatar(v, mixUnits(size, { n2: 0.35, n5: 0.3, n6: 0.2, n7: 0.1, n8: 0.05 }), false, 'Ashen offensive');
         } else {
           launchNatar(v, mixUnits(Math.max(10, Math.round(pop * 0.2)), { n2: 0.6, n5: 0.4 }), true, 'border raid');
         }
@@ -1283,13 +1328,13 @@ function freeSpot(minD, maxD) {
 function startEndgame() {
   var pop = totalPop();
   S.endgame = { started: S.now, plans: false };
-  var names = ['Wonder Site North', 'Wonder Site East', 'Wonder Site South'];
+  var names = ['Dawnspire Site North', 'Dawnspire Site East', 'Dawnspire Site South'];
   names.forEach(function (n) {
     var p = freeSpot(7, 17); if (!p) return;
     S.tiles[key(p.x, p.y)] = { t: 'ww', name: n, pop: 600, wall: 20, loyalty: 100, units: mixUnits(Math.max(1500, pop * 1.5), { n1: 0.4, n3: 0.25, n2: 0.1, n6: 0.15, n7: 0.1 }),
       res: [20000, 20000, 20000, 20000], last: S.now, prod: 300, cap: 100000, cranny: 0 };
   });
-  report({ kind: 'info', color: 'r', title: 'The Natars have awakened', notes: ['Three Wonder of the World sites have appeared on the map. Conquer one with a chief, then build the Wonder to level 100 to win.', 'From now on the Natars will attack your villages. Construction plans appear in two days.'] });
+  report({ kind: 'info', color: 'r', title: 'The Ashen Host have awakened', notes: ['Three Dawnspire sites have appeared on the map. Conquer one with a chief, then build the Dawnspire to level 100 to win.', 'From now on the Ashen Host will attack your villages. Construction plans appear in two days.'] });
 }
 function spawnPlans() {
   S.endgame.plans = true;
@@ -1299,7 +1344,7 @@ function spawnPlans() {
     S.tiles[key(p.x, p.y)] = { t: 'plan', name: 'Plan Fortress ' + (i + 1), plan: true, pop: 300, wall: 10, units: mixUnits(Math.max(800, pop * 0.7), { n1: 0.5, n3: 0.3, n6: 0.2 }),
       res: [5000, 5000, 5000, 5000], last: S.now, prod: 100, cap: 30000, cranny: 0 };
   }
-  report({ kind: 'info', color: 'b', title: 'Construction plans have appeared', notes: ['Three Plan Fortresses are on the map. Win a normal attack with your hero alive to take a plan. One plan allows the Wonder to level 50, two to level 100.'] });
+  report({ kind: 'info', color: 'b', title: 'Construction plans have appeared', notes: ['Three Plan Fortresses are on the map. Win a normal attack with your champion alive to take a plan. One plan allows the Dawnspire to level 50, two to level 100.'] });
 }
 
 // ---------- farm lists ----------
@@ -1395,8 +1440,8 @@ function handle(e) {
     case 'research': var v = vById(e.vid); if (v && v.researching) { v.research.push(v.researching.uid); report({ kind: 'info', color: 'b', title: v.name + ': ' + UNIT[v.researching.uid].name + ' researched' }); v.researching = null; } break;
     case 'smith': var v2 = vById(e.vid); if (v2 && v2.smithing) { v2.smith[v2.smithing.uid] = v2.smithing.lvl; v2.smithing = null; } break;
     case 'meadEnd': if (S.mead && S.mead <= S.now) report({ kind: 'info', color: 'b', title: 'The mead festival is over', notes: ['Your attack bonus has ended.'] }); break;
-    case 'celebration': var v3 = vById(e.vid); if (v3 && v3.celebration) { S.cp += v3.celebration.cp; report({ kind: 'info', color: 'b', title: v3.name + ': celebration finished, +' + v3.celebration.cp + ' culture points' }); v3.celebration = null; } break;
-    case 'revive': if (S.hero.alive) break; S.hero.alive = true; S.hero.health = 100; S.hero.status = 'home'; S.hero.reviveEnd = null; report({ kind: 'info', color: 'g', title: 'Your hero has been revived' }); break;
+    case 'celebration': var v3 = vById(e.vid); if (v3 && v3.celebration) { S.cp += v3.celebration.cp; report({ kind: 'info', color: 'b', title: v3.name + ': feast finished, +' + v3.celebration.cp + ' renown' }); v3.celebration = null; } break;
+    case 'revive': if (S.hero.alive) break; S.hero.alive = true; S.hero.health = 100; S.hero.status = 'home'; S.hero.reviveEnd = null; report({ kind: 'info', color: 'g', title: 'Your champion has been revived' }); break;
     case 'tick': onTick(); break;
     case 'farm': onFarm(e); break;
   }
@@ -1417,8 +1462,8 @@ function advance(T) {
 }
 function startCelebration(v, kind) {
   var c = CELEBRATIONS[kind], th = bLevel(v, 'townhall');
-  if (th < c.th) return 'Needs Town Hall level ' + c.th;
-  if (v.celebration) return 'A celebration is already running';
+  if (th < c.th) return 'Needs Moot Hall level ' + c.th;
+  if (v.celebration) return 'A feast is already running';
   if (!canAfford(v, c.cost)) return 'Not enough resources';
   pay(v, c.cost);
   v.celebration = { kind: kind, cp: c.cp, end: S.now + Math.round(c.hours * HOUR / SPEED * Math.pow(0.964, th - 1)) };
@@ -1464,7 +1509,7 @@ function populateWorld(rng, sx, sy, minR, now) {
     var nx = Math.floor(rng() * side) - MAP_R, ny = Math.floor(rng() * side) - MAP_R, nd = dist(nx, ny, sx, sy);
     if (!outside(nx, ny) || nd < 10 || S.tiles[key(nx, ny)]) continue;
     var idn = nExisting + nn, far = Math.min(1, nd / 60);
-    S.tiles[key(nx, ny)] = { t: 'natar', name: 'Natar Stronghold ' + String.fromCharCode(65 + idn % 26) + (idn >= 26 ? Math.floor(idn / 26) + 1 : ''), pop: 400, wall: 10, cranny: 0, loyalty: 100,
+    S.tiles[key(nx, ny)] = { t: 'natar', name: 'Ashen Stronghold ' + String.fromCharCode(65 + idn % 26) + (idn >= 26 ? Math.floor(idn / 26) + 1 : ''), pop: 400, wall: 10, cranny: 0, loyalty: 100,
       units: mixUnits(Math.round(250 + 900 * far + rng() * 200), { n1: 0.5, n2: 0.2, n3: 0.2, n4: 0.1 }), prod: 120, cap: 40000, res: [8000, 8000, 8000, 8000], last: now };
     nn++;
   }
@@ -1491,18 +1536,23 @@ function newGame(tribeId, playerName, villageName, now) {
   S.mapR = MAP_R;
   addEvent({ t: now + TICK, type: 'tick' });
   spawnAdventure(); spawnAdventure(); spawnAdventure();
-  report({ kind: 'info', color: 'b', title: 'Welcome, ' + S.player, notes: ['Beginner protection lasts ' + PROTECTION_HOURS + ' hours. Build up your fields, explore the map and raid the oases.', 'The game runs in real time at 3x speed and keeps going while the page is closed.'] });
+  report({ kind: 'info', color: 'b', title: 'Welcome, ' + S.player, notes: ['Beginner protection lasts ' + PROTECTION_HOURS + ' hours. Build up your fields, explore the map and raid the wildlands.', 'The game runs in real time at 3x speed and keeps going while the page is closed.'] });
+  S.chronicle = [];
+  chron(S.player + ' of ' + TRIBES[S.tribe].name.replace(/^The /, 'the ') + ' founded ' + vill.name + '. Here begins the chronicle.');
   return S;
 }
 
 if (typeof module !== 'undefined') module.exports = { get S() { return S; }, set S(x) { S = x; } };
 
 function migrate() {
-  if (!S.oasisV2) { // oases start empty and only produce after their first animals are cleared
+  if (!S.oasisV2) { // oases start empty and only produce after their first monsters are cleared
     S.oasisV2 = true;
     for (var ok in S.tiles) { var ot = S.tiles[ok]; if (ot.t !== 'oasis' || ot.owner) continue; if (sumUnits(ot.an || {})) { ot.cleared = false; ot.res = [0, 0, 0, 0]; } else ot.cleared = true; ot.last = S.now; }
   }
   if (!S.stats) S.stats = {};
+  if (S.hero && S.hero.skills) delete S.hero.skills; // old per-game skills (1 point per 5 levels) are replaced by the legacy tree
+  leg(); legacyCatchUp();
+  if (!S.chronicle) S.chronicle = [{ t: S.created || S.now, text: 'Here begins the chronicle of ' + S.player + ' of ' + TRIBES[S.tribe].name.replace(/^The /, 'the ') + '.' }];
   expandWorld();
   if (S.gold == null) S.gold = 100;
   if (!S.bonus) S.bonus = [0, 0, 0, 0];
@@ -1534,44 +1584,44 @@ var QUESTS = [
   { id: 'fields', cat: 'Economy', t: function (n) { return 'All fields to level ' + n; }, steps: [1, 2, 3, 5, 7, 10], val: allFieldsMin, rew: function (i) { return { res: R4([150, 300, 600, 1500, 4000, 12000][i]) }; } },
   { id: 'eachtype', cat: 'Economy', t: function (n) { return 'A field of every resource at level ' + n; }, steps: [2, 5, 8, 10], val: eachTypeAt, rew: function (i) { return { res: R4([200, 900, 3000, 6000][i]) }; } },
   { id: 'prod', cat: 'Economy', t: function (n) { return 'Produce ' + n.toLocaleString('en-US') + ' resources per hour in total'; }, steps: [500, 1500, 4000, 10000, 25000, 60000], val: totalProd, rew: function (i) { return { res: R4([300, 900, 2500, 6000, 15000, 40000][i]) }; } },
-  { id: 'wh', cat: 'Economy', t: function (n) { return 'Warehouse to level ' + n; }, steps: [1, 3, 7, 12, 20], val: function () { return maxB('warehouse'); }, rew: function (i) { return { res: R4([100, 300, 900, 2500, 9000][i]) }; } },
+  { id: 'wh', cat: 'Economy', t: function (n) { return 'Storehouse to level ' + n; }, steps: [1, 3, 7, 12, 20], val: function () { return maxB('warehouse'); }, rew: function (i) { return { res: R4([100, 300, 900, 2500, 9000][i]) }; } },
   { id: 'gr', cat: 'Economy', t: function (n) { return 'Granary to level ' + n; }, steps: [1, 3, 7, 12, 20], val: function () { return maxB('granary'); }, rew: function (i) { return { res: R4([100, 300, 900, 2500, 9000][i]) }; } },
-  { id: 'cranny', cat: 'Economy', t: function (n) { return 'Cranny to level ' + n; }, steps: [1, 5, 10], val: function () { return maxB('cranny'); }, rew: function (i) { return { res: R4([80, 400, 1200][i]) }; } },
+  { id: 'cranny', cat: 'Economy', t: function (n) { return 'Hidden cellar to level ' + n; }, steps: [1, 5, 10], val: function () { return maxB('cranny'); }, rew: function (i) { return { res: R4([80, 400, 1200][i]) }; } },
   { id: 'market', cat: 'Economy', t: function (n) { return 'Marketplace to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('marketplace'); }, rew: function (i) { return { res: R4([300, 2500, 10000][i]) }; } },
   { id: 'mill', cat: 'Economy', t: function (n) { return 'Grain Mill to level ' + n; }, steps: [1, 5], val: function () { return maxB('grainMill'); }, rew: function (i) { return { res: R4([500, 3000][i]) }; } },
   { id: 'pop', cat: 'Economy', t: function (n) { return 'Reach ' + n.toLocaleString('en-US') + ' population'; }, steps: [50, 150, 400, 1000, 2500, 5000], val: totalPop, rew: function (i) { return { res: R4([200, 600, 2000, 6000, 15000, 40000][i]) }; } },
-  { id: 'main', cat: 'Buildings', t: function (n) { return 'Main Building to level ' + n; }, steps: [3, 5, 10, 15, 20], val: function () { return maxB('main'); }, rew: function (i) { return { res: R4([200, 600, 2500, 6000, 15000][i]) }; } },
-  { id: 'rally', cat: 'Buildings', t: function (n) { return 'Rally Point to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('rally'); }, rew: function (i) { return { res: R4([150, 2000, 8000][i]) }; } },
+  { id: 'main', cat: 'Buildings', t: function (n) { return 'Great Hall to level ' + n; }, steps: [3, 5, 10, 15, 20], val: function () { return maxB('main'); }, rew: function (i) { return { res: R4([200, 600, 2500, 6000, 15000][i]) }; } },
+  { id: 'rally', cat: 'Buildings', t: function (n) { return 'Muster Field to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('rally'); }, rew: function (i) { return { res: R4([150, 2000, 8000][i]) }; } },
   { id: 'wall', cat: 'Buildings', t: function (n) { return 'Wall to level ' + n; }, steps: [1, 5, 10, 20], val: wallLvl, rew: function (i) { return { res: R4([150, 800, 3000, 10000][i]) }; } },
-  { id: 'embassy', cat: 'Buildings', t: function () { return 'Build an Embassy'; }, steps: [1], val: function () { return maxB('embassy'); }, rew: function () { return { res: R4(400) }; } },
-  { id: 'resi', cat: 'Buildings', t: function (n) { return 'Residence or Palace to level ' + n; }, steps: [1, 10, 20], val: function () { return Math.max(maxB('residence'), maxB('palace')); }, rew: function (i) { return { res: R4([500, 4000, 15000][i]) }; } },
-  { id: 'th', cat: 'Buildings', t: function (n) { return 'Town Hall to level ' + n; }, steps: [1, 10], val: function () { return maxB('townhall'); }, rew: function (i) { return { res: R4([1500, 8000][i]) }; } },
-  { id: 'treasury', cat: 'Buildings', t: function (n) { return 'Treasury to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('treasury'); }, rew: function (i) { return { res: R4([1500, 6000, 20000][i]) }; } },
+  { id: 'embassy', cat: 'Buildings', t: function () { return 'Build an Envoys\' Hall'; }, steps: [1], val: function () { return maxB('embassy'); }, rew: function () { return { res: R4(400) }; } },
+  { id: 'resi', cat: 'Buildings', t: function (n) { return 'Manor or Throne Keep to level ' + n; }, steps: [1, 10, 20], val: function () { return Math.max(maxB('residence'), maxB('palace')); }, rew: function (i) { return { res: R4([500, 4000, 15000][i]) }; } },
+  { id: 'th', cat: 'Buildings', t: function (n) { return 'Moot Hall to level ' + n; }, steps: [1, 10], val: function () { return maxB('townhall'); }, rew: function (i) { return { res: R4([1500, 8000][i]) }; } },
+  { id: 'treasury', cat: 'Buildings', t: function (n) { return 'Relic Vault to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('treasury'); }, rew: function (i) { return { res: R4([1500, 6000, 20000][i]) }; } },
   { id: 'barracks', cat: 'Military', t: function (n) { return 'Barracks to level ' + n; }, steps: [1, 5, 10, 20], val: function () { return maxB('barracks'); }, rew: function (i) { return { res: R4([250, 1000, 3000, 10000][i]) }; } },
-  { id: 'academy', cat: 'Military', t: function (n) { return 'Academy to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('academy'); }, rew: function (i) { return { res: R4([300, 3000, 10000][i]) }; } },
-  { id: 'stable', cat: 'Military', t: function (n) { return 'Stable to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('stable'); }, rew: function (i) { return { res: R4([600, 4000, 12000][i]) }; } },
-  { id: 'workshop', cat: 'Military', t: function (n) { return 'Workshop to level ' + n; }, steps: [1, 10], val: function () { return maxB('workshop'); }, rew: function (i) { return { res: R4([1500, 6000][i]) }; } },
+  { id: 'academy', cat: 'Military', t: function (n) { return 'Hall of Lore to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('academy'); }, rew: function (i) { return { res: R4([300, 3000, 10000][i]) }; } },
+  { id: 'stable', cat: 'Military', t: function (n) { return 'Stables to level ' + n; }, steps: [1, 10, 20], val: function () { return maxB('stable'); }, rew: function (i) { return { res: R4([600, 4000, 12000][i]) }; } },
+  { id: 'workshop', cat: 'Military', t: function (n) { return 'Siege Yard to level ' + n; }, steps: [1, 10], val: function () { return maxB('workshop'); }, rew: function (i) { return { res: R4([1500, 6000][i]) }; } },
   { id: 'research', cat: 'Military', t: function (n) { return 'Research ' + n + ' troop type' + (n > 1 ? 's' : ''); }, steps: [1, 3, 6, 8], val: function () { var m = 0; S.villages.forEach(function (v) { m = Math.max(m, v.research.length); }); return m; }, rew: function (i) { return { res: R4([300, 1200, 4000, 8000][i]) }; } },
-  { id: 'smith', cat: 'Military', t: function (n) { return 'Upgrade a troop type to smithy level ' + n; }, steps: [1, 5, 10, 20], val: function () { var m = 0; S.villages.forEach(function (v) { for (var k in v.smith) m = Math.max(m, v.smith[k]); }); return m; }, rew: function (i) { return { res: R4([300, 1500, 5000, 15000][i]) }; } },
+  { id: 'smith', cat: 'Military', t: function (n) { return 'Upgrade a troop type to forge level ' + n; }, steps: [1, 5, 10, 20], val: function () { var m = 0; S.villages.forEach(function (v) { for (var k in v.smith) m = Math.max(m, v.smith[k]); }); return m; }, rew: function (i) { return { res: R4([300, 1500, 5000, 15000][i]) }; } },
   { id: 'army', cat: 'Military', t: function (n) { return 'Command an army of ' + n.toLocaleString('en-US') + ' troops'; }, steps: [10, 50, 200, 1000, 5000, 20000], val: armySize, rew: function (i) { return { res: R4([200, 500, 1500, 5000, 15000, 40000][i]) }; } },
   { id: 'raids', cat: 'Military', t: function (n) { return 'Send ' + n.toLocaleString('en-US') + (n > 1 ? ' raids or attacks' : ' raid or attack'); }, steps: [1, 10, 100, 500, 2000, 10000], val: function () { return st('raids'); }, rew: function (i) { return { res: R4([150, 500, 2000, 6000, 15000, 40000][i]) }; } },
   { id: 'loot', cat: 'Military', t: function (n) { return 'Bring home ' + n.toLocaleString('en-US') + ' resources from raids'; }, steps: [1000, 10000, 100000, 500000, 2000000], val: function () { return st('loot'); }, rew: function (i) { return { res: R4([300, 1500, 8000, 25000, 60000][i]) }; } },
-  { id: 'animals', cat: 'Military', t: function (n) { return 'Defeat ' + n.toLocaleString('en-US') + ' oasis animals'; }, steps: [1, 25, 200, 1000], val: function () { return st('animals'); }, rew: function (i) { return { res: R4([200, 1000, 5000, 15000][i]), items: { cage: [2, 5, 10, 20][i] } }; } },
+  { id: 'animals', cat: 'Military', t: function (n) { return 'Defeat ' + n.toLocaleString('en-US') + ' wildland monsters'; }, steps: [1, 25, 200, 1000], val: function () { return st('animals'); }, rew: function (i) { return { res: R4([200, 1000, 5000, 15000][i]), items: { cage: [2, 5, 10, 20][i] } }; } },
   { id: 'scout', cat: 'Military', t: function (n) { return 'Send ' + n + ' scouting mission' + (n > 1 ? 's' : ''); }, steps: [1, 10, 50], val: function () { return st('scouts'); }, rew: function (i) { return { res: R4([200, 1000, 4000][i]) }; } },
-  { id: 'hmansion', cat: 'Hero', t: function (n) { return "Hero's Mansion to level " + n; }, steps: [1, 10, 15, 20], val: function () { return maxB('heroMansion'); }, rew: function (i) { return { res: R4([300, 3000, 6000, 12000][i]) }; } },
-  { id: 'points', cat: 'Hero', t: function () { return 'Spend your hero\'s attribute points'; }, steps: [1], val: function () { var p = S.hero.pts; return p.str + p.off + p.def + p.res > 0 ? 1 : 0; }, rew: function () { return { items: { ointment: 15 }, xp: 20 }; } },
-  { id: 'adv', cat: 'Hero', t: function (n) { return 'Complete ' + n + ' adventure' + (n > 1 ? 's' : ''); }, steps: [1, 5, 20, 50, 100], val: function () { return st('adventures'); }, rew: function (i) { return { res: R4([200, 800, 3000, 8000, 20000][i]), items: { ointment: [10, 20, 40, 60, 100][i] }, item: i >= 2 }; } },
-  { id: 'hlevel', cat: 'Hero', t: function (n) { return 'Hero reaches level ' + n; }, steps: [3, 10, 20, 40], val: function () { return S.hero.level; }, rew: function (i) { return { items: { scroll: [5, 10, 20, 40][i], bucket: i >= 1 ? 1 : 0 }, item: i >= 1 }; } },
-  { id: 'equip', cat: 'Hero', t: function (n) { return 'Equip ' + n + ' item' + (n > 1 ? 's' : ''); }, steps: [1, 3, 6], val: function () { var n = 0; for (var k in S.hero.eq) if (S.hero.eq[k]) n++; return n; }, rew: function (i) { return { res: R4([500, 2000, 8000][i]), items: { book: i === 2 ? 1 : 0 } }; } },
-  { id: 'oasis', cat: 'Hero', t: function (n) { return 'Annex ' + n + ' oas' + (n > 1 ? 'es' : 'is'); }, steps: [1, 3, 6], val: function () { var n = 0; S.villages.forEach(function (v) { n += oasesOwned(v); }); return n; }, rew: function (i) { return { res: R4([1000, 5000, 12000][i]) }; } },
-  { id: 'cp', cat: 'Expansion', t: function (n) { return 'Collect ' + n.toLocaleString('en-US') + ' culture points'; }, steps: [500, 2600, 12900, 46000], val: function () { return Math.floor(S.cp); }, rew: function (i) { return { res: R4([1000, 4000, 12000, 30000][i]) }; } },
+  { id: 'hmansion', cat: 'Champion', t: function (n) { return "Champion's Hall to level " + n; }, steps: [1, 10, 15, 20], val: function () { return maxB('heroMansion'); }, rew: function (i) { return { res: R4([300, 3000, 6000, 12000][i]) }; } },
+  { id: 'points', cat: 'Champion', t: function () { return 'Spend your champion\'s attribute points'; }, steps: [1], val: function () { var p = S.hero.pts; return p.str + p.off + p.def + p.res > 0 ? 1 : 0; }, rew: function () { return { items: { ointment: 15 }, xp: 20 }; } },
+  { id: 'adv', cat: 'Champion', t: function (n) { return 'Complete ' + n + ' adventure' + (n > 1 ? 's' : ''); }, steps: [1, 5, 20, 50, 100], val: function () { return st('adventures'); }, rew: function (i) { return { res: R4([200, 800, 3000, 8000, 20000][i]), items: { ointment: [10, 20, 40, 60, 100][i] }, item: i >= 2 }; } },
+  { id: 'hlevel', cat: 'Champion', t: function (n) { return 'Champion reaches level ' + n; }, steps: [3, 10, 20, 40], val: function () { return S.hero.level; }, rew: function (i) { return { items: { scroll: [5, 10, 20, 40][i], bucket: i >= 1 ? 1 : 0 }, item: i >= 1 }; } },
+  { id: 'equip', cat: 'Champion', t: function (n) { return 'Equip ' + n + ' item' + (n > 1 ? 's' : ''); }, steps: [1, 3, 6], val: function () { var n = 0; for (var k in S.hero.eq) if (S.hero.eq[k]) n++; return n; }, rew: function (i) { return { res: R4([500, 2000, 8000][i]), items: { book: i === 2 ? 1 : 0 } }; } },
+  { id: 'oasis', cat: 'Champion', t: function (n) { return 'Annex ' + n + ' wildland' + (n > 1 ? 's' : ''); }, steps: [1, 3, 6], val: function () { var n = 0; S.villages.forEach(function (v) { n += oasesOwned(v); }); return n; }, rew: function (i) { return { res: R4([1000, 5000, 12000][i]) }; } },
+  { id: 'cp', cat: 'Expansion', t: function (n) { return 'Collect ' + n.toLocaleString('en-US') + ' renown'; }, steps: [500, 2600, 12900, 46000], val: function () { return Math.floor(S.cp); }, rew: function (i) { return { res: R4([1000, 4000, 12000, 30000][i]) }; } },
   { id: 'vill', cat: 'Expansion', t: function (n) { return 'Rule ' + n + ' villages'; }, steps: [2, 3, 5, 8, 12], val: function () { return S.villages.length; }, rew: function (i) { return { res: R4([2000, 5000, 12000, 25000, 50000][i]) }; } },
   { id: 'conquer', cat: 'Expansion', t: function (n) { return 'Conquer ' + n + ' village' + (n > 1 ? 's' : ''); }, steps: [1, 3], val: function () { return st('conquered'); }, rew: function (i) { return { res: R4([8000, 25000][i]) }; } },
   { id: 'farmlist', cat: 'Expansion', t: function (n) { return 'A farm list with ' + n + ' targets'; }, steps: [3, 10, 30], val: function () { var m = 0; S.farmLists.forEach(function (f) { m = Math.max(m, f.entries.length); }); return m; }, rew: function (i) { return { res: R4([300, 1500, 5000][i]) }; } },
   { id: 'autofarm', cat: 'Expansion', t: function () { return 'Turn on auto-send for a farm list'; }, steps: [1], val: function () { return S.farmLists.some(function (f) { return f.auto; }) ? 1 : 0; }, rew: function () { return { res: R4(500) }; } },
-  { id: 'art', cat: 'Expansion', t: function (n) { return 'Hold ' + n + ' artefact' + (n > 1 ? 's' : ''); }, steps: [1, 3], val: function () { return (S.artifacts || []).filter(function (a) { return a.vid; }).length; }, rew: function (i) { return { res: R4([10000, 30000][i]), item: true }; } },
+  { id: 'art', cat: 'Expansion', t: function (n) { return 'Hold ' + n + ' relic' + (n > 1 ? 's' : ''); }, steps: [1, 3], val: function () { return (S.artifacts || []).filter(function (a) { return a.vid; }).length; }, rew: function (i) { return { res: R4([10000, 30000][i]), item: true }; } },
   { id: 'plans', cat: 'Expansion', t: function (n) { return 'Hold ' + n + ' construction plan' + (n > 1 ? 's' : ''); }, steps: [1, 2], val: function () { return S.plans; }, rew: function (i) { return { res: R4([30000, 60000][i]) }; } },
-  { id: 'ww', cat: 'Expansion', t: function (n) { return 'Wonder of the World to level ' + n; }, steps: [1, 25, 50, 75, 100], val: function () { return maxB('wonder'); }, rew: function (i) { return { res: R4([50000, 100000, 150000, 200000, 0][i]) }; } }
+  { id: 'ww', cat: 'Expansion', t: function (n) { return 'Dawnspire to level ' + n; }, steps: [1, 25, 50, 75, 100], val: function () { return maxB('wonder'); }, rew: function (i) { return { res: R4([50000, 100000, 150000, 200000, 0][i]) }; } }
 ];
 // village quests count separately in every village; the rest count once for the empire
 var VILLAGE_Q = {
@@ -1614,7 +1664,7 @@ function claimQuest(v, id) {
   var qs = questState(q, v); if (qs.done || !qs.ready) return 'Not finished yet';
   var notes = giveReward(v, qs.rew);
   S.quests[qKey(q, v)] = qs.i + 1;
-  notes.push(qs.rew.xp + ' hero experience');
+  notes.push(qs.rew.xp + ' champion experience');
   var gq = earnGold(Math.min(30, 5 + qs.i * 5)); notes.push(gq + ' gold');
   return { ok: true, notes: notes };
 }
@@ -1627,7 +1677,7 @@ var DAILY = [
   { k: 'adventures', t: 'Finish 2 adventures', n: 2, p: 15 },
   { k: 'trained', t: 'Train 30 troops', n: 30, p: 15 },
   { k: 'levels', t: 'Finish 6 upgrades', n: 6, p: 15 },
-  { k: 'animals', t: 'Defeat 20 oasis animals', n: 20, p: 10 },
+  { k: 'animals', t: 'Defeat 20 wildland monsters', n: 20, p: 10 },
   { k: 'scouts', t: 'Send a scouting mission', n: 1, p: 5 }
 ];
 var CHESTS = [25, 50, 75, 100];
@@ -1654,7 +1704,7 @@ function claimChest(v, c) {
   if (S.daily.chests.indexOf(c) >= 0) return 'Already opened';
   S.daily.chests.push(c);
   var gc = earnGold(c / 25 * 10);
-  var cr = chestReward(c), nn = giveReward(v, cr); nn.push(gc + ' gold', cr.xp + ' hero experience');
+  var cr = chestReward(c), nn = giveReward(v, cr); nn.push(gc + ' gold', cr.xp + ' champion experience');
   return { ok: true, notes: nn };
 }
 
