@@ -1945,7 +1945,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-10-17";
+var BUILD_V = "2026-12-10-18";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

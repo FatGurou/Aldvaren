@@ -23,9 +23,9 @@ function U(id, name, a, di, dc, sp, cap, cost, up, t, b, k, req) {
 // champ: the people's own champion bonus (never touched by skills)
 var TRIBES = {
   romans: {
-    name: 'The Highmarch', wall: 'cityWall', merchantCap: 650, merchantSpeed: 17, mightPerPoint: 100, loyaltyHit: [22, 28], prodMul: 1.1, forgeMul: 1,
+    name: 'The Highmarch', wall: 'cityWall', merchantCap: 650, merchantSpeed: 17, mightPerPoint: 100, loyaltyHit: [22, 28], prodMul: 1, forgeMul: 1,
     champ: 'might', champText: 'Royal Blood: the champion gains 100 fighting strength per Might point (others gain 80).',
-    blurb: 'The best raiders. Three strong cavalry for attack, infantry to hold the walls. Rich lands (+10% income) but expensive troops. The Stone Rampart gives the most defence (+3.5% a level) but rams break it easily.',
+    blurb: 'The best raiders. Three strong cavalry for attack, infantry to hold the walls. Expensive troops. The Stone Rampart gives the most defence (+3.5% a level) but rams break it easily.',
     units: [
       U('r1', 'Shieldwarden', 55, 45, 40, 6, 45, [120, 100, 150, 40], 1, 1500, 'barracks', 'inf'),
       U('r2', 'Citadel Guard', 20, 70, 60, 5, 20, [115, 135, 165, 60], 1, 1650, 'barracks', 'inf', { academy: 1, smithy: 1 }),
@@ -40,9 +40,9 @@ var TRIBES = {
     ]
   },
   teutons: {
-    name: 'Stoneborn Clans', wall: 'earthWall', merchantCap: 800, merchantSpeed: 13, mightPerPoint: 80, loyaltyHit: [20, 24], prodMul: 0.9, forgeMul: 1.5,
+    name: 'Stoneborn Clans', wall: 'earthWall', merchantCap: 800, merchantSpeed: 13, mightPerPoint: 80, loyaltyHit: [20, 24], prodMul: 1, forgeMul: 1.5,
     champ: 'smith', champText: 'Dwarf-forged: armour, shields and weapons give the champion 20% more. Once their Dawnspire reaches level 80, adventures can also bring Runeforged items.',
-    blurb: 'Dwarven clans. The strongest Forge (every level counts 1.5 times), cheap troops, but poorer lands (-10% income). The Earthen Dyke gives medium defence (+2.5% a level) and is the hardest wall to ram.',
+    blurb: 'Dwarven clans. The strongest Forge (every level counts 1.5 times), cheap troops, but the slowest riders. The Earthen Dyke gives medium defence (+2.5% a level) and is the hardest wall to ram.',
     units: [
       U('t1', 'Cudgeler', 40, 20, 10, 6, 40, [80, 65, 40, 35], 1, 750, 'barracks', 'inf'),
       U('t2', 'Pikeward', 15, 40, 65, 6, 35, [120, 65, 75, 35], 1, 1150, 'barracks', 'inf', { barracks: 3, academy: 1 }),
@@ -57,16 +57,16 @@ var TRIBES = {
     ]
   },
   gauls: {
-    name: 'Eldwood Kin', wall: 'palisade', merchantCap: 600, merchantSpeed: 22, mightPerPoint: 80, loyaltyHit: [20, 25], prodMul: 1.1, forgeMul: 1,
+    name: 'Eldwood Kin', wall: 'palisade', merchantCap: 600, merchantSpeed: 22, mightPerPoint: 80, loyaltyHit: [20, 25], prodMul: 1, forgeMul: 1,
     champ: 'stag', champText: 'Swift Stag: a mounted champion rides 3 fields an hour faster, and reviving costs 10% less.',
-    blurb: 'The elves of the deep woods. The fastest infantry and cavalry, rich lands (+10% income) and strong defence, but only middling attack. The Thornwall gives +3% defence a level.',
+    blurb: 'The elves of the deep woods. The fastest infantry and cavalry, and strong defence, but only middling attack. The Thornwall gives +3% defence a level.',
     units: [
       U('g1', 'Thornguard', 20, 45, 55, 8, 35, [105, 125, 60, 35], 1, 1050, 'barracks', 'inf'),
       U('g2', 'Glade Blade', 60, 35, 25, 8, 45, [140, 150, 180, 60], 1, 1400, 'barracks', 'inf', { academy: 3, smithy: 1 }),
       U('g3', 'Wayfinder', 0, 20, 10, 19, 0, [165, 145, 25, 40], 2, 1350, 'stable', 'scout', { academy: 5, stable: 1 }),
-      U('g4', 'Storm Rider', 140, 20, 30, 20, 70, [320, 400, 210, 60], 2, 2450, 'stable', 'cav', { academy: 5, stable: 3 }),
-      U('g5', 'Grove Warden', 110, 100, 100, 17, 35, [350, 320, 290, 110], 2, 2600, 'stable', 'cav', { academy: 5, stable: 5 }),
-      U('g6', 'Stag Knight', 210, 70, 150, 15, 60, [480, 580, 640, 160], 3, 3150, 'stable', 'cav', { academy: 15, stable: 10 }),
+      U('g4', 'Storm Rider', 140, 20, 30, 19, 70, [320, 400, 210, 60], 2, 2450, 'stable', 'cav', { academy: 5, stable: 3 }),
+      U('g5', 'Grove Warden', 110, 100, 100, 16, 35, [350, 320, 290, 110], 2, 2600, 'stable', 'cav', { academy: 5, stable: 5 }),
+      U('g6', 'Stag Knight', 210, 70, 150, 13, 60, [480, 580, 640, 160], 3, 3150, 'stable', 'cav', { academy: 15, stable: 10 }),
       U('g7', 'Root Ram', 50, 35, 100, 4, 0, [920, 540, 340, 75], 3, 5000, 'workshop', 'ram', { academy: 10, workshop: 1 }),
       U('g8', 'Trebuchet', 70, 50, 10, 3, 0, [950, 1400, 640, 90], 6, 9200, 'workshop', 'cat', { academy: 15, workshop: 10 }),
       U('g9', 'Lorekeeper', 40, 50, 50, 5, 0, [31000, 43000, 30500, 36000], 4, 88000, 'residence', 'chief', { academy: 20, rally: 10 }),

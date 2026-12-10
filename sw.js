@@ -1,5 +1,5 @@
 // Offline support: cache the game files, use the network first so updates arrive.
-var CACHE = 'aldvaren-v22';
+var CACHE = 'aldvaren-v23';
 var FILES = ['./', 'index.html', 'build.json', 'data.js', 'engine.js', 'art.js', 'meta.js', 'ui.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
