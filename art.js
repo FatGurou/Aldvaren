@@ -721,7 +721,7 @@ var ART = (function () {
     g7: { x: 'ram' }, g8: { x: 'tre' }, g9: { x: 'chief', h: 'crown' }, g10: { x: 'settler' },
     n1: { h: 'crest', w: 'spear', s: 1 }, n2: { h: 'horn', w: 'emberblade', s: 1, heavy: 1 }, n3: { h: 'crest', w: 'halberd', s: 1, heavy: 1 },
     n4: { h: 'cap', w: 'none', m: 'horse', bird: 1 }, n5: { h: 'horn', w: 'axe', m: 'wolf' }, n6: { h: 'crest', w: 'lance', m: 'horse', s: 1, heavy: 1, barding: 1 },
-    n7: { x: 'eleph' }, n8: { x: 'ballista' }
+    n7: { x: 'eleph' }, n8: { x: 'ballista' }, n9: { x: 'ram' }
   };
   var UCACHE = {};
   function person(g, ox, oy, tr, sp, mounted) {

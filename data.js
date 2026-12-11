@@ -83,7 +83,8 @@ var NATAR_UNITS = [
   U('n5', 'Dire Wolf Rider', 155, 80, 50, 14, 0, [0, 0, 0, 0], 2, 0, null, 'cav'),
   U('n6', 'Ashen Knight', 170, 140, 80, 12, 0, [0, 0, 0, 0], 3, 0, null, 'cav'),
   U('n7', 'War Mammoth', 250, 120, 150, 5, 0, [0, 0, 0, 0], 4, 0, null, 'cav'),
-  U('n8', 'Ballista', 60, 45, 10, 3, 0, [0, 0, 0, 0], 5, 0, null, 'cat')
+  U('n8', 'Ballista', 60, 45, 10, 3, 0, [0, 0, 0, 0], 5, 0, null, 'cat'),
+  U('n9', 'Cinder Ram', 60, 30, 75, 4, 0, [0, 0, 0, 0], 3, 0, null, 'ram')
 ];
 // wildland monsters: our own numbers. Mixed basic troops with Forge upgrades can clear all of them except the Wyvern.
 var ANIMALS = [
@@ -169,12 +170,14 @@ var VALLEYS = [
   { d: [4, 4, 3, 7], w: 4 }, { d: [3, 4, 4, 7], w: 4 }, { d: [4, 3, 4, 7], w: 4 },
   { d: [3, 3, 3, 9], w: 9 }, { d: [1, 1, 1, 15], w: 4 }
 ];
-// renown needed for village n: 700 x (n-1)^2.1 rounded to 100 (village 2 at 600)
-// #46: renown comes in about 3x faster since build -12 (fields earn renown, steeper building curve), so the needs are 3x too
-var CP_NEEDED = (function () { var a = [0, 0, 1500]; for (var n = 3; n <= 13; n++) a.push(Math.round(2100 * Math.pow(n - 1, 2.1) / 100) * 100); return a; })();
+// renown needed for village n: 540 x (n-1)^2.29 rounded to 100 (village 2 = 500, 3 = 2,600, 4 = 6,700, 10 = 82,700).
+// Scaled for a 3x realm (Efraim, build 2026-12-11-02): renown production stays x SPEED, the needs are a third of a 1x realm.
+var CP_NEEDED = (function () { var a = [0, 0]; for (var n = 2; n <= 13; n++) a.push(Math.round(540 * Math.pow(n - 1, 2.29) / 100) * 100); return a; })();
+// feasts give renown equal to one day of production, capped: small = this village's day (max 500), great = the whole realm's day (max 2,000).
+// Only the Philosophy realm bonus raises a feast (and its cap); Feastmaster and other bonuses do not.
 var CELEBRATIONS = {
-  small: { name: 'Small feast', cost: [5500, 6000, 5000, 2000], hours: 20, cp: 1350, th: 1 },
-  great: { name: 'Great feast', cost: [26000, 30000, 27000, 9000], hours: 54, cp: 5400, th: 10 }
+  small: { name: 'Small feast', cost: [5500, 6000, 5000, 2000], hours: 20, max: 500, from: 'village', th: 1 },
+  great: { name: 'Great feast', cost: [26000, 30000, 27000, 9000], hours: 54, max: 2000, from: 'realm', th: 10 }
 };
 
 // hero items: v = value per tier (1..3)
@@ -242,7 +245,7 @@ var LORE = {
   g4: 'Mounted archers who strike like a summer storm.', g5: 'Keepers of the old groves who heal as they ride.', g6: 'The pride of the Eldwood, lances lowered and antlers high.',
   g7: 'A root-wrapped ram grown, not built.', g8: 'A great counterweight engine made of living wood.', g9: 'They remember every oath ever spoken in the Eldwood.', g10: 'Wanderers who plant a seedling where they settle.',
   n1: 'Grey soldiers who march without rest or song.', n2: 'Their blades still smoulder from the old burning.', n3: 'Hollow helms; no one has seen a face beneath.', n4: 'Ash-black crows, the eyes of the Ashen King.',
-  n5: 'Dire wolves bred in the ash wastes, ridden by cruel hands.', n6: 'The Ashen King\'s chosen, armoured in cinder-black plate.', n7: 'Mammoths driven mad with ember-light.', n8: 'Siege engines that never tire.',
+  n5: 'Dire wolves bred in the ash wastes, ridden by cruel hands.', n6: 'The Ashen King\'s chosen, armoured in cinder-black plate.', n7: 'Mammoths driven mad with ember-light.', n8: 'Siege engines that never tire.', n9: 'Iron-capped logs, still glowing, that open the way for the ballistae.',
   a1: 'Small, sly and armed with stolen spears.', a2: 'Spins its webs between the old ruins.', a3: 'A wingless wyrm that sleeps in the bog until something steps too close.', a4: 'A shrieking cloud of leathery wings at dusk.',
   a5: 'Tusked, scarred and always angry.', a6: 'Hounds that hunt among old graves, eyes like coals.', a7: 'Moss grows on its back; it has not moved in years, until it does.', a8: 'Its stare turns the brave to stone-cold fear.',
   a9: 'A shadow with claws that never makes a sound.', a10: 'A young dragon-kin of the high peaks; the rarest prize of the wildlands.',

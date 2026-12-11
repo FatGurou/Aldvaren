@@ -466,7 +466,9 @@ function queueCard(v) {
   if (v.smithing) items.push('<tr><td>Forge: ' + esc(UNIT[v.smithing.uid].name) + ' → ' + v.smithing.lvl + '</td><td class="n">' + tm(v.smithing.end) + '</td><td class="n">' + goldBtn('fins', GOLD_FINISH) + '</td></tr>');
   if (v.celebration) items.push('<tr><td>' + CELEBRATIONS[v.celebration.kind].name + '</td><td class="n">' + tm(v.celebration.end) + '</td><td></td></tr>');
   h += items.length ? '<table>' + items.join('') + '</table>' : '<p class="muted">Nothing is being built. Queue up to ' + maxQueue() + ' constructions' + '.</p>';
-  if (v.queue.length) h += '<div class="row" style="margin-top:8px">' + goldBtn('finall', finishAllCost(v), '', v.queue.length > 1 ? 'Finish all ' + v.queue.length + ' constructions now' : 'Finish construction now') + '</div>';
+  var fin = goldFinishable(v).length;
+  if (fin) h += '<div class="row" style="margin-top:8px">' + goldBtn('finall', finishAllCost(v), '', fin > 1 ? 'Finish ' + fin + ' constructions now' : 'Finish construction now') + '</div>';
+  if (fin < v.queue.length && v.queue.some(function (q) { return isWonderJob(v, q); })) h += '<p class="muted">Gold cannot speed up the Dawnspire.</p>';
   return h + msgHtml() + '</div>';
 }
 function prodCard(v) {
@@ -677,7 +679,7 @@ function celebrationPanel(v) {
   for (var k in CELEBRATIONS) {
     var c = CELEBRATIONS[k];
     var thl = bLevel(v, 'townhall'), rdy = feastReadyAt(v, k), wait = rdy > S.now;
-    h += '<div class="box"><b>' + c.name + '</b> — +' + fmt(c.cp) + ' renown (needs Moot Hall ' + c.th + ')<br>' + costHtml(c.cost, v) + ' <span class="num">' + dur(c.hours * HOUR / SPEED * hallSpeed(thl)) + '</span> <button class="small" data-act="celebrate" data-k="' + k + '"' + (v.celebration || wait || thl < c.th ? ' disabled' : '') + '>Hold</button>' +
+    h += '<div class="box"><b>' + c.name + '</b> — +' + fmt(feastCp(v, k)) + ' renown (' + (c.from === 'realm' ? 'one day of the whole realm' : 'one day of this village') + ', max ' + fmt(Math.round(c.max * ebMul('phil'))) + '; needs Moot Hall ' + c.th + ')<br>' + costHtml(c.cost, v) + ' <span class="num">' + dur(c.hours * HOUR / SPEED * hallSpeed(thl)) + '</span> <button class="small" data-act="celebrate" data-k="' + k + '"' + (v.celebration || wait || thl < c.th ? ' disabled' : '') + '>Hold</button>' +
       '<br><small class="feastcd">' + (wait ? 'Ready again in <b class="num">' + hms(rdy - S.now) + '</b>' : 'Wait after each one: ' + Math.round(feastCooldownH(k, Math.max(thl, c.th)) * 10) / 10 + 'h') + '</small></div>';
   }
   return h;
@@ -748,11 +750,11 @@ function modalNpcTrain(m) {
 }
 // the victory scroll: shown once when the Dawnspire is complete, and again from the Empire tab
 function victoryScroll() {
-  var days = Math.max(1, Math.round((S.won - S.created) / DAY)), held = (S.artifacts || []).filter(function (a) { return a.vid && vById(a.vid); }).length;
-  var rows = [['Days to raise the Dawnspire', fmt(days)], ['Villages', fmt(S.villages.length)], ['Population', fmt(totalPop())], ['Renown gathered', fmt(S.cp)],
+  var days = Math.max(1, Math.round((S.won - S.created) / DAY)), held = (S.artifacts || []).filter(function (a) { return a.vid && vById(a.vid); }).length, purge = S.wonBy === 'purge';
+  var rows = [[purge ? 'Days to purge the Ashen Host' : 'Days to raise the Dawnspire', fmt(days)], ['Strongholds conquered', fmt(st('conquered'))], ['Strongholds razed', fmt(st('razed'))], ['Villages', fmt(S.villages.length)], ['Population', fmt(totalPop())], ['Renown gathered', fmt(S.cp)],
     ['Champion level', fmt(S.hero.level)], ['Crown Relics held', fmt(held)], ['Adventures', fmt(st('adventures'))], ['Monsters defeated', fmt(st('animals'))], ['Raids sent', fmt(st('raids'))]];
   return '<div class="victory"><div class="vsun">' + ART.building('wonder', 'vtower') + '</div><h2>The Age of Crowns</h2>' +
-    '<p class="vtext">On day ' + days + ', the Dawnspire was completed. Its light rose over the realm and the Ash was sealed. ' + esc(TRIBES[S.tribe].name) + (S.tribe === 'romans' ? ' triumphs' : ' triumph') + ' under your leadership, ' + esc(S.player) + '.</p>' +
+    '<p class="vtext">On day ' + days + (purge ? ', the last Ashen stronghold fell and the Host was purged from the realm. ' + esc(TRIBES[S.tribe].name) + (S.tribe === 'romans' ? ' purges' : ' purge') + ' the Ashen Host under your leadership, ' : ', the Dawnspire was completed. Its light rose over the realm and the Ash was sealed. ' + esc(TRIBES[S.tribe].name) + (S.tribe === 'romans' ? ' triumphs' : ' triumph') + ' under your leadership, ') + esc(S.player) + '.</p>' +
     '<table class="vstats">' + rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="n num">' + r[1] + '</td></tr>'; }).join('') + '</table>' +
     '<div class="row" style="justify-content:center;margin-top:12px"><button data-act="close">Continue the reign</button><button class="ghost" data-act="tab" data-tab="chron">Read the Chronicle</button></div></div>';
 }
@@ -1212,31 +1214,35 @@ function viewQuests(v) {
   var daily = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Oaths of the day</h2><span class="muted">New oaths in ' + tm(reset) + '</span></div>' +
     '<div class="dbar"><div class="hpbar xpbar" style="height:14px"><i style="width:' + pts + '%"></i></div><b class="num">' + pts + ' / 100 points</b></div>' +
     '<div class="scroll"><table>' + tasks + '</table></div><div class="chests">' + chests + '</div></div>';
-  var cats = ['All', 'Economy', 'Buildings', 'Military', 'Champion', 'Expansion'], cat = UI.qcat || 'All';
-  var list = QUESTS.filter(function (q) { return cat === 'All' || q.cat === cat; }).map(function (q) { return { q: q, s: questState(q, v) }; });
+  var cats = ['Economy', 'Buildings', 'Military', 'Champion', 'Expansion'], cat = cats.indexOf(UI.qcat) >= 0 ? UI.qcat : 'Economy';
+  var list = QUESTS.filter(function (q) { return q.cat === cat; }).map(function (q) { return { q: q, s: questState(q, v) }; });
   var open = list.filter(function (x) { return !x.s.done; }), done = list.filter(function (x) { return x.s.done; });
   open.sort(function (a, b) { if (a.s.ready !== b.s.ready) return a.s.ready ? -1 : 1; return Math.min(1, b.s.val / b.s.target) - Math.min(1, a.s.val / a.s.target); });
   var cards = open.map(function (x) {
-    var q = x.q, st = x.s, f = Math.min(1, st.val / st.target);
-    return '<div class="qcard artfirst' + (st.ready ? ' ready' : '') + '" data-act="info" data-k="q" data-id="' + q.id + '" role="button" tabindex="0"><span class="qicon">' + navIcon(QCAT_ICON[q.cat] || 'quests') + '</span><small class="muted">' + (q.scope === 'v' ? '<span class="qscope">' + esc(v.name) + '</span> ' : '<span class="qscope emp">Empire</span> ') + q.cat + ' · step ' + (st.i + 1) + ' of ' + q.steps.length + '</small><b>' + esc(st.title) + '</b>' +
-      '<div class="hpbar xpbar"><i style="width:' + Math.round(f * 100) + '%"></i></div><small class="num">' + fmt(Math.min(st.val, st.target)) + ' / ' + fmt(st.target) + '</small>' +
-      '<div class="qrew"><small class="muted">Reward</small> ' + rewText(st.rew) + '</div>' + (st.ready ? '<button class="small" data-act="claimq" data-id="' + q.id + '">Claim reward</button>' : '') + '</div>';
+    var q = x.q, st = x.s;
+    return qRow('q:' + q.id, st.title, (q.scope === 'v' ? esc(v.name) : 'Empire') + ' · step ' + (st.i + 1) + ' of ' + q.steps.length, st.val, st.target, st.rew, st.ready ? '<button class="small" data-act="claimq" data-id="' + q.id + '">Claim</button>' : '');
   }).join('');
-  var book = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Quest book</h2><div class="row">' + cats.map(function (c) { return '<button class="small' + (cat === c ? '' : ' ghost') + '"' + (cat === c ? '' : ' style="color:var(--ink)"') + ' data-act="qcat" data-c="' + c + '">' + c + '</button>'; }).join('') + '</div></div>' +
+  var book = '<div class="card"><div class="row" style="justify-content:space-between"><h2>Quest book</h2><div class="row">' + cats.map(function (c) { return '<button class="small' + (cat === c ? '' : ' ghost') + '"' + (cat === c ? '' : ' style="color:var(--ink)"') + ' data-act="qcat" data-c="' + c + '">' + c + (function () { var n = QUESTS.filter(function (q) { return q.cat === c && questState(q, v).ready && !questState(q, v).done; }).length; return n ? ' <b class="qdot">' + n + '</b>' : ''; })() + '</button>'; }).join('') + '</div></div>' +
     (function () { var others = S.villages.filter(function (o) { return o !== v && questsReadyIn(o); }); return others.length ? '<div class="box">Rewards also waiting in: ' + others.map(function (o) { return '<button class="small ghost" data-act="switch" data-vid="' + o.id + '">' + esc(o.name) + ' (' + questsReadyIn(o) + ')</button>'; }).join(' ') + '</div>' : ''; })() +
     '<p class="muted">Quests marked with a village name count separately in <b>every village</b>: switch village at the top to see each one. <b>Empire</b> quests count once. Every reward also gives champion experience. Each quest has several steps. Resource rewards go into your <b>champion\'s resources</b>, so nothing is lost to full storage; move them into any village from here or the Champion tab. Items and consumables go to the champion\'s inventory.</p>' + stashCard(v) + '' + msgHtml() +
-    '<div class="qgrid">' + (cards || '<p class="muted">All done here.</p>') + '</div>' +
+    '<div class="qlist">' + (cards || '<p class="muted">All done here.</p>') + '</div>' +
     (done.length ? '<details style="margin-top:10px"><summary>Completed (' + done.length + ')</summary><p>' + done.map(function (x) { return esc(x.q.t(x.q.steps[x.q.steps.length - 1])); }).join(' · ') + '</p></details>' : '') + '</div>';
   return '<div style="max-width:1080px;margin:0 auto">' + roadCard(v) + daily + book + '</div>';
 }
-// #58 the next step on the road to a new village, pinned on top of the quests
+// compact quest row: name + progress; tapping opens a drop-down with the details and the reward
+function qRow(key, title, sub, val, target, rew, claim) {
+  var f = Math.min(1, val / target), ready = val >= target, open = UI.qopen && UI.qopen[key];
+  return '<details class="qrow' + (ready ? ' ready' : '') + '" data-qk="' + esc(key) + '"' + (open ? ' open' : '') + '><summary><span class="qname">' + (ready ? '<span class="ok">✓</span> ' : '') + esc(title) + '</span>' +
+    '<span class="qbar"><span class="hpbar xpbar"><i style="width:' + Math.round(f * 100) + '%"></i></span><small class="num">' + fmt(Math.min(val, target)) + ' / ' + fmt(target) + '</small></span>' + (claim || '') + '</summary>' +
+    '<div class="qdrop">' + (sub ? '<small class="muted">' + sub + '</small><br>' : '') + '<small class="muted">Reward</small> ' + rewText(rew) + '</div></details>';
+}
+// #58 Road to a second village: one guide per realm, the next 5 steps at once, gone once finished
 function roadCard(v) {
-  var st = roadState(v), name = v === S.villages[0] ? 'Road to a second village' : 'Road for ' + esc(v.name);
-  if (st.done) return '<div class="card road done"><h2>' + name + '</h2><p class="muted">Every step is done. Well built!</p></div>';
-  var f = Math.min(1, st.val / st.target);
-  return '<div class="card road' + (st.ready ? ' ready' : '') + '"><div class="row" style="justify-content:space-between"><h2>' + name + '</h2><span class="pill gold">Step ' + (st.i + 1) + ' / ' + st.n + '</span></div>' +
-    '<div class="roadstep"><b class="rtitle">' + esc(st.title) + '</b><div class="hpbar xpbar"><i style="width:' + Math.round(f * 100) + '%"></i></div><small class="num">' + fmt(Math.min(st.val, st.target)) + ' / ' + fmt(st.target) + '</small>' +
-    '<div class="qrew"><small class="muted">Reward</small> ' + rewText(st.rew) + '</div>' + (st.ready ? '<button class="small" data-act="claimroad">Claim reward</button>' : '') + '</div></div>';
+  if (guideDone()) return '';
+  var steps = guideSteps();
+  return '<div class="card road"><div class="row" style="justify-content:space-between"><h2>Road to a second village</h2><span class="pill gold">' + S.guide.c.length + ' / ' + ROAD_A.length + ' done</span></div>' +
+    '<p class="muted">Counts in your capital. Tap a step for its reward.</p><div class="qlist">' +
+    steps.map(function (st) { return qRow('r:' + st.i, st.title, '', st.val, st.target, st.rew, st.ready ? '<button class="small" data-act="claimroad" data-i="' + st.i + '">Claim</button>' : ''); }).join('') + '</div></div>';
 }
 
 // ---------- artefacts ----------
@@ -1289,11 +1295,11 @@ function viewCulture() {
     var th = bLevel(v, 'townhall'), cel;
     if (v.celebration) cel = CELEBRATIONS[v.celebration.kind].name + ' ' + tm(v.celebration.end);
     else if (!th) cel = '<small class="muted">Build a Moot Hall (Great Hall 10, Hall of Lore 10)</small>';
-    else cel = Object.keys(CELEBRATIONS).map(function (k) { var c = CELEBRATIONS[k]; return th >= c.th ? '<button class="small' + (canAfford(v, c.cost) ? '' : ' ghost') + '"' + (canAfford(v, c.cost) ? '' : ' style="color:var(--ink)" disabled') + ' data-act="celebrate" data-k="' + k + '" data-vid="' + v.id + '" title="' + c.cost.map(fmt).join(' / ') + '">' + (k === 'small' ? 'Small' : 'Great') + ' +' + fmt(c.cp) + '</button>' : ''; }).join(' ');
+    else cel = Object.keys(CELEBRATIONS).map(function (k) { var c = CELEBRATIONS[k]; return th >= c.th ? '<button class="small' + (canAfford(v, c.cost) ? '' : ' ghost') + '"' + (canAfford(v, c.cost) ? '' : ' style="color:var(--ink)" disabled') + ' data-act="celebrate" data-k="' + k + '" data-vid="' + v.id + '" title="' + c.cost.map(fmt).join(' / ') + '">' + (k === 'small' ? 'Small' : 'Great') + ' +' + fmt(feastCp(v, k)) + '</button>' : ''; }).join(' ');
     return '<tr><td>' + esc(v.name) + '</td><td class="n num">' + fmt(cpRate(v)) + '</td><td class="n num">' + (th || '—') + '</td><td>' + cel + '</td><td class="n num">' + (slotsTotal(v) - v.slotsUsed) + ' free of ' + slotsTotal(v) + '</td></tr>';
   }).join('') + '</table></div></div>';
   var v = cur(), list = [];
-  for (var sl in v.b) { var b = v.b[sl]; if (b.lvl > 0) list.push([b.id, b.lvl, Math.round(BUILD[b.id].cp * (1 + 0.06 * b.lvl * b.lvl)) * SPEED, Math.round(BUILD[b.id].cp * (1 + 0.06 * (b.lvl + 1) * (b.lvl + 1))) * SPEED]); }
+  for (var sl in v.b) { var b = v.b[sl]; if (b.lvl > 0) list.push([b.id, b.lvl, Math.round(BUILD[b.id].cp * cpCurve(b.lvl) * SPEED), Math.round(BUILD[b.id].cp * cpCurve(b.lvl + 1) * SPEED)]); }
   list.sort(function (a, b) { return b[2] - a[2]; });
   var bl = '<div class="card"><h2>Where ' + esc(v.name) + '\'s renown comes from</h2><p class="muted">Every building produces renown, more at higher levels. Fields produce none. Feasts add a lump sum.</p><div class="scroll"><table><tr><th>Building</th><th class="n">Level</th><th class="n">Renown/day</th><th class="n">At next level</th></tr>' + list.map(function (r) { return '<tr><td>' + esc(BUILD[r[0]].name) + '</td><td class="n">' + r[1] + '</td><td class="n num">' + fmt(r[2]) + '</td><td class="n num">' + (r[1] < BUILD[r[0]].max ? '+' + fmt(r[3] - r[2]) : '—') + '</td></tr>'; }).join('') + '</table></div></div>';
   return '<div style="max-width:1080px;margin:0 auto">' + big + '<div class="grid"><div>' + vill + bl + '</div><div>' + steps + '</div></div></div>';
@@ -1526,7 +1532,7 @@ function viewEmpire() {
   var h = '<div class="card"><h2>' + esc(S.player) + ' of the ' + tribe().name + '</h2><div class="scroll"><table><tr><th>Village</th><th></th><th class="n">Pop.</th><th class="n">' + ic(0) + '</th><th class="n">' + ic(1) + '</th><th class="n">' + ic(2) + '</th><th class="n">' + ic(3) + '</th><th class="n">Troops</th></tr>' + rows + '</table></div>' +
     '<p>Total population <b>' + fmt(totalPop()) + '</b>. Renown <b>' + fmt(S.cp) + '</b> (+' + fmt(totalCpRate()) + ' per day)' + (next ? '; village ' + (S.villages.length + 1) + ' needs <b>' + fmt(next) + '</b>' : '') + '.</p></div>';
   h += protCard() + empireBonusCard();
-  h += '<div class="card"><h2>The Ashen Host</h2>' + (S.won ? '<p class="ok">You completed the Dawnspire on ' + clock(S.won) + '. The realm is yours. You can keep playing.</p><button class="small" data-act="victory">View the victory scroll</button>' : '') +
+  h += '<div class="card"><h2>The Ashen Host</h2>' + '<p>Ashen strongholds left: <b class="num">' + fmt(ashenLeft()) + '</b>' + (S.endgame ? ' (Dawnspire sites included)' : ' (Dawnspire sites join when the Host wakes)') + '. Conquer or raze them all for the Ashen Purge victory.</p>' + (S.won ? '<p class="ok">' + (S.wonBy === 'purge' ? 'You purged the Ashen Host on ' : 'You completed the Dawnspire on ') + clock(S.won) + '. The realm is yours. You can keep playing.</p><button class="small" data-act="victory">View the victory scroll</button>' : '') +
     (S.endgame ? '<p>The Ashen Host woke on ' + clock(S.endgame.started) + '. Construction plans held: <b>' + S.plans + '</b>. ' + (ww ? 'Dawnspire: ' + ww + '.' : 'Conquer a Dawnspire site with a chief to start building.') + '</p>' :
       '<p>The Ashen Host sleep until your empire reaches <b>' + fmt(st.endgamePop) + '</b> population or day <b>' + st.endgameDays + '</b> of the game (now day ' + Math.floor((Date.now() - S.created) / DAY + 1) + '). Then Dawnspire sites appear and they start attacking.</p><button class="small red" data-act="askend">Wake them now</button>') + '</div>';
   var gm = S.settings.goldMode;
@@ -1823,7 +1829,7 @@ var A = {
   wake: function (d) { done(wakeArtifact(+d.id), 'The relic is awake'); },
   reroll: function (d) { done(rerollFool(+d.id), 'The Fool shows a new face'); },
   mead: function () { done(startMead(cur()), 'The mead is flowing'); },
-  claimroad: function () { var r = claimRoad(cur()); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Reward collected' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
+  claimroad: function (d) { var r = claimRoad(+d.i); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Reward collected' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
   claimq: function (d) { var r = claimQuest(cur(), d.id); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Reward collected' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
   chest: function (d) { var r = claimChest(cur(), +d.c); done(typeof r === 'string' ? r : null, typeof r === 'string' ? null : 'Oath sealed' + (r.notes.length ? ': ' + r.notes.join(', ') : '')); },
   qcat: function (d) { UI.qcat = d.c; UI.msg = null; render(); },
@@ -1871,6 +1877,8 @@ var CHG = {
   artdays: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.artDays = Math.max(1, +el.value || 10); done(null, 'Saved'); },
   enddays: function (el) { if (!charter()) { done('Needs the Royal Charter from the Store'); return; } S.settings.endgameDays = Math.max(3, +el.value || 30); done(null, 'Saved'); }
 };
+// remember which quest rows are open, so a re-render keeps them open
+document.addEventListener('toggle', function (ev) { var d = ev.target; if (d && d.dataset && d.dataset.qk) { UI.qopen = UI.qopen || {}; UI.qopen[d.dataset.qk] = d.open; } }, true);
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-act]'); if (!el) return;
   if (UI.noClick && Date.now() - UI.noClick < 300 && el.dataset.act === 'tile') return;
@@ -1962,7 +1970,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-11-01";
+var BUILD_V = "2026-12-11-02";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {

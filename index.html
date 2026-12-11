@@ -35,6 +35,16 @@ input[type=number]{width:6.5em}
 .ic{width:18px;height:18px;vertical-align:-4px;flex:none}
 .tm,.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.qlist{display:flex;flex-direction:column;gap:4px}
+.qrow{border:2px solid #b89660;border-radius:4px;background:#efdcae}
+.qrow.ready{border-color:#5fae37;background:#dff0c4}
+.qrow summary{display:flex;align-items:center;gap:6px;padding:3px 6px;cursor:pointer;list-style:none;font-size:12px;line-height:1.2}
+.qrow summary button{flex:0 0 auto;padding:2px 6px;font-size:11px;white-space:nowrap}
+.qrow summary::-webkit-details-marker{display:none}
+.qrow .qname{flex:1 1 auto;min-width:0;font-weight:bold}
+.qrow .qbar{flex:0 0 78px;display:flex;flex-direction:column;gap:1px}.qrow .qbar .hpbar{display:block;height:8px}
+.qrow .qdrop{padding:2px 8px 6px;font-size:12px}
+.qdot{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--green,#5fae37);color:#fff;font-size:11px;text-align:center}
 </style>
 </head>
 <body>

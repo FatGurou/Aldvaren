@@ -126,6 +126,7 @@ function chronFromReport(r) {
   else if (/^Relics have appeared/.test(title)) chron('The Crown Relics of the Old Kings were found in the Ashen relic vaults.');
   else if (/^The Ashen Host have awakened/.test(title)) chron('The Ashen Host awoke, and the first Dawnspire sites were revealed.');
   else if ((m = /^Dawnspire reached level (\d+)$/.exec(title)) && +m[1] % 10 === 0) chron('The Dawnspire rose to level ' + m[1] + '.');
+  else if (/^Victory! The Ashen Host is purged/.test(title)) chron('The last Ashen stronghold fell. The Host was purged from the realm, and a new age began.');
   else if (/^Victory/.test(title)) chron('The Dawnspire was completed. Its light sealed the Ash, and a new age began.');
 }
 function report(r) {
@@ -318,12 +319,19 @@ function production(v) {
   return { gross: p, use: pop + up, net: [p[0], p[1], p[2], p[3] - pop - up], pop: pop, up: up };
 }
 function cpCurve(l) { return 1 + 0.0925 * l * l; }
-function cpRate(v) {
+// renown per day from buildings and fields, before any bonus
+function cpBase(v) {
   var c = 0;
   for (var s in v.b) { var b = v.b[s], d = BUILD[b.id]; if (b.lvl > 0) c += d.cp * cpCurve(b.lvl); }
   for (var i = 0; i < 18; i++) if (v.f[i] > 0) c += FIELD_CP[v.ft[i]] * cpCurve(v.f[i]);
-  c = Math.round(c);
-  return c * SPEED * ebMul('phil') * (1 + 0.05 * sk('feast'));
+  return Math.round(c) * SPEED;
+}
+function cpRate(v) { return cpBase(v) * ebMul('phil') * (1 + 0.05 * sk('feast')); }
+// renown a feast gives if started now: one day of base production (village or whole realm), capped, times Philosophy only
+function feastCp(v, kind) {
+  var c = CELEBRATIONS[kind], base = 0;
+  if (c.from === 'realm') S.villages.forEach(function (w) { base += cpBase(w); }); else base = cpBase(v);
+  return Math.round(Math.min(base, c.max) * ebMul('phil'));
 }
 function totalCpRate() { var c = 0; S.villages.forEach(function (v) { c += cpRate(v); }); return c; }
 function villagesAllowed() { var n = 1; while (n + 1 < CP_NEEDED.length && S.cp >= CP_NEEDED[n + 1]) n++; return n; }
@@ -487,13 +495,14 @@ function onBuild(e) {
   var v = vById(e.vid); if (!v) return;
   var q = v.queue.find(function (x) { return x.id === e.qid; }); if (!q) return;
   v.queue = v.queue.filter(function (x) { return x !== q; });
-  if (q.kind === 'f') v.f[q.slot] = q.lvl; else if (v.b[q.slot]) v.b[q.slot].lvl = q.lvl;
+  if (q.kind === 'f') v.f[q.slot] = q.lvl; else if (v.b[q.slot]) v.b[q.slot].lvl = v.b[q.slot].id === 'wonder' ? Math.min(q.lvl, v.b[q.slot].lvl + 1) : q.lvl; // a Dawnspire knocked down by ballistae only gains one level per finished construction
   stat('levels', 1);
   if (q.kind === 'b' && q.lvl === 1 && v.b[q.slot] && v.b[q.slot].id === 'palace') moveCapital(v);
   if (q.kind === 'b' && v.b[q.slot] && v.b[q.slot].id !== 'wonder') { var bd = BUILD[v.b[q.slot].id]; if (bd && bd.max >= 10 && q.lvl === bd.max) chron('The ' + bd.name + ' of ' + v.name + ' was completed to its full height.'); }
   if (q.kind === 'b' && v.b[q.slot] && v.b[q.slot].id === 'wonder') {
     report({ kind: 'info', color: 'b', title: 'Dawnspire reached level ' + q.lvl });
-    if (q.lvl >= 100 && !S.won) { S.won = S.now; report({ kind: 'info', color: 'g', title: 'Victory! Your Dawnspire is complete.' }); }
+    if (q.lvl >= 100 && !S.won) { S.won = S.now; S.wonBy = 'dawnspire'; report({ kind: 'info', color: 'g', title: 'Victory! Your Dawnspire is complete.' }); }
+    else if (q.lvl === 99 && !S.lastStand) { S.lastStand = S.now; natarFinal(v); }
     else if (q.lvl % 5 === 0) natarWave(v, q.lvl);
   }
 }
@@ -689,8 +698,6 @@ function sendTroops(v, x, y, units, type, opt) {
     if ((units[sid] || 0) !== 3 || sumUnits(units) !== 3 || withHero) return 'Send exactly 3 settlers';
     if (t) return 'That tile is not an empty valley';
     if (S.villages.length >= villagesAllowed()) return 'Not enough renown (' + Math.floor(S.cp) + ' / ' + CP_NEEDED[S.villages.length + 1] + ')';
-    if (!canAfford(v, [750, 750, 750, 750])) return 'Settlers need 750 of each resource';
-    pay(v, [750, 750, 750, 750]);
   } else if (type === 'reinforce') {
     if (!t || t.t !== 'village') return 'You can only reinforce your own villages';
   } else if (type === 'adventure') {
@@ -888,7 +895,14 @@ function attackArrive(m, v, t) {
     var rams = 0, cats = 0, chiefs = 0, chiefId = null;
     for (var id in survivors) { var k = UNIT[id].k; if (k === 'ram') rams += survivors[id]; if (k === 'cat') cats += survivors[id]; if (k === 'chief') { chiefs += survivors[id]; chiefId = id; } }
     if (rams && t.wall) { var d = demolish(t.wall, rams * (t.tribe ? BUILD[TRIBES[t.tribe].wall].ramMul : 1) * (1 + 0.05 * sk('siege'))); if (d.down) notes.push('Rams knocked the wall down ' + d.down + ' level' + (d.down > 1 ? 's' : '') + ' (now ' + d.lvl + ').'); t.wall = d.lvl; }
-    if (cats && t.pop) { var dp = demolish(Math.min(20, Math.round(t.pop / 40)), cats * (1 + 0.05 * sk('siege'))); if (dp.down) { t.pop = Math.max(5, t.pop - dp.down * 25); notes.push('Catapults damaged buildings; population now ' + t.pop + '.'); } }
+    if (cats && t.pop) {
+      var dp = demolish(Math.min(20, Math.round(t.pop / 40)), cats * (1 + 0.05 * sk('siege'))), razable = !raid && (t.t === 'natar' || t.t === 'ww');
+      if (dp.down) {
+        t.pop = Math.max(razable ? 0 : 5, t.pop - dp.down * 25);
+        if (razable && t.pop <= 0) { delete S.tiles[key(m.x, m.y)]; stat('razed', 1); notes.push('Catapults razed ' + t.name + ' to the ground. Only an empty valley is left.'); chron(t.name + ' was razed to the ground.'); ashenRegroup(); checkPurge(); }
+        else notes.push('Catapults damaged buildings; population now ' + t.pop + '.');
+      }
+    }
     if (t.t === 'oasis' && m.hero && heroAlive && !sumUnits(t.an)) {
       var free = v ? oasisSlots(v) - oasesOwned(v) : 0;
       var near = v && Math.abs(m.x - v.x) <= 3 && Math.abs(m.y - v.y) <= 3;
@@ -911,7 +925,7 @@ function attackArrive(m, v, t) {
       if (t.loyalty <= 0) {
         var why = conquerBlock(v);
         if (why) notes.push('Could not take the village: ' + why + '.');
-        else { survivors[chiefId]--; cleanUnits(survivors); var nv = conquer(t, m.x, m.y, v); notes.push('You conquered ' + nv.name + '!'); chron(nv.name + ' was won by a chief and swore loyalty to ' + S.player + '.'); }
+        else { survivors[chiefId]--; cleanUnits(survivors); var nv = conquer(t, m.x, m.y, v); notes.push('You conquered ' + nv.name + '!'); if (t.t === 'natar' || t.t === 'ww') ashenRegroup(); checkPurge(); chron(nv.name + ' was won by a chief and swore loyalty to ' + S.player + '.'); }
       }
     }
   }
@@ -1007,7 +1021,7 @@ function settleArrive(m, v, t) {
   else if (S.villages.length >= villagesAllowed()) why = 'not enough renown';
   else if (!v || slotsTotal(v) - v.slotsUsed <= 0) why = 'no free expansion slot';
   if (why) {
-    report({ kind: 'info', color: 'r', title: 'Settlers could not found a village', notes: ['Reason: ' + why + '. They are heading home; the 750 of each resource is lost.'] });
+    report({ kind: 'info', color: 'r', title: 'Settlers could not found a village', notes: ['Reason: ' + why + '. They are heading home.'] });
     return sendReturn(m, m.units, {});
   }
   var nv = makeVillage(m.x, m.y, 'New village ' + (S.villages.length + 1), fieldTypes(valleyDist(m.x, m.y), m.x, m.y));
@@ -1281,6 +1295,58 @@ function launchNatar(v, units, raid, note) {
   var m = { id: nid(), type: raid ? 'raid' : 'attack', owner: 'n', target: v.id, fx: s.x, fy: s.y, x: v.x, y: v.y, units: units, start: S.now, arrive: S.now + ms, note: note || '' };
   S.moves.push(m); addEvent({ t: m.arrive, type: 'arrive', mid: m.id });
 }
+// Efraim (Dec 11): attacks on a Dawnspire come as one train of 48 from 3 strongholds: three hammers (#1, #17, #33: the army, rams, 1 ballista),
+// each followed by 15 waves of 1 Cinderblade + a big ballista group that aims only at the Dawnspire. They land one second apart.
+var TRAIN_HAMMERS = [1, 0.75, 0.5]; // Efraim: stronger hammers (was 0.5 / 0.3 / 0.2 of the army)
+function natarNearest(v) { var srcs = natarSources(); srcs.sort(function (a, b) { return dist(a.x, a.y, v.x, v.y) - dist(b.x, b.y, v.x, v.y); }); return srcs; }
+function trainTravel(v, from) { var ms = HOUR; from.forEach(function (f) { ms = Math.max(ms, travelMs(f.x, f.y, v.x, v.y, slowest({ n8: 1 }))); }); return ms; }
+// opt.from = 3 sources (one per hammer group), opt.t0 = landing time of attack #1
+function launchTrain(v, size, balTotal, note, opt) {
+  opt = opt || {};
+  var srcs = natarNearest(v); if (!srcs.length) return;
+  // each hammer and its 15 waves come from a different stronghold (the 3 nearest); they are timed to land together
+  var from = opt.from || [0, 1, 2].map(function (h) { return srcs[h % srcs.length]; });
+  var t0 = opt.t0 || S.now + trainTravel(v, from);
+  var tid = nid(), perWave = Math.max(50, Math.round(balTotal / 45)), k = 0;
+  S.trains = S.trains || {}; S.trains[tid] = { vid: v.id, note: note || '', waves: 0, hit: 0, down: 0, lvl0: bLevel(v, 'wonder') };
+  TRAIN_HAMMERS.forEach(function (share, h) {
+    var army = mixUnits(Math.round(size * share), { n2: 0.35, n5: 0.25, n6: 0.25, n7: 0.15 });
+    army.n9 = Math.max(10, Math.round(size * share * 0.06)); army.n8 = 1;
+    var parts = [{ units: army, hammer: h + 1 }];
+    for (var w = 0; w < 15; w++) parts.push({ units: { n2: 1, n8: perWave }, wave: true });
+    parts.forEach(function (p) {
+      var s = from[h], m = { id: nid(), type: 'attack', owner: 'n', target: v.id, fx: s.x, fy: s.y, x: v.x, y: v.y, units: p.units, start: S.now, arrive: t0 + k * 1000, train: tid, n: k + 1,
+        note: (note || 'Ashen train') + ' ' + (k + 1) + '/48' + (p.hammer ? ' (hammer ' + p.hammer + ')' : '') };
+      if (p.wave) { m.wave = true; m.bal0 = perWave; } if (k === 47) m.last = true;
+      S.moves.push(m); addEvent({ t: m.arrive, type: 'arrive', mid: m.id }); k++;
+    });
+  });
+}
+// Efraim (Dec 11): when the Dawnspire reaches level 99 the Ashen send 10 trains, one from each of the 10 nearest strongholds, back to back
+function natarFinal(v) {
+  var srcs = natarNearest(v); if (!srcs.length) return;
+  var from = []; for (var i = 0; i < 10; i++) from.push(srcs[i % srcs.length]);
+  var t0 = S.now + trainTravel(v, from), w = natarWaveUnits(99);
+  from.forEach(function (f, i) { launchTrain(v, w.size, w.bal, 'Last stand ' + (i + 1) + '/10', { from: [f, f, f], t0: t0 + i * 48 * 1000 }); });
+  report({ kind: 'info', color: 'r', title: 'The Ashen Host make their last stand against your Dawnspire', notes: ['10 attack trains of 48, one from each of the 10 nearest strongholds, all on their way. Every ballista wave that gets through takes a level unless your Throne Keep or a Mason\'s Seal turns it aside.'] });
+}
+// Ashen Purge (Efraim, Dec 11): second way to win. Every Ashen stronghold, and once the Host wakes every Dawnspire site, must be
+// conquered with chiefs or razed with catapults (population 0 = empty valley). Relic vaults and plan sites do not count.
+function ashenLeft() { var n = 0; for (var k in S.tiles) { var t = S.tiles[k]; if (t.t === 'natar' || t.t === 'ww') n++; } return n; }
+// the fewer strongholds the Host has left, the harder each one is: when one falls, every remaining garrison grows by sqrt(before / after),
+// so the last stronghold holds about 7x its old garrison (48 -> 1)
+function ashenRegroup() {
+  var after = ashenLeft(), before = S.ashenCount || after + 1; S.ashenCount = after;
+  if (!before || after <= 0 || after >= before) return;
+  var f = Math.sqrt(before / after);
+  for (var k in S.tiles) { var t = S.tiles[k]; if ((t.t === 'natar' || t.t === 'ww') && t.units) for (var id in t.units) t.units[id] = Math.round(t.units[id] * f); }
+  report({ kind: 'info', color: 'r', title: 'The Ashen Host regroups', notes: [after + ' stronghold' + (after > 1 ? 's' : '') + ' left. Every remaining garrison grew by ' + Math.round((f - 1) * 100) + '%.'] });
+}
+function checkPurge() {
+  if (S.won || !S.endgame || ashenLeft() > 0) return;
+  S.won = S.now; S.wonBy = 'purge';
+  report({ kind: 'info', color: 'g', title: 'Victory! The Ashen Host is purged.' });
+}
 function isProtected() { return S.now < S.protectionEnd; }
 function extendProtection() {
   if (!isProtected()) return 'Beginner protection has already ended';
@@ -1288,6 +1354,17 @@ function extendProtection() {
   S.protExtended = true; S.protectionEnd += 3 * DAY; return null;
 }
 function attackBlocked(t) { return isProtected() && t && /^(inactive|natar|ww|plan|art)$/.test(t.t) ? 'Not during beginner protection: you can only raid wildlands until it ends' : null; }
+// Efraim (Dec 11): once a Dawnspire has started building, every Ashen attack goes to that village and its ballistae aim at the Dawnspire
+// how much sturdier this village's buildings (the Dawnspire too) are against ballistae: Throne Keep +10%/level in the capital x Mason's Seal
+function sturdyMul(v) { return (1 + (isCapital(v) ? bLevel(v, 'palace') : 0) * 0.1) * artVal('architect', v); }
+// chance that a ballista wave which gets through takes a Dawnspire level: 100% with no sturdiness, 50% at 2x (Throne Keep 10),
+// 0% at 3x or more (Throne Keep 20, any Mason's Seal). So a Dawnspire needs a Keep 20 / Seal, or enough defenders to stop every hammer.
+function waveHitChance(v) { return Math.max(0, Math.min(1, 1 - (sturdyMul(v) - 1) / 2)); }
+function dawnspireStarted(v) { return bLevel(v, 'wonder') > 0 || v.queue.some(function (q) { return isWonderJob(v, q); }); }
+function dawnspireTarget() {
+  var best = null; S.villages.forEach(function (v) { if (v.ww && dawnspireStarted(v) && (!best || bLevel(v, 'wonder') > bLevel(best, 'wonder'))) best = v; });
+  return best;
+}
 function natarArrive(m) {
   var v = vById(m.target); if (!v) return;
   var raid = m.type === 'raid', notes = [];
@@ -1307,40 +1384,69 @@ function natarArrive(m) {
   var attLost = applyLoss(m.units, res.attLoss);
   var defLost = defs.map(function (d) { return applyLoss(d.units, res.defLoss); });
   for (var sid2 in v.support) if (!sumUnits(v.support[sid2])) delete v.support[sid2];
-  if (defs[0].hero) { heroHit(res.defLoss, notes); if (S.hero.alive) heroXp(Math.round(upkeepOf(attLost) * (1 + 0.1 * sk('veteran')))); }
+  if (defs[0].hero) {
+    heroHit(res.defLoss, notes);
+    // like the Travian article (Efraim, Dec 11): the champion's share is its own army's upkeep (+6 for the champion) out of all defenders' upkeep
+    var mine = upkeepOf(before[0]) + 6, all = mine; for (var bi = 1; bi < before.length; bi++) all += upkeepOf(before[bi]);
+    if (S.hero.alive) heroXp(Math.round(upkeepOf(attLost) * mine / all * (1 + 0.1 * sk('veteran'))));
+  }
   if (res.win) {
     var surv = m.units, carry = 0, rams = 0, cats = 0;
     for (var id in surv) { carry += 80 * surv[id]; if (UNIT[id].k === 'cat') cats += surv[id]; }
     var hid = crannyCap(v), loot = lootFrom(v.res, [hid, hid, hid, hid], carry);
     for (var r = 0; r < 4; r++) v.res[r] -= loot[r];
     notes.push('The Ashen Host carried off ' + loot.join(' / ') + '.');
-    var wb = v.b[40];
-    if (!raid && cats && wb && wb.lvl > 0) { // ballistae pound the wall first: sturdy walls hold, flimsy ones crack
+    var wb = v.b[40], rams = 0; for (var rid in surv) if (UNIT[rid].k === 'ram') rams += surv[rid];
+    if (!raid && rams && wb && wb.lvl > 0) {
+      var dr = demolish(wb.lvl, rams * (BUILD[wb.id].ramMul || 1));
+      if (dr.down) { wb.lvl = dr.lvl; notes.push('Cinder Rams broke your ' + BUILD[wb.id].name + ' (now level ' + wb.lvl + ').'); }
+    }
+    var hasWW = bLevel(v, 'wonder') > 0;
+    if (!raid && cats && wb && wb.lvl > 0 && !hasWW) { // ballistae pound the wall first: sturdy walls hold, flimsy ones crack
       var dw = demolish(wb.lvl, cats * 0.5 * (BUILD[wb.id].ramMul || 1));
       if (dw.down) { wb.lvl = dw.lvl; notes.push('Ballistae cracked your ' + BUILD[wb.id].name + ' (now level ' + wb.lvl + ').'); }
     }
     if (!raid && cats) {
       var slots = Object.keys(v.b).filter(function (s) { return v.b[s].lvl > 0 && v.b[s].id !== 'rally'; });
+      var wwSlot = slots.filter(function (s) { return v.b[s].id === 'wonder'; })[0];
+      if (wwSlot) slots = [wwSlot]; // they aim only at the Dawnspire
       if (slots.length) {
         var s = slots[rint(0, slots.length - 1)], b = v.b[s];
-        if (b.id === 'wonder') { if (cats >= 50) { b.lvl = Math.max(0, b.lvl - 1); notes.push('Ballistae knocked the Dawnspire down to level ' + b.lvl + '.'); } }
-        else { var d = demolish(b.lvl, cats / (1 + (isCapital(v) ? bLevel(v, 'palace') : 0) * 0.1) / artVal('architect', v)); if (d.down) { b.lvl = d.lvl; notes.push('Ballistae damaged ' + BUILD[b.id].name + ' (now level ' + b.lvl + ').'); } if (b.lvl === 0 && !BUILD[b.id].fixed && b.id !== 'main') delete v.b[s]; }
+        if (b.id === 'wonder') { var eff = cats / sturdyMul(v), down = m.wave ? (Math.random() < waveHitChance(v) ? 1 : 0) : eff >= 50 ? Math.max(1, Math.floor(eff / 100)) : 0; if (down) { b.lvl = Math.max(0, b.lvl - down); notes.push('Ballistae knocked the Dawnspire down ' + down + ' level' + (down > 1 ? 's' : '') + ', to level ' + b.lvl + '.'); } else notes.push(m.wave ? 'The Dawnspire stood firm against this wave.' : 'Too few ballistae survived to harm the Dawnspire.'); }
+        else { var d = demolish(b.lvl, cats / sturdyMul(v)); if (d.down) { b.lvl = d.lvl; notes.push('Ballistae damaged ' + BUILD[b.id].name + ' (now level ' + b.lvl + ').'); } if (b.lvl === 0 && !BUILD[b.id].fixed && b.id !== 'main') delete v.b[s]; }
       }
     }
   } else notes.push('Your defenders held the village.');
+  var tr = m.train && S.trains && S.trains[m.train];
+  if (tr && m.wave) {
+    tr.waves++; if (res.win) tr.hit++;
+    var dn = notes.filter(function (x) { return /Dawnspire down/.test(x); }).length ? +(/down (\d+) level/.exec(notes.join(' ')) || [0, 0])[1] : 0; tr.down += dn;
+  }
+  if (tr && m.last) {
+    report({ kind: 'defense', color: tr.down ? 'r' : 'g', title: 'Ashen train against ' + v.name + ' is over' + (tr.note ? ' — ' + tr.note : ''),
+      notes: [tr.hit + ' of ' + tr.waves + ' ballista waves got through.', tr.down ? 'The Dawnspire fell ' + tr.down + ' level' + (tr.down > 1 ? 's' : '') + ' (level ' + tr.lvl0 + ' to ' + bLevel(v, 'wonder') + ').' : 'The Dawnspire was not harmed.'] });
+    delete S.trains[m.train];
+  }
+  if (m.wave) return; // the 45 ballista waves only show in the summary above
   report({ kind: 'defense', color: res.win ? 'r' : (defLost.some(function (l) { return sumUnits(l); }) ? 'y' : 'g'),
     title: 'Ashen Host ' + (raid ? 'raided ' : 'attacked ') + v.name + (m.note ? ' — ' + m.note : ''),
     att: { name: 'Ashen Host', units: attBefore, lost: attLost }, def: defs.map(function (d, i) { return { name: d.name, units: before[i], lost: defLost[i] }; }), notes: notes });
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
+function natarWaveUnits(lvl) {
+  var size = Math.round(300 + lvl * 140 + totalPop() * 0.25), units = mixUnits(size, { n2: 0.3, n5: 0.25, n6: 0.2, n7: 0.15, n8: 0.1 });
+  var balMul = 1 + 0.5 * Math.floor(lvl / 10), restMul = lvl >= 50 ? 1 + 0.5 * (1 + Math.floor((lvl - 50) / 10)) : 1;
+  for (var k in units) units[k] = Math.round(units[k] * (k === 'n8' ? balMul : restMul));
+  var total = sumUnits(units); return { size: total - (units.n8 || 0), bal: units.n8 || 0 };
+}
 function natarWave(v, lvl) {
   var size = Math.round(300 + lvl * 140 + totalPop() * 0.25), units = mixUnits(size, { n2: 0.3, n5: 0.25, n6: 0.2, n7: 0.15, n8: 0.1 });
   // Ballistas +50% every 10 Wonder levels; the rest +50% at level 50 and every 10 levels after
   var balMul = 1 + 0.5 * Math.floor(lvl / 10), restMul = lvl >= 50 ? 1 + 0.5 * (1 + Math.floor((lvl - 50) / 10)) : 1;
   for (var k in units) units[k] = Math.round(units[k] * (k === 'n8' ? balMul : restMul));
   var total = sumUnits(units);
-  launchNatar(v, units, false, 'Dawnspire level ' + lvl + ' wave');
-  report({ kind: 'info', color: 'r', title: 'The Ashen Host are sending an army against your Dawnspire', notes: ['About ' + fmtNum(total) + ' troops, ' + fmtNum(units.n8 || 0) + ' of them Ballistas. Check the muster field for the arrival time.'] });
+  launchTrain(v, total - (units.n8 || 0), units.n8 || 0, 'Dawnspire level ' + lvl + ' wave');
+  report({ kind: 'info', color: 'r', title: 'The Ashen Host are sending an army against your Dawnspire', notes: ['A train of 48 attacks: 3 hammers with rams, each followed by 15 waves of ballistae (about ' + fmtNum(units.n8 || 0) + ' in all). Check the muster field for the arrival time.'] });
 }
 function animalCap(t) {
   var days = (S.now - S.created) / DAY;
@@ -1412,11 +1518,12 @@ function onTick() {
     if (now >= S.nextNatar) {
       var targets = S.villages.filter(function (v) { return population(v) > 40; });
       if (targets.length) {
-        var v = targets[rint(0, targets.length - 1)];
+        var v = targets[rint(0, targets.length - 1)], wwv = dawnspireTarget();
         if (S.endgame) {
           var days = (now - S.endgame.started) / DAY;
           var size = Math.round(Math.max(60, pop * 0.35 * (1 + days / 6)));
-          launchNatar(v, mixUnits(size, { n2: 0.35, n5: 0.3, n6: 0.2, n7: 0.1, n8: 0.05 }), false, 'Ashen offensive');
+          if (wwv) launchTrain(wwv, size, size * 0.05, 'Ashen offensive');
+          else launchNatar(v, mixUnits(size, { n2: 0.35, n5: 0.3, n6: 0.2, n7: 0.1, n8: 0.05 }), false, 'Ashen offensive');
         } else {
           launchNatar(v, mixUnits(Math.max(10, Math.round(pop * 0.2)), { n2: 0.6, n5: 0.4 }), true, 'border raid');
         }
@@ -1586,7 +1693,7 @@ function startCelebration(v, kind) {
   v.feasts = (v.feasts || 0) + 1;
   if (!v.feastCd) v.feastCd = {};
   v.feastCd[kind] = S.now + Math.round(feastCooldownH(kind, th) * HOUR);
-  v.celebration = { kind: kind, cp: c.cp, end: S.now + Math.round(c.hours * HOUR / SPEED * hallSpeed(th)) };
+  v.celebration = { kind: kind, cp: feastCp(v, kind), end: S.now + Math.round(c.hours * HOUR / SPEED * hallSpeed(th)) };
   addEvent({ t: v.celebration.end, type: 'celebration', vid: v.id });
   return null;
 }
@@ -1657,6 +1764,7 @@ function newGame(tribeId, playerName, villageName, now) {
   addEvent({ t: now + TICK, type: 'tick' });
   spawnAdventure(); spawnAdventure(); spawnAdventure();
   report({ kind: 'info', color: 'b', title: 'Welcome, ' + S.player, notes: ['Beginner protection lasts ' + PROTECTION_HOURS + ' hours. Build up your fields, explore the map and raid the wildlands.', 'The game runs in real time at 3x speed and keeps going while the page is closed.'] });
+  S.guide = { c: [], done: false };
   S.chronicle = [];
   chron(S.player + ' of ' + TRIBES[S.tribe].name.replace(/^The /, 'the ') + ' founded ' + vill.name + '. Here begins the chronicle.');
   return S;
@@ -1688,7 +1796,7 @@ function migrate() {
   ensureHero();
   S.farmLists.forEach(function (fl) { if (!fl.secs) fl.secs = (fl.every || 15) * 60; });
   if (!S.b26) migrateBuildings26();
-  if (!S.road58) { S.road58 = 1; if (S.villages.length > 1) S.villages.forEach(function (v) { if (v.road == null) v.road = roadList(v).length; }); }
+  if (!S.guide) migrateGuide();
 }
 // #26: old buildings that no longer exist are removed; the five production boosters become one Workfolk Lodge
 function migrateBuildings26() {
@@ -1765,12 +1873,24 @@ var QUESTS = [
   { id: 'ww', cat: 'Expansion', t: function (n) { return 'Dawnspire to level ' + n; }, steps: [1, 25, 50, 75, 100], val: function () { return maxB('wonder'); }, rew: function (i) { return { res: R4([50000, 100000, 150000, 200000, 0][i]) }; } }
 ];
 
-// ---------- #58 Road to a second village: one quest at a time, in the order a strong player builds ----------
-// capital chain (ROAD_A) leads to village 2; every later village gets the shorter ROAD_B. Rewards = 55% of what the step costs.
-var ROAD_A = [['f',0,2],['f',3,2],['b','rally',1],['f',1,2],['f',2,2],['b','warehouse',1],['b','granary',1],['b','main',3],['fall',2],['b','barracks',1],['b','warehouse',3],['b','granary',3],['b','main',5],['each',4],['b','cranny',3],['b','barracks',3],['b','academy',1],['b','marketplace',1],['pop',100],['b','main',6],['b','residence',1],['b','marketplace',3],['cpr',150],['b','townhall',1],['fall',3],['b','residence',3],['feast',1],['b','residence',7],['pop',200],['b','residence',10],['fall',4],['cpr',300],['settlers',3],['vill',2]];
-var ROAD_B = [['fall',2],['b','warehouse',3],['b','granary',3],['b','main',3],['b','cranny',3],['b','main',5],['fall',3],['b','marketplace',3],['b','main',6],['b','townhall',1],['feast',1],['pop',150],['fall',4],['b','main',10],['cpr',300]];
-var ROAD_FIXED = { pop: 1500, cpr: 2000, vill: 6000 };
-function roadList(v) { return v === S.villages[0] ? ROAD_A : ROAD_B; }
+// ---------- #58 Road to a second village: one guide per realm, in the order a strong player builds ----------
+// build 2026-12-11-02 (Efraim): only the capital has the guide; it shows the next 5 steps at once (5 build slots), any of them can be claimed
+// when done, and the guide disappears for good once the last step is claimed. Steps are tuned so the capital makes ~250 renown a day by
+// the end: one day of renown + one small feast (= one day of the village) reaches the 500 needed for village 2.
+// Resource rewards = 55% of what a step costs; "Collect 500 renown" and "Train 3 settlers" give a champion item + experience only.
+var ROAD_A = [['f',0,2],['f',3,2],['b','rally',1],['f',1,2],['f',2,2],['b','warehouse',1],['b','granary',1],['b','main',3],['fall',2],['b','barracks',1],['b','warehouse',3],['b','granary',3],['b','main',5],['each',4],['b','cranny',3],['b','barracks',3],['b','academy',1],['b','marketplace',1],['pop',100],['b','main',6],['b','residence',1],['b','marketplace',3],['cpr',150],['b','townhall',1],['fall',3],['b','residence',3],['b','residence',7],['pop',200],['b','residence',10],['fall',4],['b','main',7],['b','academy',3],['b','townhall',3],['cpr',250],['feast',1],['cp',500],['settlers',3]];
+// the capital chain as it was until build 2026-12-11-01 (one step at a time, index in v.road); used to carry old saves over
+var ROAD_OLD = [['f',0,2],['f',3,2],['b','rally',1],['f',1,2],['f',2,2],['b','warehouse',1],['b','granary',1],['b','main',3],['fall',2],['b','barracks',1],['b','warehouse',3],['b','granary',3],['b','main',5],['each',4],['b','cranny',3],['b','barracks',3],['b','academy',1],['b','marketplace',1],['pop',100],['b','main',6],['b','residence',1],['b','marketplace',3],['cpr',150],['b','townhall',1],['fall',3],['b','residence',3],['feast',1],['b','residence',7],['pop',200],['b','residence',10],['fall',4],['cpr',300],['settlers',3],['vill',2]];
+var ROAD_FIXED = { pop: 1500, cpr: 2000 };
+var ROAD_ITEM = { cp: 1, settlers: 1 };
+var ROAD_SHOW = 5;
+function migrateGuide() {
+  var v0 = S.villages[0], r = (v0 && v0.road) || 0, old = {};
+  S.guide = { c: [], done: S.villages.length > 1 || r >= ROAD_OLD.length };
+  for (var j = 0; j < r && j < ROAD_OLD.length; j++) old[JSON.stringify(ROAD_OLD[j])] = 1;
+  if (!S.guide.done) ROAD_A.forEach(function (s, i) { if (old[JSON.stringify(s)]) S.guide.c.push(i); });
+  S.villages.forEach(function (v) { delete v.road; });
+}
 function roadStepCost(list, i) {
   // cost of this step on top of what the earlier steps of the chain already built
   var f = {}, b = {}, all = 0, each = 0;
@@ -1787,15 +1907,17 @@ function roadStepCost(list, i) {
   }
   return c;
 }
-function roadReward(list, i) {
-  var s = list[i], tot = ROAD_FIXED[s[0]] || Math.max(300, Math.round(roadStepCost(list, i) * 0.55));
-  return { res: R4(tot / 4), xp: 10 + 4 * i };
+function roadReward(i) {
+  var s = ROAD_A[i], xp = 10 + 4 * i;
+  if (ROAD_ITEM[s[0]]) return { item: true, xp: xp };
+  var tot = ROAD_FIXED[s[0]] || Math.max(300, Math.round(roadStepCost(ROAD_A, i) * 0.55));
+  return { res: R4(tot / 4), xp: xp };
 }
 function roadTitle(s) {
   var FN = ['Woodcutter', 'Clay Pit', 'Iron Mine', 'Grain Field'];
   switch (s[0]) {
     case 'b': return (s[1] === 'cranny' && S.tribe === 'gauls' ? 'Heart Tree' : BUILD[s[1]].name) + ' to level ' + s[2];
-    case 'f': return 'A ' + FN[s[1]] + ' to level ' + s[2];
+    case 'f': return (s[1] === 2 ? 'An ' : 'A ') + FN[s[1]] + ' to level ' + s[2];
     case 'fall': return 'All fields to level ' + s[1];
     case 'each': return 'One field of each resource to level ' + s[1];
     case 'pop': return 'Village population ' + s[1];
@@ -1803,6 +1925,7 @@ function roadTitle(s) {
     case 'feast': return 'Hold a small feast';
     case 'settlers': return 'Train 3 settlers';
     case 'vill': return 'Found your second village';
+    case 'cp': return 'Collect ' + s[1] + ' renown';
   }
   return '';
 }
@@ -1817,24 +1940,34 @@ function roadValue(v, s) {
     case 'feast': return (v.feasts || 0) + (v.celebration ? 1 : 0);
     case 'settlers': var sid = myUnits()[9].id; return Math.floor(ownedUnits(v)[sid] || 0) + S.moves.filter(function (m) { return m.type === 'settle' && m.from === v.id; }).length * 3 + (S.villages.length > 1 ? 3 : 0);
     case 'vill': return S.villages.length;
+    case 'cp': return Math.floor(S.cp);
   }
   return 0;
 }
-function roadState(v) {
-  v = v || S.villages[0];
-  var list = roadList(v), i = v.road || 0;
-  if (i >= list.length) return { done: true, i: i, n: list.length };
-  var s = list[i], target = s[0] === 'b' || s[0] === 'f' ? s[2] : s[1], val = roadValue(v, s);
-  var rew = roadReward(list, i), mul = heroRewardMul();
-  rew.res = rew.res.map(function (x) { return Math.round(x * mul); });
-  return { i: i, n: list.length, target: target, val: val, ready: val >= target, rew: rew, title: roadTitle(s), capital: list === ROAD_A };
+function guideDone() { return !S.guide || S.guide.done; }
+function roadStep(i) {
+  var v = S.villages[0], s = ROAD_A[i], target = s[0] === 'b' || s[0] === 'f' ? s[2] : s[1], val = roadValue(v, s);
+  var rew = roadReward(i), mul = heroRewardMul();
+  if (rew.res) rew.res = rew.res.map(function (x) { return Math.round(x * mul); });
+  return { i: i, target: target, val: val, ready: val >= target, rew: rew, title: roadTitle(s) };
 }
-function claimRoad(v) {
-  var st = roadState(v); if (st.done || !st.ready) return 'Not finished yet';
-  var notes = giveReward(v, st.rew);
-  v.road = st.i + 1;
+// the next ROAD_SHOW unclaimed steps, in guide order
+function guideSteps() {
+  if (guideDone()) return [];
+  var out = [];
+  for (var i = 0; i < ROAD_A.length && out.length < ROAD_SHOW; i++) if (S.guide.c.indexOf(i) < 0) out.push(roadStep(i));
+  return out;
+}
+function guideReady() { return guideSteps().filter(function (x) { return x.ready; }).length; }
+function claimRoad(i) {
+  if (guideDone()) return 'The guide is finished';
+  var st = guideSteps().find(function (x) { return x.i === i; });
+  if (!st || !st.ready) return 'Not finished yet';
+  var notes = giveReward(S.villages[0], st.rew);
+  S.guide.c.push(i);
+  if (S.guide.c.length >= ROAD_A.length) S.guide.done = true;
   notes.push(st.rew.xp + ' champion experience');
-  return { ok: true, notes: notes };
+  return { ok: true, notes: notes, finished: S.guide.done };
 }
 // village quests count separately in every village; the rest count once for the empire
 var VILLAGE_Q = {
@@ -1882,7 +2015,7 @@ function claimQuest(v, id) {
   return { ok: true, notes: notes };
 }
 function questsReadyIn(v) { var n = 0; QUESTS.forEach(function (q) { if (q.scope === 'v' && questState(q, v).ready) n++; }); return n; }
-function questsReady() { var n = 0; QUESTS.forEach(function (q) { if (q.scope !== 'v' && questState(q).ready) n++; }); S.villages.forEach(function (v) { n += questsReadyIn(v) + (roadState(v).ready ? 1 : 0); }); return n + dailyReady(); }
+function questsReady() { var n = 0; QUESTS.forEach(function (q) { if (q.scope !== 'v' && questState(q).ready) n++; }); S.villages.forEach(function (v) { n += questsReadyIn(v); }); n += guideReady(); return n + dailyReady(); }
 // ---------- daily tasks ----------
 var DAILY = [
   { k: 'raids', t: 'Send 15 raids or attacks', n: 15, p: 20 },
@@ -1938,9 +2071,13 @@ function buyBonus(r) {
   return null;
 }
 // finish one construction now; later items in the same lane move up
+// Efraim (Dec 11): gold can never speed up the Dawnspire; other constructions in the queue can still be finished
+function isWonderJob(v, q) { return q.kind === 'b' && v.b[q.slot] && v.b[q.slot].id === 'wonder'; }
+function goldFinishable(v) { return v.queue.filter(function (q) { return !isWonderJob(v, q); }); }
 function finishCost(v, qid) { return GOLD_FINISH; }
 function finishBuild(v, qid) {
   var q = v.queue.find(function (x) { return x.id === qid; }); if (!q) return 'Not found';
+  if (isWonderJob(v, q)) return 'Gold cannot speed up the Dawnspire';
   if (q.start > S.now) return 'Finish the one in front of it first';
   var g = spendGold(GOLD_FINISH); if (g) return g;
   var delta = q.end - S.now;
@@ -1957,8 +2094,9 @@ function finishBuild(v, qid) {
 function finishAllCost(v) { return GOLD_FINISH; }
 function finishAllBuilds(v) {
   if (!v.queue.length) return 'Nothing to finish';
+  var items = goldFinishable(v).sort(function (a, b) { return a.end - b.end; });
+  if (!items.length) return 'Gold cannot speed up the Dawnspire';
   var g = spendGold(finishAllCost(v)); if (g) return g;
-  var items = v.queue.slice().sort(function (a, b) { return a.end - b.end; });
   items.forEach(function (q) { removeEvents(function (e) { return e.type === 'build' && e.qid === q.id; }); onBuild({ vid: v.id, qid: q.id }); });
   return null;
 }
