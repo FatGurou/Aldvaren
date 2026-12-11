@@ -1362,8 +1362,7 @@ function simUnits() { return myUnits().filter(function (u) { return u.k !== 'set
 function openSim(x, y, units, mode, hero) {
   var v = cur(), u = {};
   if (units && sumUnits(units)) u = copy(units);
-  else { var pu = plannerUnit(v, UI.opu), p = raidPlan(v, x, y, pu); u[pu] = p.need && p.need !== Infinity ? p.need : Math.max(1, Math.floor(v.units[pu] || 10)); }
-  UI.sim = { x: x, y: y, mode: mode || 'raid', u: u, hero: !!hero };
+  UI.sim = { x: x, y: y, mode: mode || 'raid', u: u, hero: !!hero, note: '' };
   UI.modal = { kind: 'sim' }; renderModal();
 }
 function simResultHtml() {
@@ -1377,9 +1376,24 @@ function simResultHtml() {
   if (st.hero) h += '<p>' + (r.heroDies ? '<b class="err">Your champion would die</b> (needs ' + r.heroDmg + ' health, has ' + Math.floor(S.hero.health) + ').' : 'Your champion loses about <b>' + r.heroDmg + '</b> health (has ' + Math.floor(S.hero.health) + ').') + '</p>';
   h += '<div class="simsides">' + reportSide('You', { name: v.name, units: r.att, lost: r.attLost, hero: st.hero }, 'mine') + reportSide('Defender', { name: tileLabel(tileAt(st.x, st.y), st.x, st.y), units: r.def, lost: r.defLost }, 'enemy') + '</div>';
   h += '<p class="muted"><small>Attack strength ' + fmt(r.A) + ' against defence ' + fmt(r.D) + (r.wall ? ' (wall level ' + r.wall + ')' : '') + '. Survivors can carry ' + fmt(r.carry) + '. ' + (r.raid ? 'A raid never wipes out the loser completely; a normal attack is all or nothing for the side that loses.' : 'In a normal attack the losing side loses everything.') + '</small></p>';
-  var pu = Object.keys(units)[0];
-  if (pu && UNIT[pu].a > 0 && r.known) { var need = unitsToWin(v, pu, r.def, r.wall, tileAt(st.x, st.y) && tileAt(st.x, st.y).t === 'oasis' ? 0 : 10, 0.05); if (need && need !== Infinity) h += '<p><small>To win a raid with at most 5% losses you need about <b>' + fmt(need) + ' ' + esc(UNIT[pu].name) + '</b>.</small></p>'; }
   return h;
+}
+// fills the simulator with the smallest army that wins with at most 5% losses, keeping the player's own mix of troop types
+function simSuggest() {
+  var v = cur(), st = UI.sim, base = {}, k;
+  for (k in st.u) if (+st.u[k] > 0 && UNIT[k] && UNIT[k].a > 0) base[k] = +st.u[k];
+  var picked = !!sumUnits(base);
+  if (!picked) base[plannerUnit(v, UI.opu)] = 1;
+  var kd = knownDefenders(st.x, st.y);
+  if (!kd) { st.note = 'Scout this target first: its defenders are unknown.'; return; }
+  var wall = st.wall != null && st.wall !== '' ? +st.wall : null;
+  var army = function (f) { var u = {}; for (var id in base) u[id] = Math.max(1, Math.ceil(base[id] * f)); return u; };
+  var ok = function (f) { var r = simulate(v, st.x, st.y, army(f), { mode: st.mode, hero: st.hero, wall: wall }); return r.win && r.attLossPct <= 0.05; };
+  var tot = sumUnits(base), lo = 0, hi = 1 / tot;
+  while (!ok(hi)) { lo = hi; hi *= 2; if (hi * tot > 2e6) { st.note = 'No army of these troops can win this fight.'; return; } }
+  for (var i = 0; i < 40; i++) { var mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  st.u = army(hi);
+  st.note = picked ? 'Suggested: the fewest of your chosen troops that win with at most 5% losses.' : 'Suggested: the fewest ' + esc(UNIT[Object.keys(base)[0]].name) + ' that win with at most 5% losses. Type your own troop types and tap Suggest again to use them.';
 }
 function modalSim() {
   var v = cur(), st = UI.sim, t = tileAt(st.x, st.y);
@@ -1388,7 +1402,8 @@ function modalSim() {
     (t && t.t !== 'oasis' ? '<label class="row" style="gap:4px;margin-left:auto">Wall level <input type="number" min="0" max="20" class="simf" data-f="wall" value="' + (st.wall != null ? st.wall : (t.wall || 0)) + '" style="width:4.5em"></label>' : '') + '</div>';
   if (t && t.t === 'oasis' && !t.owner) h += '<details><summary>Monster strength</summary>' + animalPower(t.an) + '</details>';
   h += '<div class="simgrid">' + simUnits().map(function (u) { return '<label class="siminp" title="' + esc(u.name) + '">' + uIcon(u.id, 'ui rt') + '<span>' + esc(u.name) + '<small class="muted"> (' + fmt(Math.floor(v.units[u.id] || 0)) + ' home)</small></span><input type="number" min="0" class="simf" data-u="' + u.id + '" value="' + (st.u[u.id] || '') + '"></label>'; }).join('') + '</div>';
-  h += '<label class="row" style="margin:8px 0"><input type="checkbox" class="simf" data-f="hero"' + (st.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px"> Include the champion (strength ' + fmt(heroStrength()) + ', ' + Math.floor(S.hero.health) + '% health)</label>';
+  h += '<div class="row" style="margin-top:8px;gap:6px"><button class="small" data-act="simsuggest">Suggest units</button><button class="small ghost" style="color:var(--ink)" data-act="simclear">Clear</button></div><p class="muted" style="margin:4px 0 0"><small>' + (st.note || 'Type the troop types you want, then Suggest finds how many win with at most 5% losses.') + '</small></p>';
+  h += '<label class="row" style="margin:8px 0;flex-wrap:nowrap"><input type="checkbox" class="simf" data-f="hero"' + (st.hero ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px;flex:0 0 20px"><span style="flex:1 1 0;min-width:0">Include the champion (strength ' + fmt(heroStrength()) + ', ' + Math.floor(S.hero.health) + '% health)</span></label>';
   h += '<div id="simout">' + simResultHtml() + '</div><div class="row" style="margin-top:8px"><button data-act="simsend">Use these troops in the muster field</button></div>';
   return h;
 }
@@ -1616,7 +1631,7 @@ function fitModal() {
   if (UI._mk === k) md.scrollTop = UI._mst || 0; else { UI._mk = k; UI._mst = 0; }
   md.addEventListener('scroll', function () { UI._mst = md.scrollTop; }, { passive: true });
 }
-window.addEventListener('resize', function () { clearTimeout(window._fitT); window._fitT = setTimeout(function () { try { if (UI.menu || S) render(); } catch (e) { } }, 200); });
+window.addEventListener('resize', function () { clearTimeout(window._fitT); window._fitT = setTimeout(function () { try { if (UI.menu || S) softRender(); } catch (e) { } }, 200); });
 function typing() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') && a.id !== 'vsel'; }
 function softRender() { if (typing()) pending = true; else render(); }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pending && !typing()) render(); }, 50); });
@@ -1651,6 +1666,8 @@ var A = {
   simrally: function () { var f = UI.send, x = parseInt(f.x, 10), y = parseInt(f.y, 10); if (isNaN(x) || isNaN(y)) return done('Enter coordinates first'); var u = {}; for (var k in f.u) if (+f.u[k] > 0) u[k] = +f.u[k]; openSim(x, y, u, f.type === 'attack' ? 'attack' : 'raid', f.hero); },
   simfarm: function (d) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }), en = fl.entries.find(function (e) { return e.id === +d.e; }); openSim(en.x, en.y, en.u, 'raid'); },
   simmode: function (d) { UI.sim.mode = d.m; renderModal(); },
+  simsuggest: function () { simSuggest(); renderModal(); },
+  simclear: function () { UI.sim.u = {}; UI.sim.note = ''; renderModal(); },
   simsend: function () { var st = UI.sim; UI.send = { x: String(st.x), y: String(st.y), type: st.mode === 'attack' ? 'attack' : 'raid', u: copy(st.u), hero: st.hero && heroAt(cur().id), cages: 0 }; UI.modal = null; UI.tab = 'rally'; UI.msg = null; render(); window.scrollTo(0, 0); },
   fstop: function (d, el) { var fl = S.farmLists.find(function (f) { return f.id === +d.fl; }); fl.stopOnLoss = el.checked; done(); },
   npcup: function (d) { var v = cur(), info = upgradeInfo(v, d.k, +d.s); var e = npcFor(v, info.cost); if (e) return done(e); done(enqueue(v, d.k, +d.s), 'Resources exchanged, construction started'); },
@@ -1945,7 +1962,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-10-18";
+var BUILD_V = "2026-12-11-01";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
