@@ -625,7 +625,9 @@ function battle(att, defs, opt) {
   // loss curve: 1.5 for small fights, easing to 1.3 for huge ones (100,000 fighters)
   var K = Math.max(1.3, 1.5 - 0.04 * Math.log10(Math.max(N, 1)));
   var res = { A: A, D: D };
-  if (A > D) {
+  if (A > 0 && A === D) { // equal strength (like Travian's simulator): each side loses half, rounded down per unit type, so a lone unit lives and 1 of 2 dies; the attack does not win
+    res.win = false; res.tie = true; res.attLoss = 0.5; res.defLoss = 0.5;
+  } else if (A > D) {
     var x = D > 0 ? Math.pow(D / A, K) : 0;
     res.win = true;
     if (opt.raid) { res.attLoss = x / (1 + x); res.defLoss = 1 / (1 + x); } else { res.attLoss = x; res.defLoss = 1; }
@@ -636,10 +638,12 @@ function battle(att, defs, opt) {
   }
   return res;
 }
-function applyLoss(units, frac) {
+// won = this side won the fight (Efraim, Dec 11): a troop only dies when it is overpowered, so the
+// winner's losses round DOWN (1 rider of 165 beats 164 and lives); other losses round to nearest, an exact half rounds down.
+function applyLoss(units, frac, won) {
   var lost = {};
   for (var id in units) {
-    var l = Math.min(units[id], Math.round(units[id] * frac));
+    var l = Math.min(units[id], won ? Math.floor(units[id] * frac + 1e-9) : Math.ceil(units[id] * frac - 0.5 - 1e-9));
     if (l > 0) { lost[id] = l; units[id] -= l; }
   }
   cleanUnits(units);
@@ -865,8 +869,9 @@ function attackArrive(m, v, t) {
   var natarT = t.t === 'natar' || t.t === 'ww' || t.t === 'plan' || t.t === 'art';
   var res = battle({ units: m.units, smith: v ? v.smith : null, hero: m.hero ? heroSide() : null }, [{ units: defUnits }],
     { raid: raid, wall: wall, wallBonus: t.tribe ? BUILD[TRIBES[t.tribe].wall].wallBonus : 1.025, baseDef: t.t === 'oasis' ? 0 : 10, attMul: attackMul() * (natarT && m.hero ? 1 + heq('leftHorn') / 100 : 1) * (natarT ? 1 + 0.05 * sk('ashbane') : 1) });
-  var attLost = applyLoss(m.units, res.attLoss);
-  var defLost = applyLoss(defUnits, res.defLoss);
+  var attLost = applyLoss(m.units, res.attLoss, res.win);
+  var defLost = applyLoss(defUnits, res.defLoss, !res.win);
+  if (res.tie) notes.push('Equal strength: each side lost half of every troop type, rounded down (a lone unit lives), and the attack did not win.');
   if (t.t === 'oasis') { stat('animals', sumUnits(defLost)); cleanUnits(t.an); oasisCleared(t); }
   var heroAlive = m.hero ? heroHit(res.attLoss, notes) : false;
   if (t.t === 'oasis' && !(m.hero && heroAlive) && sumUnits(defLost) && sumUnits(m.units) > 0) { // soldiers without the champion: same bounty into the champion's pouch, no experience
@@ -1381,8 +1386,9 @@ function natarArrive(m) {
   }
   var wallId = tribe().wall;
   var res = battle({ units: m.units, smith: null, hero: null }, defs, { raid: raid, wall: bLevel(v, wallId), wallBonus: BUILD[wallId].wallBonus, baseDef: 10 + 2 * Math.max(bLevel(v, 'residence'), bLevel(v, 'palace')) });
-  var attLost = applyLoss(m.units, res.attLoss);
-  var defLost = defs.map(function (d) { return applyLoss(d.units, res.defLoss); });
+  var attLost = applyLoss(m.units, res.attLoss, res.win);
+  var defLost = defs.map(function (d) { return applyLoss(d.units, res.defLoss, !res.win); });
+  if (res.tie) notes.push('Equal strength: each side lost half of every troop type, rounded down (a lone unit lives), and the attack did not win.');
   for (var sid2 in v.support) if (!sumUnits(v.support[sid2])) delete v.support[sid2];
   if (defs[0].hero) {
     heroHit(res.defLoss, notes);
@@ -1605,9 +1611,9 @@ function simulate(v, x, y, units, opts) {
   var hero = opts.hero ? heroSide() : null;
   var res = battle({ units: att, smith: v.smith, hero: hero }, [{ units: def }],
     { raid: raid, wall: wall, wallBonus: t && t.tribe ? BUILD[TRIBES[t.tribe].wall].wallBonus : 1.025, baseDef: t && t.t === 'oasis' ? 0 : 10, attMul: attackMul() * (natarT && hero ? 1 + heq('leftHorn') / 100 : 1) });
-  var attLost = applyLoss(att, res.attLoss), defLost = applyLoss(def, res.defLoss);
+  var attLost = applyLoss(att, res.attLoss, res.win), defLost = applyLoss(def, res.defLoss, !res.win);
   var heroDmg = hero ? (res.attLoss >= 0.9 ? 100 : Math.max(0, Math.round(res.attLoss * 100) - heq('bodyScale'))) : 0;
-  return { win: res.win, A: res.A, D: res.D, attLossPct: res.attLoss, defLossPct: res.defLoss, att: before, attLost: attLost, def: defBefore, defLost: defLost,
+  return { win: res.win, tie: !!res.tie, A: res.A, D: res.D, attLossPct: res.attLoss, defLossPct: res.defLoss, att: before, attLost: attLost, def: defBefore, defLost: defLost,
     survivors: att, carry: carryOf(att), heroDmg: heroDmg, heroDies: hero ? heroDmg >= S.hero.health : false, known: !!(opts.defUnits || knownDefenders(x, y)), raid: raid, wall: wall };
 }
 
