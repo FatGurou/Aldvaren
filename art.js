@@ -1,4 +1,4 @@
-// ===== Aldvaren: Age of Crowns — pixel art (buildings, units, animals, fields, map, icons) =====
+// ===== Aldvaren: Age of Crowns — pixel art (buildings, units, monsters, fields, map, icons) =====
 // Everything is drawn on small pixel grids and rendered as crisp SVG rectangles.
 var ART = (function () {
   function sh(hex, amt) { // lighten (+) or darken (-) a hex colour
@@ -127,31 +127,31 @@ var ART = (function () {
     main: { t: 'hall', wall: '#d8cfb8', roof: '#a8322a', emb: 'hammer' },
     warehouse: { t: 'barn', wall: '#a8743a', roof: '#6b4a2a', emb: 'crate' },
     granary: { t: 'round', wall: '#d8c08a', roof: '#c08a4a', emb: 'wheat' },
-    cranny: { t: 'cranny' },
-    rally: { t: 'rally' },
-    marketplace: { t: 'market' },
+    cellar: { t: 'cellar' },
+    musterField: { t: 'musterField' },
+    marketSquare: { t: 'market' },
     barracks: { t: 'long', wall: '#a8743a', roof: '#7a2a22', emb: 'sword' },
-    academy: { t: 'dome', wall: '#e8e0c8', roof: '#2f5fa8', emb: 'scroll' },
-    smithy: { t: 'forge', wall: '#8a8f98', roof: '#5a3a22', emb: 'anvil' },
+    loreHall: { t: 'dome', wall: '#e8e0c8', roof: '#2f5fa8', emb: 'scroll' },
+    forgeHall: { t: 'forge', wall: '#8a8f98', roof: '#5a3a22', emb: 'anvil' },
     stable: { t: 'barn', wall: '#a8743a', roof: '#7a5a2a', emb: 'horse' },
     workshop: { t: 'forge', wall: '#b88a52', roof: '#5a4a3a', emb: 'gear' },
-    residence: { t: 'house', wall: '#efe4c8', roof: '#c0623a', emb: 'home' },
-    palace: { t: 'palace', wall: '#efe4c8', roof: '#a8322a', emb: 'crown' },
-    townhall: { t: 'dome', wall: '#efe4c8', roof: '#d8b030', emb: 'star' },
-    heroMansion: { t: 'house', wall: '#d8cfb8', roof: '#6a3a8a', emb: 'shield' },
+    manor: { t: 'house', wall: '#efe4c8', roof: '#c0623a', emb: 'home' },
+    throneKeep: { t: 'throneKeep', wall: '#efe4c8', roof: '#a8322a', emb: 'crown' },
+    mootHall: { t: 'dome', wall: '#efe4c8', roof: '#d8b030', emb: 'star' },
+    champHall: { t: 'house', wall: '#d8cfb8', roof: '#6a3a8a', emb: 'shield' },
     sawmill: { t: 'mill', wall: '#a8743a', roof: '#6b4a2a', emb: 'log', acc: P.w },
     brickyard: { t: 'forge', wall: '#c0623a', roof: '#8a3e22', emb: 'brick' },
     ironFoundry: { t: 'forge', wall: '#6b6f76', roof: '#3a3a40', emb: 'ingot', hot: true },
     grainMill: { t: 'windmill', wall: '#e8dcc0', roof: '#a8743a', emb: 'wheat' },
     bakery: { t: 'forge', wall: '#e8dcc0', roof: '#c08a4a', emb: 'wheat', hot: true },
-    greatWarehouse: { t: 'barn', wall: '#8a5a2b', roof: '#5a3a22', emb: 'crate', big: true },
+    greatStore: { t: 'barn', wall: '#8a5a2b', roof: '#5a3a22', emb: 'crate', big: true },
     greatGranary: { t: 'round', wall: '#c8a860', roof: '#9a6a30', emb: 'wheat', big: true },
-    cityWall: { t: 'wall', wall: '#a8acb4' },
-    earthWall: { t: 'wall', wall: '#a8743a', earth: true },
-    palisade: { t: 'wall', wall: '#8a5a2b', wood: true },
+    rampartWall: { t: 'wall', wall: '#a8acb4' },
+    dykeWall: { t: 'wall', wall: '#a8743a', earth: true },
+    thornWall: { t: 'wall', wall: '#8a5a2b', wood: true },
     embassy: { t: 'hall', wall: '#efe4c8', roof: '#2f5fa8', emb: 'flag', flags: true },
     tournament: { t: 'arena' },
-    treasury: { t: 'dome', wall: '#c4c9cf', roof: '#e0b030', emb: 'key' },
+    relicVault: { t: 'dome', wall: '#c4c9cf', roof: '#e0b030', emb: 'key' },
     tradeOffice: { t: 'house', wall: '#d8c08a', roof: '#3f8a3a', emb: 'coin' },
     greatBarracks: { t: 'long', wall: '#8a5a2b', roof: '#a8322a', emb: 'sword', big: true },
     greatStable: { t: 'barn', wall: '#8a5a2b', roof: '#a8322a', emb: 'horse', big: true },
@@ -159,7 +159,7 @@ var ART = (function () {
     brewery: { t: 'house', wall: '#a8743a', roof: '#5a3a22', emb: 'barrel' },
     trapper: { t: 'house', wall: '#8a5a2b', roof: '#3f6f2a', emb: 'trap' },
     horseTrough: { t: 'trough' },
-    wonder: { t: 'wonder' }
+    dawnspire: { t: 'dawnspire' }
   };
   var BCACHE = {};
   // the Dawnspire: a slim white-stone tower with a light at its tip
@@ -207,7 +207,7 @@ var ART = (function () {
   function stoneShell(g, b) {
     var big = b.big;
     switch (b.t) {
-      case 'palace':
+      case 'throneKeep':
         rock(g, 16, 1, 15, 28); g.rect(8, 14, 16, 14, SB.face); g.hline(7, 13, 18, SB.rockL);
         pillar(g, 9, 14, 14); pillar(g, 21, 14, 14); archDoor(g, 12, 18, 8, 10);
         banner(g, 4, 9, SB.bronze, 10); banner(g, 26, 9, SB.bronze, 10); plaque(g, 11, 3, b.emb, P.o, SB.faceD); break;
@@ -233,7 +233,7 @@ var ART = (function () {
       case 'forge':
         rock(g, 14, 8, 12, 28); g.rect(4, 18, 18, 10, SB.face); g.hline(3, 17, 20, SB.rockL);
         g.rect(23, 5, 5, 23, SB.faceD); g.vline(23, 5, 23, SB.rockL); g.hline(22, 5, 7, SB.rockL); smoke(g, 25, 3);
-        g.rect(24, 6, 3, 2, '#e0702a'); archDoor(g, 6, 21, 5, 7); if (b.hot) g.rect(7, 24, 3, 3, '#ff7a2a');
+        g.rect(24, 6, 3, 2, '#e0702a'); archDoor(g, 6, 21, 5, 7); if (b.hot) g.rect(7, 24, 3, 3, '#b07a2a');
         plaque(g, 12, 19, b.emb); break;
       default: // house
         g.rect(8, 17, 16, 11, SB.face); g.vline(8, 17, 11, SB.rockL); for (var hy = 19; hy < 28; hy += 3) g.hline(9, hy, 15, SB.faceD);
@@ -255,7 +255,7 @@ var ART = (function () {
   function woodShell(g, b) {
     var big = b.big;
     switch (b.t) {
-      case 'palace':
+      case 'throneKeep':
         tree(g, 16, 0, 15, 8, 14, 8); timber(g, 4, 20, 24, 8); curvedRoof(g, 4, 20, 24, 4, EW.roof);
         g.hline(5, 13, 22, EW.woodD); g.vline(6, 13, 7, EW.woodD); g.vline(25, 13, 7, EW.woodD); // balcony in the branches
         leafDoor(g, 14, 21); lantern(g, 6, 14); lantern(g, 25, 14); lantern(g, 11, 21); lantern(g, 21, 21);
@@ -281,18 +281,18 @@ var ART = (function () {
       case 'forge':
         tree(g, 7, 1, 6, 5, 10, 2); timber(g, 5, 18, 18, 10); curvedRoof(g, 5, 18, 18, 5, EW.roof);
         g.rect(23, 7, 4, 21, P.X); g.hline(23, 7, 4, P.x); smoke(g, 24, 5); g.rect(24, 8, 2, 2, '#e0702a');
-        leafDoor(g, 8, 21); if (b.hot) g.rect(9, 24, 2, 3, '#ff7a2a'); plaque(g, 13, 19, b.emb, P.k, '#e8d6a8'); break;
+        leafDoor(g, 8, 21); if (b.hot) g.rect(9, 24, 2, 3, '#b07a2a'); plaque(g, 13, 19, b.emb, P.k, '#e8d6a8'); break;
       default: // cottage
         tree(g, 25, 3, 6, 6, 12, 2); timber(g, 7, 19, 16, 9); curvedRoof(g, 7, 19, 16, 6, EW.roof);
         leafDoor(g, 13, 21); g.rect(9, 21, 2, 2, '#ffd27a'); g.rect(19, 21, 2, 2, '#ffd27a'); lantern(g, 5, 18); plaque(g, 10, 2, b.emb, P.k, '#e8d6a8');
     }
   }
-  var SHELL_TYPES = { house: 1, hall: 1, barn: 1, long: 1, round: 1, dome: 1, forge: 1, palace: 1 };
-  function drawBuilding(id, tribe) {
-    var b0 = BSPEC[id] || BSPEC.residence;
-    if (SHELL_TYPES[b0.t] && tribe === 'teutons') { var gs = new Grid(32, 32); stoneShell(gs, b0); return finish(gs, id); }
-    if (SHELL_TYPES[b0.t] && tribe === 'gauls') { var gw = new Grid(32, 32); woodShell(gw, b0); return finish(gw, id); }
-    return drawClassic(id, tribe === 'romans' || !tribe ? hmSpec(b0) : b0);
+  var SHELL_TYPES = { house: 1, hall: 1, barn: 1, long: 1, round: 1, dome: 1, forge: 1, throneKeep: 1 };
+  function drawBuilding(id, people) {
+    var b0 = BSPEC[id] || BSPEC.manor;
+    if (SHELL_TYPES[b0.t] && people === 'stoneborn') { var gs = new Grid(32, 32); stoneShell(gs, b0); return finish(gs, id); }
+    if (SHELL_TYPES[b0.t] && people === 'eldwood') { var gw = new Grid(32, 32); woodShell(gw, b0); return finish(gw, id); }
+    return drawClassic(id, people === 'highmarch' || !people ? hmSpec(b0) : b0);
   }
   function drawClassic(id, b) {
     var g = new Grid(32, 32), big = b.big;
@@ -330,9 +330,9 @@ var ART = (function () {
       case 'forge':
         walls(g, 6, 17, 18, 11, b.wall); gable(g, 6, 17, 18, 8, b.roof);
         g.rect(22, 6, 4, 11, P.X); g.hline(22, 6, 4, P.x); smoke(g, 23, 4);
-        door(g, 9, 21, 5, 7); if (b.hot) g.rect(10, 23, 3, 4, '#ff7a2a');
+        door(g, 9, 21, 5, 7); if (b.hot) g.rect(10, 23, 3, 4, '#b07a2a');
         g.rect(16, 21, 6, 6, P.p); glyph(g, 15, 20, b.emb, P.k); break;
-      case 'palace':
+      case 'throneKeep':
         walls(g, 9, 13, 14, 15, b.wall); gable(g, 9, 13, 14, 6, b.roof);
         walls(g, 2, 9, 6, 19, b.wall); walls(g, 24, 9, 6, 19, b.wall); crenel(g, 2, 8, 6, b.wall); crenel(g, 24, 8, 6, b.wall);
         g.rect(2, 6, 6, 2, b.roof); g.rect(24, 6, 6, 2, b.roof); g.disc(16, 5, 3, 2, P.o); g.vline(16, 0, 3, P.o);
@@ -347,10 +347,10 @@ var ART = (function () {
         g.line(16, 9, 6, 1, P.W); g.line(16, 9, 26, 1, P.W); g.line(16, 9, 6, 17, P.W); g.line(16, 9, 26, 17, P.W);
         g.rect(5, 1, 3, 3, P.p); g.rect(25, 1, 3, 3, P.p); g.rect(5, 15, 3, 3, P.p); g.rect(25, 15, 3, 3, P.p); g.rect(15, 8, 2, 2, P.D);
         glyph(g, 12, 13, b.emb, P.y); break;
-      case 'cranny':
+      case 'cellar':
         g.disc(16, 24, 12, 6, P.G); g.disc(16, 22, 9, 4, P.L); g.rect(13, 20, 6, 6, P.D); g.rect(14, 21, 4, 5, P.k); g.hline(12, 19, 8, P.X);
         g.rect(6, 25, 2, 2, P.X); g.rect(24, 24, 2, 2, P.X); break;
-      case 'rally':
+      case 'musterField':
         g.disc(16, 24, 13, 5, P.s); g.disc(16, 24, 9, 3, sh(P.s, 0.15));
         g.vline(16, 3, 21, P.D); g.rect(17, 3, 7, 5, P.R); g.rect(17, 8, 5, 1, P.R); glyph(g, 18, 4, 'cross', P.p, 1);
         g.line(6, 26, 11, 15, P.W); g.line(26, 26, 21, 15, P.W); g.set(11, 14, P.A); g.set(21, 14, P.A);
@@ -375,7 +375,7 @@ var ART = (function () {
       case 'trough':
         g.rect(5, 19, 22, 8, P.X); g.rect(7, 20, 18, 4, P.B); g.hline(8, 20, 8, P.l); g.rect(5, 26, 22, 2, P.x);
         glyph(g, 12, 9, 'horse', P.w); break;
-      case 'wonder':
+      case 'dawnspire':
         dawnspire(g); break;
       default:
         walls(g, 8, 17, 16, 11, '#efe4c8'); gable(g, 8, 17, 16, 9, '#a8322a'); door(g, 14, 22, 4, 6);
@@ -384,20 +384,20 @@ var ART = (function () {
   }
   // ---------- #38: every building has its own shape, in the style of each people, and grows with level ----------
   var MAT = {
-    romans: { k: 'romans', wall: '#e2dac6', wallD: '#b8ae96', wallL: '#f6f0e0', roof: '#a8322a', roofD: '#7a1f1a', roofL: '#c8503e', trim: '#d8a632', wood: '#8a5a2b', woodD: '#5a3a22', win: '#ffe070', flag: '#a8322a' },
-    teutons: { k: 'teutons', wall: '#8a8478', wallD: '#66615a', wallL: '#a8a294', roof: '#5f636b', roofD: '#3e4147', roofL: '#80848c', turf: '#4f7a32', turfL: '#6fa13a', trim: '#b07a3a', wood: '#7a4f22', woodD: '#4a3018', win: '#ffb347', flag: '#4a6a8a' },
-    gauls: { k: 'gauls', wall: '#a8784a', wallD: '#7a5230', wallL: '#c8985a', roof: '#3f7a32', roofD: '#2a5a22', roofL: '#6fa13a', trim: '#c4c9cf', wood: '#6b4a2a', woodD: '#4a3220', win: '#ffd27a', flag: '#3f6a2c' }
+    highmarch: { k: 'highmarch', wall: '#e2dac6', wallD: '#b8ae96', wallL: '#f6f0e0', roof: '#a8322a', roofD: '#7a1f1a', roofL: '#c8503e', trim: '#d8a632', wood: '#8a5a2b', woodD: '#5a3a22', win: '#ffe070', flag: '#a8322a' },
+    stoneborn: { k: 'stoneborn', wall: '#8a8478', wallD: '#66615a', wallL: '#a8a294', roof: '#5f636b', roofD: '#3e4147', roofL: '#80848c', turf: '#4f7a32', turfL: '#6fa13a', trim: '#b07a3a', wood: '#7a4f22', woodD: '#4a3018', win: '#ffb347', flag: '#4a6a8a' },
+    eldwood: { k: 'eldwood', wall: '#a8784a', wallD: '#7a5230', wallL: '#c8985a', roof: '#3f7a32', roofD: '#2a5a22', roofL: '#6fa13a', trim: '#c4c9cf', wood: '#6b4a2a', woodD: '#4a3220', win: '#ffd27a', flag: '#3f6a2c' }
   };
   function mWalls(g, m, x, y, w, h) {
     g.rect(x, y, w, h, m.wall);
-    if (m.k === 'teutons') { for (var r = 0; r < h; r += 3) { g.hline(x, y + r, w, m.wallD); for (var c = (r / 3) % 2 ? 2 : 0; c < w; c += 4) g.set(x + c, y + r + 1, m.wallD), g.set(x + c, y + r + 2, m.wallD); } g.hline(x, y, w, m.wallL); }
-    else if (m.k === 'gauls') { for (var c2 = 1; c2 < w; c2 += 2) g.vline(x + c2, y, h, sh(m.wall, -0.1)); for (var c3 = 0; c3 < w; c3 += 5) g.vline(x + c3, y, h, m.woodD); g.hline(x, y, w, m.woodD); }
+    if (m.k === 'stoneborn') { for (var r = 0; r < h; r += 3) { g.hline(x, y + r, w, m.wallD); for (var c = (r / 3) % 2 ? 2 : 0; c < w; c += 4) g.set(x + c, y + r + 1, m.wallD), g.set(x + c, y + r + 2, m.wallD); } g.hline(x, y, w, m.wallL); }
+    else if (m.k === 'eldwood') { for (var c2 = 1; c2 < w; c2 += 2) g.vline(x + c2, y, h, sh(m.wall, -0.1)); for (var c3 = 0; c3 < w; c3 += 5) g.vline(x + c3, y, h, m.woodD); g.hline(x, y, w, m.woodD); }
     else { for (var r2 = 3; r2 < h - 1; r2 += 3) g.hline(x, y + r2, w, sh(m.wall, -0.06)); for (var q = 0; q < h; q += 2) { g.set(x, y + q, m.wallL); g.set(x + w - 1, y + q, m.wallD); } g.hline(x, y, w, m.wallL); }
     g.hline(x, y + h - 1, w, sh(m.wall, -0.25)); g.vline(x + w - 1, y + 1, h - 1, sh(m.wall, -0.15));
   }
   function mRoof(g, m, x, y, w, rh) { // roof sitting on row y over x..x+w
-    if (m.k === 'gauls') { curvedRoof(g, x, y, w, rh, m.roof); for (var i = x; i < x + w; i += 3) g.set(i, y - 1 - (i % 2) - Math.min(rh - 2, 1), m.roofL); return; }
-    if (m.k === 'teutons') {
+    if (m.k === 'eldwood') { curvedRoof(g, x, y, w, rh, m.roof); for (var i = x; i < x + w; i += 3) g.set(i, y - 1 - (i % 2) - Math.min(rh - 2, 1), m.roofL); return; }
+    if (m.k === 'stoneborn') {
       for (var j = 0; j < rh; j++) { var ins = Math.round((rh - 1 - j) * 1.4); g.hline(x - 1 + ins, y - rh + j, w + 2 - ins * 2, j % 2 ? m.roofD : m.roof); for (var s = x + ins + (j % 2); s < x + w - ins; s += 4) g.set(s, y - rh + j, m.roofL); }
       var t0 = Math.round((rh - 1) * 1.4); g.hline(x - 1 + t0, y - rh - 1, w + 2 - t0 * 2, m.turf); g.set(x + t0 + 1, y - rh - 2, m.turfL); g.set(x + w - t0 - 2, y - rh - 2, m.turfL);
       g.hline(x - 1, y - 1, w + 2, m.roofD); return;
@@ -406,16 +406,16 @@ var ART = (function () {
     g.hline(x - 1, y - 1, w + 2, m.roofD);
   }
   function mDoor(g, m, x, y, w, h) {
-    if (m.k === 'teutons') { archDoor(g, x, y, w, h); return; }
-    var c = m.k === 'gauls' ? P.D : m.woodD;
+    if (m.k === 'stoneborn') { archDoor(g, x, y, w, h); return; }
+    var c = m.k === 'eldwood' ? P.D : m.woodD;
     g.rect(x, y + 1, w, h - 1, c); g.hline(x + 1, y, w - 2, c); if (w > 3) g.vline(x + (w >> 1), y + 1, h - 1, P.k);
-    g.set(x + w - 2, y + (h >> 1) + 1, m.k === 'gauls' ? '#ffd27a' : m.trim);
+    g.set(x + w - 2, y + (h >> 1) + 1, m.k === 'eldwood' ? '#ffd27a' : m.trim);
   }
-  function mWin(g, m, x, y) { if (m.k === 'teutons') { g.rect(x, y, 1, 2, m.win); g.set(x + 1, y, sh(m.win, -0.3)); } else { g.rect(x, y, 2, 2, m.win); g.hline(x - (m.k === 'romans' ? 1 : 0), y + 2, m.k === 'romans' ? 4 : 2, m.k === 'romans' ? m.wallL : m.woodD); } }
+  function mWin(g, m, x, y) { if (m.k === 'stoneborn') { g.rect(x, y, 1, 2, m.win); g.set(x + 1, y, sh(m.win, -0.3)); } else { g.rect(x, y, 2, 2, m.win); g.hline(x - (m.k === 'highmarch' ? 1 : 0), y + 2, m.k === 'highmarch' ? 4 : 2, m.k === 'highmarch' ? m.wallL : m.woodD); } }
   function mTower(g, m, x, y, w, h) { // tower body from y down to the ground row 28, with its own top
     mWalls(g, m, x, y, w, 28 - y);
-    if (m.k === 'teutons') { g.hline(x - 1, y - 1, w + 2, m.wallL); for (var i = 0; i < w + 2; i += 2) g.rect(x - 1 + i, y - 3, 1, 2, m.wallL); }
-    else if (m.k === 'gauls') { for (var j = 0; j < 5; j++) { var hw = Math.round((w + 2) / 2 * (j + 1) / 5); g.hline(x + (w >> 1) - hw, y - 5 + j, hw * 2, j % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), y - 6, m.roofL); }
+    if (m.k === 'stoneborn') { g.hline(x - 1, y - 1, w + 2, m.wallL); for (var i = 0; i < w + 2; i += 2) g.rect(x - 1 + i, y - 3, 1, 2, m.wallL); }
+    else if (m.k === 'eldwood') { for (var j = 0; j < 5; j++) { var hw = Math.round((w + 2) / 2 * (j + 1) / 5); g.hline(x + (w >> 1) - hw, y - 5 + j, hw * 2, j % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), y - 6, m.roofL); }
     else { var rh = Math.max(4, w); for (var k = 0; k < rh; k++) { var hw2 = Math.round((w / 2 + 1) * (k + 1) / rh); g.hline(x + Math.floor(w / 2) - hw2, y - rh + k, hw2 * 2 + (w % 2), k % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), y - rh - 1, m.trim); }
   }
   function uFlag(g, x, y, col, h) { g.vline(x, y, h || 8, P.D); g.rect(x + 1, y, 4, 3, col); g.set(x + 1, y + 3, col); g.set(x + 4, y + 1, sh(col, 0.25)); }
@@ -434,19 +434,19 @@ var ART = (function () {
   function uSmoke(g, x, y) { smoke(g, x, y); }
   function uSilo(g, m, x, w, top) {
     mWalls(g, m, x, top, w, 28 - top); g.vline(x, top, 28 - top, m.wallL); g.vline(x + w - 2, top, 28 - top, m.wallD);
-    for (var b = top + 3; b < 27; b += 4) g.hline(x, b, w, m.k === 'gauls' ? m.woodD : m.trim);
-    if (m.k === 'teutons') { g.disc(x + (w >> 1), top, (w >> 1), 3, m.roof); g.hline(x + 1, top - 3, w - 2, m.turf); }
-    else if (m.k === 'gauls') { for (var j = 0; j < 6; j++) { var hw = Math.round((w / 2 + 2) * (j + 1) / 6); g.hline(x + (w >> 1) - hw, top - 6 + j, hw * 2, j % 2 ? m.roofD : m.roof); } }
+    for (var b = top + 3; b < 27; b += 4) g.hline(x, b, w, m.k === 'eldwood' ? m.woodD : m.trim);
+    if (m.k === 'stoneborn') { g.disc(x + (w >> 1), top, (w >> 1), 3, m.roof); g.hline(x + 1, top - 3, w - 2, m.turf); }
+    else if (m.k === 'eldwood') { for (var j = 0; j < 6; j++) { var hw = Math.round((w / 2 + 2) * (j + 1) / 6); g.hline(x + (w >> 1) - hw, top - 6 + j, hw * 2, j % 2 ? m.roofD : m.roof); } }
     else { var rh = Math.round(w * 0.6) + 1; for (var k = 0; k < rh; k++) { var hw2 = Math.round((w / 2 + 1) * (k + 1) / rh); g.hline(x + (w >> 1) - hw2, top - rh + k, hw2 * 2, k % 2 ? m.roofD : m.roof); } g.set(x + (w >> 1), top - rh - 1, m.trim); }
   }
   function uBack(g, m, side) { // a hint of the people's land behind: a rock for the Stoneborn, a tree for the Eldwood
-    if (m.k === 'teutons') { var cx = side === 'L' ? 4 : 27; for (var y = 12; y < 28; y++) { var hw = Math.round(1 + (y - 12) * 0.28); g.hline(cx - hw, y, hw * 2 + 1, y % 4 ? SB.rock : SB.rock2); } g.hline(cx - 1, 11, 3, SB.turf); }
-    else if (m.k === 'gauls') tree(g, side === 'L' ? 4 : 27, 4, 5, 6, 14, 2);
+    if (m.k === 'stoneborn') { var cx = side === 'L' ? 4 : 27; for (var y = 12; y < 28; y++) { var hw = Math.round(1 + (y - 12) * 0.28); g.hline(cx - hw, y, hw * 2 + 1, y % 4 ? SB.rock : SB.rock2); } g.hline(cx - 1, 11, 3, SB.turf); }
+    else if (m.k === 'eldwood') tree(g, side === 'L' ? 4 : 27, 4, 5, 6, 14, 2);
   }
   var UNIQ = {
     main: function (g, m, st) {
       if (st >= 3) { mTower(g, m, 1, 14, 5); mTower(g, m, 26, 14, 5); }
-      mWalls(g, m, 5, 17, 22, 11); mRoof(g, m, 5, 17, 22, m.k === 'romans' ? 6 : 4);
+      mWalls(g, m, 5, 17, 22, 11); mRoof(g, m, 5, 17, 22, m.k === 'highmarch' ? 6 : 4);
       mTower(g, m, 13, 7, 6); mWin(g, m, 15, 10);
       mDoor(g, m, 13, 21, 6, 7); g.hline(11, 27, 10, m.wallL); mWin(g, m, 8, 20); mWin(g, m, 22, 20);
       if (st >= 2) { uFlag(g, 9, 6, m.flag, 8); uFlag(g, 22, 6, m.flag, 8); }
@@ -457,7 +457,7 @@ var ART = (function () {
       if (st >= 2) { uCrate(g, 1, 24); uCrate(g, 2, 20); uSack(g, 27, 25); }
       if (st >= 3) { g.vline(26, 6, 11, P.D); g.hline(22, 6, 8, P.D); g.vline(29, 7, 4, P.k); uCrate(g, 27, 11); }
     },
-    greatWarehouse: function (g, m, st) {
+    greatStore: function (g, m, st) {
       mWalls(g, m, 1, 16, 30, 12); mRoof(g, m, 1, 16, 30, 6);
       g.rect(3, 19, 11, 9, '#3a2a18'); g.rect(18, 19, 11, 9, '#3a2a18'); uCrate(g, 4, 24); uCrate(g, 8, 24); uCrate(g, 6, 20); uCrate(g, 19, 24); uCrate(g, 23, 24); uSack(g, 25, 20); uSack(g, 20, 20);
       g.vline(16, 4, 6, P.D); g.hline(13, 4, 7, P.D); g.vline(19, 5, 3, P.k); uCrate(g, 18, 8 - (st >= 3 ? 1 : 0));
@@ -483,16 +483,16 @@ var ART = (function () {
       g.vline(10, 25, 3, P.w); g.rect(9, 23, 3, 2, '#d8b84a'); g.vline(22, 25, 3, P.w); g.rect(21, 23, 3, 2, '#d8b84a');
       uFlag(g, 15, 3, m.flag, 8); if (st >= 2) { uFlag(g, 3, 3, m.flag, 5); uFlag(g, 28, 3, m.flag, 5); }
     },
-    academy: function (g, m, st) {
+    loreHall: function (g, m, st) {
       uBack(g, m, 'L');
       mWalls(g, m, 6, 17, 14, 11); mRoof(g, m, 6, 17, 14, 4); mDoor(g, m, 11, 22, 4, 6); mWin(g, m, 8, 20);
-      mWalls(g, m, 19, 9, 8, 19); g.disc(23, 9, 4, 3, m.k === 'gauls' ? m.roof : m.k === 'teutons' ? m.roof : '#2f5fa8'); g.rect(19, 9, 8, 1, m.trim);
+      mWalls(g, m, 19, 9, 8, 19); g.disc(23, 9, 4, 3, m.k === 'eldwood' ? m.roof : m.k === 'stoneborn' ? m.roof : '#2f5fa8'); g.rect(19, 9, 8, 1, m.trim);
       g.line(25, 6, 29, 3, P.x); g.set(29, 3, P.Y); // stargazing glass
       g.disc(23, 15, 2, 2, m.win); g.rect(21, 21, 4, 3, P.p); g.vline(23, 21, 3, P.S); // round window and an open book
       if (st >= 2) mWin(g, m, 22, 25);
       if (st >= 3) { g.rect(2, 22, 3, 6, P.u); g.rect(3, 19, 2, 3, P.r); }
     },
-    smithy: function (g, m, st) {
+    forgeHall: function (g, m, st) {
       // open-fronted forge under a roof on posts, glowing hearth, anvil, chimney with sparks
       mWalls(g, m, 4, 14, 19, 3); mRoof(g, m, 4, 14, 19, 4);
       g.rect(5, 17, 17, 11, '#2a1a10'); g.vline(4, 14, 14, m.wood); g.vline(22, 14, 14, m.wood);
@@ -503,7 +503,7 @@ var ART = (function () {
     },
     stable: function (g, m, st) {
       uBack(g, m, 'R');
-      mWalls(g, m, 3, 16, 21, 12); mRoof(g, m, 3, 16, 21, m.k === 'romans' ? 8 : 5);
+      mWalls(g, m, 3, 16, 21, 12); mRoof(g, m, 3, 16, 21, m.k === 'highmarch' ? 8 : 5);
       g.rect(5, 19, 7, 9, '#2a1a10'); g.rect(15, 19, 7, 9, '#2a1a10');
       uHorse(g, 5, 19); if (st >= 2) uHorse(g, 15, 19); g.rect(5, 25, 7, 3, m.wood); g.rect(15, 25, 7, 3, m.wood); g.hline(5, 25, 7, m.woodD); g.hline(15, 25, 7, m.woodD);
       uHay(g, 25, 24); if (st >= 3) { g.vline(13, 4, 5, P.D); g.hline(11, 5, 5, m.trim); }
@@ -522,21 +522,21 @@ var ART = (function () {
       if (st >= 2) uLogs(g, 1, 13, 3);
       if (st >= 3) { g.vline(30, 6, 18, P.D); g.hline(26, 6, 5, P.D); }
     },
-    residence: function (g, m, st) {
+    manor: function (g, m, st) {
       uBush(g, 1, 26, 6); uBush(g, 25, 26, 6);
       mWalls(g, m, 8, 13, 16, 15); mRoof(g, m, 8, 13, 16, 6);
       mWin(g, m, 10, 16); mWin(g, m, 20, 16); mWin(g, m, 10, 21); mWin(g, m, 20, 21); mDoor(g, m, 14, 22, 4, 6);
-      g.rect(20, 4, 3, 5, m.k === 'gauls' ? P.X : m.wallD); uSmoke(g, 21, 2);
+      g.rect(20, 4, 3, 5, m.k === 'eldwood' ? P.X : m.wallD); uSmoke(g, 21, 2);
       if (st >= 2) g.hline(13, 19, 6, m.trim);
       if (st >= 3) { mWalls(g, m, 24, 19, 6, 9); mRoof(g, m, 24, 19, 6, 3); }
     },
-    palace: function (g, m, st) {
+    throneKeep: function (g, m, st) {
       mTower(g, m, 2, 11, 6); mTower(g, m, 24, 11, 6);
-      mWalls(g, m, 8, 9, 16, 19); if (m.k !== 'gauls') { for (var i = 8; i < 24; i += 2) g.rect(i, 7, 1, 2, m.wallL); } else mRoof(g, m, 8, 9, 16, 4);
+      mWalls(g, m, 8, 9, 16, 19); if (m.k !== 'eldwood') { for (var i = 8; i < 24; i += 2) g.rect(i, 7, 1, 2, m.wallL); } else mRoof(g, m, 8, 9, 16, 4);
       mDoor(g, m, 13, 20, 6, 8); mWin(g, m, 10, 13); mWin(g, m, 20, 13); mWin(g, m, 4, 16); mWin(g, m, 26, 16);
       uFlag(g, 16, st >= 3 ? 0 : 2, m.flag, 6); if (st >= 2) { g.rect(15, 15, 2, 3, m.trim); g.hline(14, 14, 4, m.trim); }
     },
-    townhall: function (g, m, st) {
+    mootHall: function (g, m, st) {
       // a meeting hall with a porch of pillars and a bell tower
       mWalls(g, m, 4, 17, 24, 11); mRoof(g, m, 4, 17, 24, 4);
       g.rect(6, 20, 20, 8, sh(m.wall, -0.2)); for (var c = 7; c < 26; c += 4) { g.vline(c, 19, 9, m.wallL); g.vline(c + 1, 19, 9, m.wallD); }
@@ -545,7 +545,7 @@ var ART = (function () {
       if (st >= 2) { uFlag(g, 3, 7, m.flag, 7); uFlag(g, 27, 7, m.flag, 7); }
       if (st >= 3) g.disc(16, 16, 2, 2, P.m);
     },
-    heroMansion: function (g, m, st) {
+    champHall: function (g, m, st) {
       mWalls(g, m, 3, 17, 19, 11); mRoof(g, m, 3, 17, 19, 5); mDoor(g, m, 10, 22, 5, 6); mWin(g, m, 5, 20); mWin(g, m, 18, 20);
       // the champion's shield and crossed blades over the door
       g.line(7, 11, 17, 19, P.Y); g.line(17, 11, 7, 19, P.Y); g.spr(9, 12, ['######', '#oo###', '#o####', '.####.', '..##..'], m.flag);
@@ -571,15 +571,15 @@ var ART = (function () {
     ironFoundry: function (g, m, st) {
       // a tall smelting furnace, molten iron, ore heap and bellows
       for (var y = 6; y < 28; y++) { var hw = 4 + Math.round((y - 6) * 0.25); g.hline(16 - hw, y, hw * 2, y % 3 ? '#7a7e86' : '#5a5e66'); g.set(16 - hw, y, '#9a9ea6'); }
-      g.hline(12, 5, 8, '#ff7a2a'); g.hline(13, 4, 6, '#ffd27a'); g.set(15, 2, '#ffb347'); g.set(17, 1, '#ffb347');
-      g.rect(14, 20, 4, 4, '#2a1a10'); g.rect(15, 21, 2, 2, '#ff7a2a'); g.line(18, 23, 22, 25, '#ff7a2a'); g.rect(21, 25, 5, 2, P.Z); g.hline(22, 25, 3, '#ffb347');
+      g.hline(12, 5, 8, '#b07a2a'); g.hline(13, 4, 6, '#ffd27a'); g.set(15, 2, '#ffb347'); g.set(17, 1, '#ffb347');
+      g.rect(14, 20, 4, 4, '#2a1a10'); g.rect(15, 21, 2, 2, '#b07a2a'); g.line(18, 23, 22, 25, '#b07a2a'); g.rect(21, 25, 5, 2, P.Z); g.hline(22, 25, 3, '#ffb347');
       g.disc(5, 26, 4, 2, P.Z); g.set(4, 25, P.A); g.set(6, 26, '#a85a3a');
       if (st >= 2) { g.rect(25, 18, 5, 4, P.w); g.line(24, 20, 21, 21, P.D); }
       if (st >= 3) { g.rect(26, 26, 4, 2, P.A); g.rect(27, 24, 3, 2, P.A); }
     },
     grainMill: function (g, m, st) {
       g.rect(12, 12, 8, 16, m.wall); mWalls(g, m, 12, 12, 8, 16); mRoof(g, m, 12, 12, 8, 4); mDoor(g, m, 14, 22, 4, 6);
-      var sc = m.k === 'gauls' ? '#e8dcc0' : P.W;
+      var sc = m.k === 'eldwood' ? '#e8dcc0' : P.W;
       g.line(16, 9, 6, 1, sc); g.line(16, 9, 26, 1, sc); g.line(16, 9, 6, 17, sc); g.line(16, 9, 26, 17, sc);
       g.rect(5, 1, 3, 3, P.p); g.rect(25, 1, 3, 3, P.p); g.rect(5, 15, 3, 3, P.p); g.rect(25, 15, 3, 3, P.p); g.rect(15, 8, 2, 2, P.D);
       uSack(g, 6, 25); if (st >= 2) uSack(g, 22, 25); if (st >= 3) uSack(g, 25, 25);
@@ -599,7 +599,7 @@ var ART = (function () {
       uFlag(g, 8, 4, '#a8322a', 8); uFlag(g, 15, 2, '#2f5fa8', 9); uFlag(g, 22, 4, '#3f8a3a', 8);
       if (st >= 2) uFlag(g, 27, 6, m.trim, 6); if (st >= 3) uFlag(g, 3, 6, '#6a3a8a', 6);
     },
-    treasury: function (g, m, st) {
+    relicVault: function (g, m, st) {
       // a squat vault with thick walls, a round iron door and a gold dome
       mWalls(g, m, 5, 15, 22, 13); g.hline(4, 14, 24, m.wallL); g.hline(4, 15, 24, m.wallD);
       g.disc(16, 13, 6, 4, P.o); g.rect(10, 13, 13, 2, P.o); g.hline(13, 10, 6, P.O); g.vline(16, 6, 3, P.o);
@@ -682,52 +682,54 @@ var ART = (function () {
       if (st >= 3) { g.hline(6, 27, 20, P.O); g.set(11, 26, P.o); g.set(21, 26, P.o); }
     },
   };
-  function drawUnique(id, tribe, st) {
-    var g = new Grid(32, 32), m = MAT[tribe] || MAT.romans;
+  function drawUnique(id, people, st) {
+    var g = new Grid(32, 32), m = MAT[people] || MAT.highmarch;
     UNIQ[id](g, m, st);
     return finish(g, id);
   }
-  function curTribe() { try { return (typeof S !== 'undefined' && S && S.tribe) || 'romans'; } catch (e) { return 'romans'; } }
+  function curPeople() { try { return (typeof S !== 'undefined' && S && S.people) || 'highmarch'; } catch (e) { return 'highmarch'; } }
   // lvl picks the growth stage: 1 (levels 1-4), 2 (5-9), 3 (10 and up); no level shows stage 2
   function bStage(lvl) { return lvl == null ? 2 : lvl >= 10 ? 3 : lvl >= 5 ? 2 : 1; }
-  function building(id, cls, tribe, lvl) {
-    tribe = tribe || curTribe();
-    var st = bStage(lvl), key = id + '|' + tribe + '|' + st;
-    if (!BCACHE[key]) BCACHE[key] = (UNIQ[id] && tribe !== 'natars' ? drawUnique(id, tribe, st) : drawBuilding(id, tribe)).svg('%CLS%');
+  function building(id, cls, people, lvl) {
+    people = people || curPeople();
+    var st = bStage(lvl), key = id + '|' + people + '|' + st;
+    if (!BCACHE[key]) BCACHE[key] = (UNIQ[id] && people !== 'ashen' ? drawUnique(id, people, st) : drawBuilding(id, people)).svg('%CLS%');
     return BCACHE[key].replace('%CLS%', cls || 'bart');
   }
 
   // ---------- units (20x20) ----------
   var TR = {
     // Highmarch: crimson and gold, silver helms, kite shields with a gold sun boss
-    romans: { tunic: '#a8322a', trim: '#e0b030', helm: '#c4c9cf', shield: 'kite', sc: '#a8322a', boss: '#e0b030' },
+    highmarch: { tunic: '#a8322a', trim: '#e0b030', helm: '#c4c9cf', shield: 'kite', sc: '#a8322a', boss: '#e0b030' },
     // Stoneborn Clans: slate blue and bronze, braided beards, round shields
-    teutons: { tunic: '#4a6a8a', trim: '#b07a3a', helm: '#8a9098', shield: 'round', sc: '#b07a3a', beard: '#8a5a2b', short: 1 },
+    stoneborn: { tunic: '#4a6a8a', trim: '#b07a3a', helm: '#8a9098', shield: 'round', sc: '#b07a3a', beard: '#8a5a2b', short: 1 },
     // Eldwood Kin: moss green and silver, hoods
-    gauls: { tunic: '#4a7a3a', trim: '#c4c9cf', helm: '#c4c9cf', shield: 'round', sc: '#3f6a2c' },
-    // Ashen Host: charcoal armour with ember glints
-    natars: { tunic: '#3a3a40', trim: '#e0702a', helm: '#2a2a2e', shield: 'kite', sc: '#4a4a52', boss: '#e0702a' }
+    eldwood: { tunic: '#4a7a3a', trim: '#c4c9cf', helm: '#c4c9cf', shield: 'round', sc: '#3f6a2c' },
+    // Ashen Host (Dec 13): ash-grey orcs with tusks, charcoal armour with ember glints
+    ashen: { tunic: '#3a3a40', trim: '#e0702a', helm: '#2a2a2e', shield: 'kite', sc: '#4a4a52', boss: '#e0702a', skin: '#8a8478', tusk: 1 }
   };
   // h: helmet style, w: weapon, s: shield, m: mount, x: special
   var USPEC = {
-    r1: { h: 'crest', w: 'sword', s: 1 }, r2: { h: 'crest', w: 'halberd', s: 1, heavy: 1 }, r3: { h: 'crest', w: 'longsword', m: 'horse' },
-    r4: { h: 'cap', w: 'spear', m: 'horse', light: 1 }, r5: { h: 'crest', w: 'lance', m: 'horse' }, r6: { h: 'crest', w: 'sunblade', m: 'horse', s: 1, heavy: 1, barding: 1 },
-    r7: { x: 'ram' }, r8: { x: 'cat' }, r9: { x: 'chief', h: 'crown' }, r10: { x: 'settler' },
-    t1: { h: 'none', w: 'club' }, t2: { h: 'horn', w: 'pike', s: 1 }, t3: { h: 'horn', w: 'axe', s: 1 },
-    t4: { h: 'cap', w: 'lantern' }, t5: { h: 'horn', w: 'spear', m: 'goat', s: 1 }, t6: { h: 'horn', w: 'hammer', m: 'goat', s: 1, heavy: 1, barding: 1 },
-    t7: { x: 'ram' }, t8: { x: 'cat' }, t9: { x: 'chief', h: 'crown' }, t10: { x: 'settler' },
-    g1: { h: 'hood', w: 'spear', s: 1 }, g2: { h: 'hood', w: 'glaive' }, g3: { h: 'hood', w: 'bow', m: 'stag', light: 1 },
-    g4: { h: 'cap', w: 'bow', m: 'stag' }, g5: { h: 'hood', w: 'staff', m: 'stag' }, g6: { h: 'cap', w: 'lance', m: 'stag', s: 1, heavy: 1 },
-    g7: { x: 'ram' }, g8: { x: 'tre' }, g9: { x: 'chief', h: 'crown' }, g10: { x: 'settler' },
-    n1: { h: 'crest', w: 'spear', s: 1 }, n2: { h: 'horn', w: 'emberblade', s: 1, heavy: 1 }, n3: { h: 'crest', w: 'halberd', s: 1, heavy: 1 },
-    n4: { h: 'cap', w: 'none', m: 'horse', bird: 1 }, n5: { h: 'horn', w: 'axe', m: 'wolf' }, n6: { h: 'crest', w: 'lance', m: 'horse', s: 1, heavy: 1, barding: 1 },
-    n7: { x: 'eleph' }, n8: { x: 'ballista' }, n9: { x: 'ram' }
+    hm1: { h: 'crest', w: 'sword', s: 1 }, hm2: { h: 'crest', w: 'halberd', s: 1, heavy: 1 }, hm3: { h: 'crest', w: 'longsword', m: 'horse' },
+    hm4: { h: 'cap', w: 'spear', m: 'horse', light: 1 }, hm5: { h: 'crest', w: 'lance', m: 'horse' }, hm6: { h: 'crest', w: 'sunblade', m: 'horse', s: 1, heavy: 1, barding: 1 },
+    hm7: { x: 'ram' }, hm8: { x: 'cat' }, hm9: { x: 'chief', h: 'crown' }, hm10: { x: 'settler' },
+    sb1: { h: 'none', w: 'club' }, sb2: { h: 'horn', w: 'pike', s: 1 }, sb3: { h: 'horn', w: 'axe', s: 1 },
+    sb4: { h: 'cap', w: 'lantern' }, sb5: { h: 'horn', w: 'spear', m: 'goat', s: 1 }, sb6: { h: 'horn', w: 'hammer', m: 'goat', s: 1, heavy: 1, barding: 1 },
+    sb7: { x: 'ram' }, sb8: { x: 'cat' }, sb9: { x: 'chief', h: 'crown' }, sb10: { x: 'settler' },
+    ew1: { h: 'hood', w: 'spear', s: 1 }, ew2: { h: 'hood', w: 'glaive' }, ew3: { h: 'hood', w: 'bow', m: 'stag', light: 1 },
+    ew4: { h: 'cap', w: 'bow', m: 'stag' }, ew5: { h: 'hood', w: 'staff', m: 'stag' }, ew6: { h: 'cap', w: 'lance', m: 'stag', s: 1, heavy: 1 },
+    ew7: { x: 'ram' }, ew8: { x: 'tre' }, ew9: { x: 'chief', h: 'crown' }, ew10: { x: 'settler' },
+    ax1: { h: 'horn', w: 'spear', s: 1 }, ax2: { h: 'none', w: 'cleaver' }, ax3: { x: 'ogre' },
+    ax4: { h: 'none', w: 'horn', m: 'pony', bat: 1 }, ax5: { h: 'horn', w: 'axe', m: 'rhino' }, ax6: { h: 'crest', w: 'lance', m: 'wyrm', s: 1, heavy: 1 },
+    ax7: { x: 'ogre', two: 1 }, ax8: { x: 'slag' }, ax9: { x: 'ram', ember: 1 }, ax10: { x: 'ogre', king: 1 }
   };
   var UCACHE = {};
   function person(g, ox, oy, tr, sp, mounted) {
     var tun = sp.heavy ? sh(tr.tunic, -0.15) : tr.tunic;
     // head
-    g.rect(ox + 7, oy + 3, 4, 4, P.f); g.set(ox + 8, oy + 5, P.k); g.set(ox + 10, oy + 5, P.k);
+    var face = tr.skin || P.f;
+    g.rect(ox + 7, oy + 3, 4, 4, face); g.set(ox + 8, oy + 5, tr.tusk ? '#b07a2a' : P.k); g.set(ox + 10, oy + 5, tr.tusk ? '#b07a2a' : P.k);
+    if (tr.tusk) { g.set(ox + 7, oy + 6, '#ece2c4'); g.set(ox + 10, oy + 6, '#ece2c4'); }
     // helmet
     switch (sp.h) {
       case 'crest': g.rect(ox + 7, oy + 2, 4, 2, tr.helm); g.rect(ox + 7, oy, 4, 2, P.R); break;
@@ -743,7 +745,7 @@ var ART = (function () {
     g.rect(ox + 6, oy + 7, 6, mounted ? 4 : 5, tun); g.hline(ox + 6, oy + 7, 6, sh(tun, 0.2)); g.hline(ox + 6, oy + (mounted ? 10 : 10), 6, tr.trim);
     if (sp.heavy) { g.rect(ox + 7, oy + 8, 4, 2, P.A); }
     // arms
-    g.vline(ox + 5, oy + 8, 3, P.f); g.vline(ox + 12, oy + 8, 3, P.f);
+    g.vline(ox + 5, oy + 8, 3, face); g.vline(ox + 12, oy + 8, 3, face);
     if (tr.short) { g.vline(ox + 5, oy + 7, 5, tun); g.vline(ox + 12, oy + 7, 5, tun); }
     if (!mounted) { var lh = tr.short ? 2 : 4; g.rect(ox + 7, oy + 12, 2, lh, sh(tun, -0.3)); g.rect(ox + 10, oy + 12, 2, lh, sh(tun, -0.3)); g.hline(ox + 6, oy + 12 + lh, 3, P.D); g.hline(ox + 10, oy + 12 + lh, 3, P.D); }
     // weapon in right hand (x≈13)
@@ -761,6 +763,8 @@ var ART = (function () {
       case 'lance': g.vline(ox + 13, oy - 1, 15, P.W); g.vline(ox + 13, oy - 1, 2, P.Y); g.rect(ox + 14, oy + 1, 3, 2, tr.trim); g.rect(ox + 12, oy + 9, 3, 2, P.x); break;
       case 'glaive': g.vline(ox + 13, oy + 3, 14, P.D); g.vline(ox + 14, oy, 4, P.Y); g.set(ox + 13, oy + 1, P.Y); g.set(ox + 13, oy + 2, P.Y); g.set(ox + 15, oy + 1, P.A); break;
       case 'bow': g.vline(ox + 14, oy + 2, 11, P.W); g.set(ox + 13, oy + 1, P.W); g.set(ox + 13, oy + 13, P.W); g.vline(ox + 12, oy + 2, 11, P.m); g.hline(ox + 9, oy + 7, 4, P.D); break;
+      case 'horn': g.rect(ox + 12, oy + 7, 3, 2, '#d8cbb0'); g.set(ox + 15, oy + 6, '#d8cbb0'); g.set(ox + 11, oy + 8, P.D); g.vline(ox + 6, oy + 7, 4, P.W); break; // signal horn, coil of rope
+      case 'cleaver': g.vline(ox + 13, oy + 5, 7, P.D); g.rect(ox + 14, oy + 3, 2, 5, P.X); g.set(ox + 16, oy + 3, P.X); g.set(ox + 16, oy + 2, P.X); g.vline(ox + 15, oy + 4, 3, '#e0702a'); break;
       case 'hammer': g.vline(ox + 13, oy + 4, 9, P.w); g.rect(ox + 12, oy + 1, 4, 3, P.X); g.hline(ox + 12, oy + 1, 4, P.Y); break;
       case 'lantern': g.vline(ox + 13, oy + 5, 4, P.D); g.rect(ox + 12, oy + 9, 3, 3, '#ffd27a'); g.set(ox + 13, oy + 10, '#fff0b0'); g.hline(ox + 12, oy + 8, 3, P.D); break;
     }
@@ -781,6 +785,20 @@ var ART = (function () {
     } else if (kind === 'stag') {
       col = col || '#a8784a'; horse(g, ox, oy, col); g.rect(ox + 3, oy + 11, 2, 2, P.m);
       g.set(ox + 16, oy + 4, P.s); g.set(ox + 16, oy + 3, P.s); g.set(ox + 15, oy + 2, P.s); g.set(ox + 17, oy + 2, P.s); g.set(ox + 18, oy + 4, P.s); g.set(ox + 18, oy + 3, P.s); g.set(ox + 19, oy + 2, P.s); g.set(ox + 14, oy + 1, P.s); g.set(ox + 19, oy + 1, P.s);
+    } else if (kind === 'pony') { // shaggy ash-grey steppe pony with a dark mane
+      horse(g, ox, oy, '#857c6e'); g.vline(ox + 13, oy + 6, 4, P.z); g.set(ox + 14, oy + 5, P.z); g.vline(ox + 2, oy + 10, 5, P.z);
+    } else if (kind === 'wyrm') { // bog wyrm: long, low, scaled, wingless, tail to the left
+      col = col || '#4f5a3a';
+      g.rect(ox + 3, oy + 11, 12, 4, col); g.hline(ox + 3, oy + 11, 12, sh(col, 0.2)); g.hline(ox + 4, oy + 14, 10, sh(col, -0.25));
+      g.rect(ox + 14, oy + 10, 3, 3, col); g.rect(ox + 16, oy + 11, 4, 2, col); g.set(ox + 17, oy + 11, '#b07a2a'); g.hline(ox + 16, oy + 13, 3, P.m);
+      g.line(ox + 3, oy + 13, ox, oy + 16, col); g.set(ox, oy + 17, col);
+      for (var wl = 0; wl < 4; wl++) g.rect(ox + 4 + wl * 3, oy + 15, 2, 2, sh(col, -0.35));
+      for (var sc = 0; sc < 5; sc++) g.set(ox + 5 + sc * 2, oy + 10, sh(col, -0.3));
+    } else if (kind === 'rhino') { // ash rhino: heavy grey body, nose horn, ember eye
+      col = col || '#77726a';
+      g.rect(ox + 2, oy + 10, 14, 5, col); g.hline(ox + 2, oy + 10, 14, sh(col, 0.15)); g.rect(ox + 14, oy + 9, 4, 5, col); g.rect(ox + 17, oy + 11, 2, 3, col);
+      g.set(ox + 19, oy + 10, '#ece2c4'); g.set(ox + 19, oy + 9, '#ece2c4'); g.set(ox + 18, oy + 8, '#ece2c4'); g.set(ox + 16, oy + 10, '#b07a2a'); g.set(ox + 15, oy + 8, col);
+      g.set(ox + 1, oy + 11, col); for (var rh = 0; rh < 4; rh++) g.rect(ox + 3 + rh * 3 + (rh > 1 ? 1 : 0), oy + 15, 2, 3, sh(col, -0.3));
     } else if (kind === 'wolf') {
       col = col || '#6b6f76';
       g.rect(ox + 3, oy + 11, 12, 4, col); g.hline(ox + 3, oy + 11, 12, sh(col, 0.15)); g.rect(ox + 14, oy + 8, 4, 4, col); g.rect(ox + 17, oy + 10, 2, 2, col);
@@ -799,71 +817,78 @@ var ART = (function () {
   function drawUnit(id) {
     var u = UNIT[id]; if (!u) return null;
     var g = new Grid(20, 20), sp = USPEC[id];
-    if (u.tribe === 'nature') { drawAnimal(g, id); g.outline(P.k); return g; }
-    var tr = TR[u.tribe] || TR.romans;
+    if (u.people === 'nature') { drawMonster(g, id); g.outline(P.k); return g; }
+    var tr = TR[u.people] || TR.highmarch;
     if (!sp) sp = { h: 'cap', w: 'spear' };
     switch (sp.x) {
       case 'ram':
         g.rect(2, 7, 15, 2, P.D); g.rect(1, 6, 3, 4, P.X); // log with metal head
         g.line(4, 6, 9, 2, P.W); g.line(15, 6, 10, 2, P.W); g.hline(8, 2, 4, P.W); g.rect(4, 10, 12, 4, P.w);
-        g.disc(6, 15, 2, 2, P.D); g.disc(14, 15, 2, 2, P.D); g.set(6, 15, P.W); g.set(14, 15, P.W); break;
+        g.disc(6, 15, 2, 2, P.D); g.disc(14, 15, 2, 2, P.D); g.set(6, 15, P.W); g.set(14, 15, P.W);
+        if (sp.ember) { g.rect(1, 6, 3, 4, P.Z); g.set(1, 7, '#b07a2a'); g.set(2, 8, '#e0702a'); g.rect(4, 10, 12, 4, '#3a3a40'); g.hline(4, 10, 12, '#e0702a'); } break;
       case 'cat': case 'tre':
         g.rect(3, 13, 14, 3, P.w); g.disc(5, 17, 1, 1, P.D); g.disc(15, 17, 1, 1, P.D);
         g.line(6, 13, 9, 6, P.D); g.line(13, 13, 10, 6, P.D); g.line(9, 8, 17, 1, P.W); g.rect(15, 0, 3, 3, P.X);
         if (sp.x === 'tre') { g.rect(3, 9, 3, 4, P.x); } break;
-      case 'ballista':
-        g.rect(4, 12, 12, 3, P.w); g.disc(6, 16, 1, 1, P.D); g.disc(14, 16, 1, 1, P.D);
-        g.line(3, 6, 10, 10, P.D); g.line(17, 6, 10, 10, P.D); g.hline(4, 9, 14, P.A); g.set(18, 9, P.Y); break;
-      case 'eleph':
-        drawAnimal(g, 'mam'); g.rect(6, 1, 7, 4, P.v); g.hline(6, 1, 7, P.o); g.vline(9, 0, 1, P.o); break;
+      case 'slag': // orc catapult with a glowing pot of molten slag
+        g.rect(3, 13, 14, 3, P.D); g.disc(5, 17, 1, 1, P.z); g.disc(15, 17, 1, 1, P.z);
+        g.line(6, 13, 9, 6, P.Z); g.line(13, 13, 10, 6, P.Z); g.line(9, 8, 16, 2, P.D); g.rect(15, 0, 4, 3, P.Z); g.rect(16, 0, 2, 1, '#ffb347'); g.set(17, 1, '#e0702a'); g.set(14, 3, '#e0702a'); break;
+      case 'ogre': { // a hulking ogre filling the frame; two heads for the Twinjaw
+        var sk = '#8a7258', ar = sp.two ? '#2a2a2e' : '#4a4a52';
+        g.rect(4, 7, 12, 8, ar); g.hline(4, 7, 12, sh(ar, 0.25)); g.rect(6, 9, 8, 3, P.A); g.hline(4, 14, 12, '#e0702a');
+        g.rect(2, 8, 2, 7, sk); g.rect(16, 8, 2, 7, sk); g.rect(5, 15, 4, 4, sh(ar, -0.3)); g.rect(11, 15, 4, 4, sh(ar, -0.3)); g.hline(4, 19, 5, P.z); g.hline(11, 19, 5, P.z);
+        (sp.two ? [4, 12] : [8]).forEach(function (hx) { g.rect(hx, 2, 4, 5, sk); g.set(hx + 1, 4, '#b07a2a'); g.set(hx + 2, 4, '#b07a2a'); g.set(hx, 6, '#ece2c4'); g.set(hx + 3, 6, '#ece2c4'); g.hline(hx, 2, 4, P.Z); });
+        if (sp.king) { g.rect(7, 0, 6, 2, '#7a6a3a'); g.set(7, 0, P.Z); g.set(9, 0, P.Z); g.set(12, 0, P.Z); g.rect(4, 7, 12, 1, P.z); } // the crown of broken crowns
+        g.vline(18, 3, 12, P.D); g.rect(17, 0, 3, 4, P.X); g.set(18, 1, '#e0702a'); // iron-bound maul
+        break; }
       case 'settler':
         g.rect(7, 6, 11, 7, P.p); g.hline(7, 6, 11, P.s); g.rect(7, 12, 11, 2, P.w); g.disc(9, 15, 1, 1, P.D); g.disc(16, 15, 1, 1, P.D);
         person(g, -6, 1, tr, { h: 'none', w: 'none' }); break;
       case 'chief':
         person(g, 0, 1, tr, { h: sp.h, w: 'none' }); g.rect(13, 7, 3, 4, P.p); g.hline(13, 7, 3, P.S); g.hline(13, 10, 3, P.S); break;
       default:
-        if (sp.m) { mount(g, 0, 0, sp.m, sp.m === 'horse' ? (u.tribe === 'natars' ? '#2a2a2e' : sp.heavy ? '#5a3a22' : (sp.light ? '#c08a4a' : '#8a5a2b')) : (sp.heavy && sp.m === 'goat' ? '#8a847a' : null), { barding: sp.barding, bcol: u.tribe === 'natars' ? '#4a4a52' : tr.sc }); person(g, -1, -2, tr, sp, true); if (sp.bird) { g.rect(14, 1, 3, 2, P.D); g.set(13, 0, P.D); g.set(17, 0, P.D); g.set(17, 1, P.o); } }
+        if (sp.m) { mount(g, 0, 0, sp.m, sp.m === 'horse' ? (u.people === 'ashen' ? '#2a2a2e' : sp.heavy ? '#5a3a22' : (sp.light ? '#c08a4a' : '#8a5a2b')) : (sp.heavy && sp.m === 'goat' ? '#8a847a' : null), { barding: sp.barding, bcol: u.people === 'ashen' ? '#4a4a52' : tr.sc }); person(g, -1, -2, tr, sp, true); if (sp.bat) { g.rect(2, 4, 3, 2, P.Z); g.set(1, 3, P.Z); g.set(5, 3, P.Z); g.set(0, 2, P.Z); g.set(6, 2, P.Z); g.set(3, 4, '#b07a2a'); } if (sp.bird) { g.rect(14, 1, 3, 2, P.D); g.set(13, 0, P.D); g.set(17, 0, P.D); g.set(17, 1, P.o); } }
         else person(g, 1, 1, tr, sp);
     }
     g.outline(P.k);
     return g;
   }
-  // ---------- animals ----------
+  // ---------- monsters ----------
   var AN = {
-    a1: ['..........', '..........', '..........', '...xx.....', '..xXXXx...', '.xXXXXXXx.', 'kXXXXXXXXx', '.xx..x..xx'], // rat
-    a2: ['..........', 'z..z..z..z', '.z.zzzz.z.', '..zZZZZz..', 'zzZRZZRZzz', '..zZZZZz..', '.z.zzzz.z.', 'z..z..z..z'], // spider
-    a3: ['..........', '......nn..', '.....nNNk.', '....nN.Rr.', '...nN.....', '.nNNn.....', 'nN.nNNNNn.', '.nNNnnnnN.'], // snake
-    a4: ['x.......x.', 'xx.....xx.', 'xxx.Z.xxx.', 'xxxxZZxxxx', '.xxZRZRxx.', '..xZZZZx..', '...x..x...', '..........'], // bat
-    a5: ['..........', '..DDDDD...', '.DwwwwwD..', 'DwwwwwwwDm', 'DwwwwwwwwD', '.DwwwwwwD.', '..D.D.D.D.', '..D.D.D.D.'], // boar
-    a6: ['........xx', '.......xXk', 'xxxxxxxXX.', 'XXXXXXXXX.', 'XXXXXXXXX.', 'xXXXXXXXx.', '.x.x..x.x.', '.x.x..x.x.'], // wolf
-    a7: ['.ww....ww.', 'wDDDDDDDDw', 'DDDDDDDDDD', 'DDDDDDDDDk', 'DDDDDDDDDD', 'DDDDDDDDDD', '.DD.DD.DD.', '.DD.DD.DD.'], // bear
-    a8: ['..........', '..........', '.......TTT', 'TTTTTTTTTk', 'TgTgTgTgTm', '.TTTTTTTTT', 'T.T....T.T', '..........'], // crocodile
-    a9: ['........QQ', 'QQQQQQQQQk', 'QhQQhQQhQQ', 'QQQhQQhQQm', 'QhQQhQQhQQ', 'QQQQQQQQQ.', '.Q.Q..Q.Q.', '.Q.Q..Q.Q.'], // tiger
-    a10: ['....wwwwww', '..wwwwwwwk', 'wwwwwwwwww', 'wwwwwwwwww', 'wwwwwwwwwm', 'wwwwwwwww.', '.ww.ww.ww.', '.ww.ww.w..'] // woolly mammoth
+    mo1: ['..........', '..........', '..........', '...xx.....', '..xXXXx...', '.xXXXXXXx.', 'kXXXXXXXXx', '.xx..x..xx'], // rat
+    mo2: ['..........', 'z..z..z..z', '.z.zzzz.z.', '..zZZZZz..', 'zzZRZZRZzz', '..zZZZZz..', '.z.zzzz.z.', 'z..z..z..z'], // spider
+    mo3: ['..........', '......nn..', '.....nNNk.', '....nN.Rr.', '...nN.....', '.nNNn.....', 'nN.nNNNNn.', '.nNNnnnnN.'], // snake
+    mo4: ['x.......x.', 'xx.....xx.', 'xxx.Z.xxx.', 'xxxxZZxxxx', '.xxZRZRxx.', '..xZZZZx..', '...x..x...', '..........'], // bat
+    mo5: ['..........', '..DDDDD...', '.DwwwwwD..', 'DwwwwwwwDm', 'DwwwwwwwwD', '.DwwwwwwD.', '..D.D.D.D.', '..D.D.D.D.'], // boar
+    mo6: ['........xx', '.......xXk', 'xxxxxxxXX.', 'XXXXXXXXX.', 'XXXXXXXXX.', 'xXXXXXXXx.', '.x.x..x.x.', '.x.x..x.x.'], // wolf
+    mo7: ['.ww....ww.', 'wDDDDDDDDw', 'DDDDDDDDDD', 'DDDDDDDDDk', 'DDDDDDDDDD', 'DDDDDDDDDD', '.DD.DD.DD.', '.DD.DD.DD.'], // bear
+    mo8: ['..........', '..........', '.......TTT', 'TTTTTTTTTk', 'TgTgTgTgTm', '.TTTTTTTTT', 'T.T....T.T', '..........'], // crocodile
+    mo9: ['........QQ', 'QQQQQQQQQk', 'QhQQhQQhQQ', 'QQQhQQhQQm', 'QhQQhQQhQQ', 'QQQQQQQQQ.', '.Q.Q..Q.Q.', '.Q.Q..Q.Q.'], // tiger
+    mo10: ['....wwwwww', '..wwwwwwwk', 'wwwwwwwwww', 'wwwwwwwwww', 'wwwwwwwwwm', 'wwwwwwwww.', '.spire.spire.spire.', '.ww.ww.w..'] // woolly mammoth
   };
   // redrawn beasts: 18x12 at full resolution
-  var AN2 = {"a1": [{"b": "#7a6e62", "d": "#5a5048", "p": "#d89a9a", "e": "#1a1a1a", "w": "#efe8d8"}, ["..................", "..................", "..................", "..................", "...........pb.....", "........bbbbbbb...", ".....bbbbbbbbbeb..", "....bbbbbbbbbbbbbp", "...dbbbbbbbbbbbw..", "pp.dddbbbbbbbbb...", "..pp.d.d...d.d....", ".................."]], "a2": [{"b": "#2a2a2e", "d": "#1a1a1a", "r": "#d84a3a", "h": "#5a3a6e", "y": "#e0b030"}, ["..................", "..................", "...d..........d...", "....d..dddd..d....", ".dd..dbbbbbbd..dd.", "...ddbbhbbhbbdd...", "...dbbbbbbbbbbd...", "ddddbbrbbbbrbbdddd", "...dbbbbbbbbbbd...", "..d.dbbbybbbbd.d..", ".d..d.dbbbbd.d..d.", "d..d..........d..d"]], "a3": [{"g": "#3f7a3a", "G": "#6ab84a", "d": "#2c5a24", "r": "#d84a3a", "e": "#ffe070", "y": "#c8d070"}, ["..................", "..................", "............ggg...", "...........gGGgg..", "...........gegGgr.", "..........ggGgg..r", "..........gg......", "...gggg...gg......", "..gGGGgg.ggG......", ".gGyyyGGgGGg......", "gGg...gGGGg.......", "gg.....ggg........"]], "a4": [{"b": "#3a3a40", "w": "#5a5a62", "r": "#d84a3a", "p": "#9a6a7a"}, ["..................", "bb..............bb", "bwb............bwb", "bwwb...b..b...bwwb", "bwwwb..bbbb..bwwwb", "bwwwwbbbbbbbbwwwwb", ".bwwwbbrbbrbbwwwb.", "..bwwwbbbbbbwwwb..", "...bwb.bppb.bwb...", "....b..b..b..b....", "..................", ".................."]], "a5": [{"b": "#6b4a2a", "d": "#4a3220", "l": "#8a6a42", "w": "#efe8d8", "e": "#1a1a1a", "p": "#c08a7a"}, ["..................", "..................", "..................", "....d.d.d.d.......", "...dbbbbbbbbbd....", "..dbbbbbbbbbbbbd..", ".dbblbbbbbbbbbebd.", "dbblllbbbbbbbbbbpp", ".bbbbbbbbbbbbbbwpp", "..bbbbbbbbbbbbb.w.", "..dd.dd....dd.dd..", "..dd.dd....dd.dd.."]], "a6": [{"g": "#7a7a82", "d": "#55555c", "l": "#a8a8b0", "e": "#ffe070", "k": "#1a1a1a"}, ["..................", "..................", "..............d.d.", "..............dgd.", ".............ggeg.", "d...gggggggggggggg", "dd.gglllllllggggg.", ".ddgggggggggggg...", "...ggggggggggg....", "...gg.gg...gg.gg..", "...gg.gg...gg.gg..", "...dd.dd...dd.dd.."]], "a7": [{"b": "#5a3a22", "d": "#3a2414", "l": "#7a5432", "e": "#1a1a1a", "n": "#2a1a10"}, ["..................", "...........bb.bb..", "..........bbbbbbb.", "....bbbbbbbbbbebbb", "...bbbbbbbbbbbbbbn", "..bbllbbbbbbbbbbb.", "..bblllbbbbbbbbb..", "..bbbbbbbbbbbbbb..", "..bbbbbbbbbbbbbb..", "..bbb.bbb..bbb.bb.", "..bbb.bbb..bbb.bb.", "..ddd.ddd..ddd.dd."]], "a8": [{"g": "#4a6a3a", "d": "#2f4a26", "l": "#7a9a52", "y": "#c8b868", "e": "#ffb347", "w": "#efe8d8"}, ["..................", "..........d...d...", ".........dgd.dgd..", "...d....dggggggd..", "..dgd..dgggggeggg.", "..dggddggglgggwgww", "...dgggggllggggggg", "....dggggyyyygggg.", "...ddgggyyyyyggd..", "..d.ggg..ggg.gg...", ".d..gg....gg..gg..", "....dd....dd..dd.."]], "a9": [{"b": "#3a3a48", "d": "#22222c", "l": "#5a5a6e", "e": "#8af0a0", "k": "#111111"}, ["..................", "..................", "..............d.d.", "..............bbb.", ".............bbebb", "d...bbbbbbbbbbbbbk", "bd.bblbblbbbbbbb..", ".bbbbbbbbbbbbbbb..", "...bbbbbbbbbbbbb..", "...bb.bb...bb.bb..", "...bb.bb...bb.bb..", "...dd.dd...dd.dd.."]], "mam": [{"b": "#7a5432", "d": "#5a3a22", "l": "#9a6e42", "w": "#f4f4f0", "e": "#1a1a1a"}, ["......bbbbbb......", "....bbbbbbbbbb....", "...bblbbbbbbbbbb..", "..bblllbbbbbbbbebb", "..bbbbbbbbbbbbbbbb", "..bbbbbbbbbbbbbbbb", "..bbbbbbbbbbbbbbwb", "..bbbbbbbbbbbbbbbw", "..bbbbbbbbbbbbbdbw", "..bbb.bbb..bbb.bw.", "..bbb.bbb..bbb.b..", "..ddd.ddd..ddd.d.."]]};
+  var AN2 = {"mo1": [{"b": "#7a6e62", "d": "#5a5048", "p": "#d89a9a", "e": "#1a1a1a", "w": "#efe8d8"}, ["..................", "..................", "..................", "..................", "...........pb.....", "........bbbbbbb...", ".....bbbbbbbbbeb..", "....bbbbbbbbbbbbbp", "...dbbbbbbbbbbbw..", "pp.dddbbbbbbbbb...", "..pp.d.d...d.d....", ".................."]], "mo2": [{"b": "#2a2a2e", "d": "#1a1a1a", "r": "#d84a3a", "h": "#5a3a6e", "y": "#e0b030"}, ["..................", "..................", "...d..........d...", "....d..dddd..d....", ".dd..dbbbbbbd..dd.", "...ddbbhbbhbbdd...", "...dbbbbbbbbbbd...", "ddddbbrbbbbrbbdddd", "...dbbbbbbbbbbd...", "..d.dbbbybbbbd.d..", ".d..d.dbbbbd.d..d.", "d..d..........d..d"]], "mo3": [{"g": "#3f7a3a", "G": "#6ab84a", "d": "#2c5a24", "r": "#d84a3a", "e": "#ffe070", "y": "#c8d070"}, ["..................", "..................", "............ggg...", "...........gGGgg..", "...........gegGgr.", "..........ggGgg..r", "..........gg......", "...gggg...gg......", "..gGGGgg.ggG......", ".gGyyyGGgGGg......", "gGg...gGGGg.......", "gg.....ggg........"]], "mo4": [{"b": "#3a3a40", "w": "#5a5a62", "r": "#d84a3a", "p": "#9a6a7a"}, ["..................", "bb..............bb", "bwb............bwb", "bwwb...b..b...bwwb", "bwwwb..bbbb..bwwwb", "bwwwwbbbbbbbbwwwwb", ".bwwwbbrbbrbbwwwb.", "..bwwwbbbbbbwwwb..", "...bwb.bppb.bwb...", "....b..b..b..b....", "..................", ".................."]], "mo5": [{"b": "#6b4a2a", "d": "#4a3220", "l": "#8a6a42", "w": "#efe8d8", "e": "#1a1a1a", "p": "#c08a7a"}, ["..................", "..................", "..................", "....d.d.d.d.......", "...dbbbbbbbbbd....", "..dbbbbbbbbbbbbd..", ".dbblbbbbbbbbbebd.", "dbblllbbbbbbbbbbpp", ".bbbbbbbbbbbbbbwpp", "..bbbbbbbbbbbbb.w.", "..dd.dd....dd.dd..", "..dd.dd....dd.dd.."]], "mo6": [{"g": "#7a7a82", "d": "#55555c", "l": "#a8a8b0", "e": "#ffe070", "k": "#1a1a1a"}, ["..................", "..................", "..............d.d.", "..............dgd.", ".............ggeg.", "d...gggggggggggggg", "dd.gglllllllggggg.", ".ddgggggggggggg...", "...ggggggggggg....", "...gg.gg...gg.gg..", "...gg.gg...gg.gg..", "...dd.dd...dd.dd.."]], "mo7": [{"b": "#5a3a22", "d": "#3a2414", "l": "#7a5432", "e": "#1a1a1a", "n": "#2a1a10"}, ["..................", "...........bb.bb..", "..........bbbbbbb.", "....bbbbbbbbbbebbb", "...bbbbbbbbbbbbbbn", "..bbllbbbbbbbbbbb.", "..bblllbbbbbbbbb..", "..bbbbbbbbbbbbbb..", "..bbbbbbbbbbbbbb..", "..bbb.bbb..bbb.bb.", "..bbb.bbb..bbb.bb.", "..ddd.ddd..ddd.dd."]], "mo8": [{"g": "#4a6a3a", "d": "#2f4a26", "l": "#7a9a52", "y": "#c8b868", "e": "#ffb347", "w": "#efe8d8"}, ["..................", "..........d...d...", ".........dgd.dgd..", "...d....dggggggd..", "..dgd..dgggggeggg.", "..dggddggglgggwgww", "...dgggggllggggggg", "....dggggyyyygggg.", "...ddgggyyyyyggd..", "..d.ggg..ggg.gg...", ".d..gg....gg..gg..", "....dd....dd..dd.."]], "mo9": [{"b": "#3a3a48", "d": "#22222c", "l": "#5a5a6e", "e": "#8af0a0", "k": "#111111"}, ["..................", "..................", "..............d.d.", "..............bbb.", ".............bbebb", "d...bbbbbbbbbbbbbk", "bd.bblbblbbbbbbb..", ".bbbbbbbbbbbbbbb..", "...bbbbbbbbbbbbb..", "...bb.bb...bb.bb..", "...bb.bb...bb.bb..", "...dd.dd...dd.dd.."]], "mam": [{"b": "#7a5432", "d": "#5a3a22", "l": "#9a6e42", "w": "#f4f4f0", "e": "#1a1a1a"}, ["......bbbbbb......", "....bbbbbbbbbb....", "...bblbbbbbbbbbb..", "..bblllbbbbbbbbebb", "..bbbbbbbbbbbbbbbb", "..bbbbbbbbbbbbbbbb", "..bbbbbbbbbbbbbbwb", "..bbbbbbbbbbbbbbbw", "..bbbbbbbbbbbbbdbw", "..bbb.bbb..bbb.bw.", "..bbb.bbb..bbb.b..", "..ddd.ddd..ddd.d.."]]};
   // wildland monsters: 18x14 at full resolution
-  var MON = {"a1": [{"g": "#6a8a3a", "d": "#4a6a2a", "e": "#ffe070", "b": "#6b4a2a", "s": "#c4c9cf", "r": "#a8322a", "k": "#1a1a1a"}, ["..........s.......", ".........sss......", "..........b.......", "...g...g..b.......", "...gg.gg..b.......", "....ggggg.b.......", "....gegeg.b.......", "....ggkgg.b.......", ".....ggg..b.......", "...rrrrrrgb.......", "..g.rrrrr.b.......", "....rrrrr.b.......", "....gg.gg.........", "...dd...dd........"]], "a2": [{"b": "#2a2a2e", "d": "#1a1a1a", "r": "#d84a3a", "h": "#5a3a6e", "y": "#e0b030"}, ["..................", "..................", "..................", "...d..........d...", "....d..dddd..d....", ".dd..dbbbbbbd..dd.", "...ddbbhbbhbbdd...", "...dbbbbbbbbbbd...", "ddddbbrbrrbrbbdddd", "...dbbbbbbbbbbd...", "..d.dbbbybbbbd.d..", ".d..d.dbbbbd.d..d.", "d..d..........d..d", ".................."]], "a3": [{"g": "#4a6a3a", "G": "#7a9a52", "d": "#2f4a26", "r": "#d84a3a", "e": "#ffe070", "w": "#efe8d8", "m": "#3a5a3a"}, ["..................", "...........ggg....", "..........gGGgg...", ".........gGegGgg..", ".........ggGggwgr.", "........ggg.w.w..r", "........gGg.......", "...ggg..gGg.......", "..gGGgg.gGg.......", ".gGgdgGggGg.......", "gGg...gGGg........", "mmmmmmmmmmmmmmmmm.", ".mmmmmmmmmmmmmmm..", ".................."]], "a4": [{"b": "#3a3a40", "w": "#5a3a6e", "r": "#e0702a", "p": "#9a6a7a", "t": "#efe8d8"}, ["..................", "..................", "b................b", "bwb....b..b....bwb", "bwwb...bbbb...bwwb", "bwwwb.bbbbbb.bwwwb", "bwwwwbbrbbrbbwwwwb", ".bwwwbbbbbbbbwwwb.", "..bwwwbbtbtbwwwb..", "...bwb.bbbb.bwb...", "....b...bb...b....", "..................", "..................", ".................."]], "a5": [{"b": "#4a3220", "d": "#2a1a10", "l": "#6b4a2a", "w": "#efe8d8", "e": "#e0702a", "p": "#8a5a4a", "s": "#2a1a10"}, ["..................", "..................", "...s.s.s.s.s......", "..sbbbbbbbbbbs....", ".sbbbbbbbbbbbbbs..", ".bblbbbbbbbbbbebb.", "bbllbbbbbbbbbbbbpp", "bbbbbbbbbbbbbbbwpp", ".bbbbbbbbbbbbbw.w.", "..bbbbbbbbbbbbb..w", "..dd.dd....dd.dd..", "..dd.dd....dd.dd..", "..................", ".................."]], "a6": [{"g": "#4a4a52", "d": "#2a2a30", "l": "#6a6a74", "e": "#ff5a2a", "k": "#111111", "w": "#efe8d8"}, ["..................", "..............d.d.", "..............dgd.", ".............ggegg", "d...ggggggggggggwk", "dd.gglgglgglgggw..", ".ddgggggggggggg...", "...gggggggggggg...", "...gg.gg...gg.gg..", "...gg.gg...gg.gg..", "...dd.dd...dd.dd..", "..................", "..................", ".................."]], "a7": [{"b": "#6a7a5a", "d": "#4a5a3a", "m": "#4f7a32", "M": "#6fa13a", "e": "#ffe070", "w": "#efe8d8", "k": "#1a1a1a"}, [".......mMmm.......", "......mmMMmm......", ".....bbmmmmbb.....", ".....bbebbebb.....", ".....bbbwwbbb.....", "...bbbbbbbbbbbb...", "..bbbbmmmmmbbbbb..", ".bb.bbbbbbbbb.bb..", ".bb.bbmmmmmbb.bb..", ".dd.bbbbbbbbb.dd..", "....bbbb.bbbb.....", "....bbb...bbb.....", "....bbb...bbb.....", "...ddd.....ddd...."]], "a8": [{"g": "#6a7a2a", "d": "#3a4a1a", "l": "#9aaa52", "y": "#c8b868", "e": "#ff5a2a", "c": "#a8322a", "w": "#efe8d8"}, ["..................", "..........c.c.....", ".........cccc.....", "........dgggggd...", "..d....dgggegggg..", ".dgd..dggglgggwgww", "..dgggggggllgggggg", "...dggggyyyyygggg.", "...ddgggyyyyyggd..", "..d.ggg..ggg.gg...", ".d..gg....gg..gg..", "....dd....dd..dd..", "..................", ".................."]], "a9": [{"b": "#2a2a38", "d": "#14141c", "l": "#4a4a62", "e": "#8af0a0", "k": "#0a0a0a", "w": "#efe8d8"}, ["..................", "..............d.d.", "..............bbb.", ".............bbebb", "d...bbbbbbbbbbbbbw", "bd.bblbblbbbbbbbw.", ".bbbbbbbbbbbbbbb..", "...bbbbbbbbbbbbb..", "...bb.bb...bb.bb..", "...bb.bb...bb.bb..", "...kk.kk...kk.kk..", "..................", "..................", ".................."]], "a10": [{"r": "#8a2a22", "R": "#b8483a", "d": "#5a1a12", "w": "#c4521c", "W": "#e0702a", "e": "#ffe070", "y": "#e0b030", "t": "#efe8d8"}, ["..W...............", "..wW..........dd..", "..wwW........drrd.", "..wwwW......drerrt", "..wwwwW....drrrr..", "..wwwwwWrrrrrr....", "...wwwwrrRRRrr....", "....wwrrRyyRrr....", ".....rrrryyrr.....", "...drrrrrrrr......", "..dd..rr..rr......", ".d....dd..dd......", "..................", ".................."]]};
-  function drawAnimal(g, id) {
+  var MON = {"mo1": [{"g": "#6a8a3a", "d": "#4a6a2a", "e": "#ffe070", "b": "#6b4a2a", "s": "#c4c9cf", "r": "#a8322a", "k": "#1a1a1a"}, ["..........s.......", ".........sss......", "..........b.......", "...g...g..b.......", "...gg.gg..b.......", "....ggggg.b.......", "....gegeg.b.......", "....ggkgg.b.......", ".....ggg..b.......", "...rrrrrrgb.......", "..g.rrrrr.b.......", "....rrrrr.b.......", "....gg.gg.........", "...dd...dd........"]], "mo2": [{"b": "#2a2a2e", "d": "#1a1a1a", "r": "#d84a3a", "h": "#5a3a6e", "y": "#e0b030"}, ["..................", "..................", "..................", "...d..........d...", "....d..dddd..d....", ".dd..dbbbbbbd..dd.", "...ddbbhbbhbbdd...", "...dbbbbbbbbbbd...", "ddddbbrbrrbrbbdddd", "...dbbbbbbbbbbd...", "..d.dbbbybbbbd.d..", ".d..d.dbbbbd.d..d.", "d..d..........d..d", ".................."]], "mo3": [{"g": "#4a6a3a", "G": "#7a9a52", "d": "#2f4a26", "r": "#d84a3a", "e": "#ffe070", "w": "#efe8d8", "m": "#3a5a3a"}, ["..................", "...........ggg....", "..........gGGgg...", ".........gGegGgg..", ".........ggGggwgr.", "........ggg.w.w..r", "........gGg.......", "...ggg..gGg.......", "..gGGgg.gGg.......", ".gGgdgGggGg.......", "gGg...gGGg........", "mmmmmmmmmmmmmmmmm.", ".mmmmmmmmmmmmmmm..", ".................."]], "mo4": [{"b": "#3a3a40", "w": "#5a3a6e", "r": "#e0702a", "p": "#9a6a7a", "t": "#efe8d8"}, ["..................", "..................", "b................b", "bwb....b..b....bwb", "bwwb...bbbb...bwwb", "bwwwb.bbbbbb.bwwwb", "bwwwwbbrbbrbbwwwwb", ".bwwwbbbbbbbbwwwb.", "..bwwwbbtbtbwwwb..", "...bwb.bbbb.bwb...", "....b...bb...b....", "..................", "..................", ".................."]], "mo5": [{"b": "#4a3220", "d": "#2a1a10", "l": "#6b4a2a", "w": "#efe8d8", "e": "#e0702a", "p": "#8a5a4a", "s": "#2a1a10"}, ["..................", "..................", "...s.s.s.s.s......", "..sbbbbbbbbbbs....", ".sbbbbbbbbbbbbbs..", ".bblbbbbbbbbbbebb.", "bbllbbbbbbbbbbbbpp", "bbbbbbbbbbbbbbbwpp", ".bbbbbbbbbbbbbw.w.", "..bbbbbbbbbbbbb..w", "..dd.dd....dd.dd..", "..dd.dd....dd.dd..", "..................", ".................."]], "mo6": [{"g": "#4a4a52", "d": "#2a2a30", "l": "#6a6a74", "e": "#ff5a2a", "k": "#111111", "w": "#efe8d8"}, ["..................", "..............d.d.", "..............dgd.", ".............ggegg", "d...ggggggggggggwk", "dd.gglgglgglgggw..", ".ddgggggggggggg...", "...gggggggggggg...", "...gg.gg...gg.gg..", "...gg.gg...gg.gg..", "...dd.dd...dd.dd..", "..................", "..................", ".................."]], "mo7": [{"b": "#6a7a5a", "d": "#4a5a3a", "m": "#4f7a32", "M": "#6fa13a", "e": "#ffe070", "w": "#efe8d8", "k": "#1a1a1a"}, [".......mMmm.......", "......mmMMmm......", ".....bbmmmmbb.....", ".....bbebbebb.....", ".....bbbwwbbb.....", "...bbbbbbbbbbbb...", "..bbbbmmmmmbbbbb..", ".bb.bbbbbbbbb.bb..", ".bb.bbmmmmmbb.bb..", ".dd.bbbbbbbbb.dd..", "....bbbb.bbbb.....", "....bbb...bbb.....", "....bbb...bbb.....", "...ddd.....ddd...."]], "mo8": [{"g": "#6a7a2a", "d": "#3a4a1a", "l": "#9aaa52", "y": "#c8b868", "e": "#ff5a2a", "c": "#a8322a", "w": "#efe8d8"}, ["..................", "..........c.c.....", ".........cccc.....", "........dgggggd...", "..d....dgggegggg..", ".dgd..dggglgggwgww", "..dgggggggllgggggg", "...dggggyyyyygggg.", "...ddgggyyyyyggd..", "..d.ggg..ggg.gg...", ".d..gg....gg..gg..", "....dd....dd..dd..", "..................", ".................."]], "mo9": [{"b": "#2a2a38", "d": "#14141c", "l": "#4a4a62", "e": "#8af0a0", "k": "#0a0a0a", "w": "#efe8d8"}, ["..................", "..............d.d.", "..............bbb.", ".............bbebb", "d...bbbbbbbbbbbbbw", "bd.bblbblbbbbbbbw.", ".bbbbbbbbbbbbbbb..", "...bbbbbbbbbbbbb..", "...bb.bb...bb.bb..", "...bb.bb...bb.bb..", "...kk.kk...kk.kk..", "..................", "..................", ".................."]], "mo10": [{"r": "#8a2a22", "R": "#b8483a", "d": "#5a1a12", "w": "#c4521c", "W": "#e0702a", "e": "#ffe070", "y": "#e0b030", "t": "#efe8d8"}, ["..W...............", "..wW..........dd..", "..wwW........drrd.", "..wwwW......drerrt", "..wwwwW....drrrr..", "..wwwwwWrrrrrr....", "...wwwwrrRRRrr....", "....wwrrRyyRrr....", ".....rrrryyrr.....", "...drrrrrrrr......", "..dd..rr..rr......", ".d....dd..dd......", "..................", ".................."]]};
+  function drawMonster(g, id) {
     var mo = MON[id];
     if (mo) { for (var my = 0; my < 14; my++) for (var mx = 0; mx < 18; mx++) { var mc = mo[1][my][mx]; if (mc !== '.') g.set(mx + 1, my + 5, mo[0][mc]); } return; }
     var a2 = AN2[id];
     if (a2) { for (var y = 0; y < 12; y++) for (var x = 0; x < 18; x++) { var c = a2[1][y][x]; if (c !== '.') g.set(x + 1, y + 6, a2[0][c]); } return; }
-    var rows = AN[id] || AN.a6;
+    var rows = AN[id] || AN.mo6;
     // scale x2 into the 20x20 grid, standing on the ground
     for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
       var ch = rows[j][i]; if (ch === '.') continue;
       g.rect(i * 2, 3 + j * 2, 2, 2, P[ch] || ch);
     }
-    if (id === 'a10') { g.rect(18, 10, 2, 6, P.X); g.set(17, 13, P.m); } // trunk and tusk
+    if (id === 'mo10') { g.rect(18, 10, 2, 6, P.X); g.set(17, 13, P.m); } // trunk and tusk
   }
   function unit(id, cls) {
     if (!UCACHE[id]) { var g = drawUnit(id); if (!g) return ''; UCACHE[id] = g.svg('%CLS%'); }
     return UCACHE[id].replace('%CLS%', cls || 'ui');
   }
 
-  // ---------- map: villages, ruins, oases (32x32) ----------
+  // ---------- map: villages, ruins, wilds (32x32) ----------
   function hut(g, x, y, wallc, roofc, s) {
     s = s || 1; var w = 6 * s, h = 4 * s;
     g.rect(x, y, w, h, wallc); g.rect(x + (w >> 1) - 1, y + h - 2, 2, 2, P.D);
@@ -872,9 +897,9 @@ var ART = (function () {
   }
   var VCACHE = {};
   function village(pop, kind) {
-    var size = pop >= 300 ? 3 : pop >= 100 ? 2 : 1, tribe = kind === 'mine' ? curTribe() : '', key = kind + size + tribe;
+    var size = pop >= 300 ? 3 : pop >= 100 ? 2 : 1, people = kind === 'mine' ? curPeople() : '', key = kind + size + people;
     if (!VCACHE[key]) {
-      var g = new Grid(32, 32), ruin = kind === 'ruin', TC = { romans: ['#e2dac6', '#a8322a', '#7a1f1a'], teutons: ['#8a8478', '#4f7a32', '#6fa13a'], gauls: ['#a8784a', '#4a7a3a', '#2c5a24'] }[tribe], wc = ruin ? '#b8b0a0' : (TC ? TC[0] : P.p), r1 = ruin ? '#7a6a52' : (TC ? TC[1] : P.r), r2 = ruin ? '#6a5a42' : (TC ? TC[2] : P.u);
+      var g = new Grid(32, 32), ruin = kind === 'ruin', TC = { highmarch: ['#e2dac6', '#a8322a', '#7a1f1a'], stoneborn: ['#8a8478', '#4f7a32', '#6fa13a'], eldwood: ['#a8784a', '#4a7a3a', '#2c5a24'] }[people], wc = ruin ? '#b8b0a0' : (TC ? TC[0] : P.p), r1 = ruin ? '#7a6a52' : (TC ? TC[1] : P.r), r2 = ruin ? '#6a5a42' : (TC ? TC[2] : P.u);
       if (size === 3) {
         g.rect(3, 13, 26, 15, ruin ? '#a8a090' : '#c8c0a8'); crenel(g, 3, 12, 26, ruin ? '#a8a090' : '#c8c0a8'); g.rect(5, 16, 22, 10, P.G);
         hut(g, 7, 21, wc, r1); hut(g, 19, 21, wc, r2); g.rect(14, 7, 4, 14, wc); g.rect(13, 5, 6, 2, r2); if (!ruin) banner(g, 16, 0, P.o, 5);
@@ -889,7 +914,7 @@ var ART = (function () {
     }
     return VCACHE[key];
   }
-  function fieldSprite(g, r, x, y) { // small resource scenery for oases (16x12 area)
+  function fieldSprite(g, r, x, y) { // small resource scenery for wilds (16x12 area)
     if (r === 0) { // three pines
       [[0, 2], [5, 0], [10, 2]].forEach(function (p) {
         var tx = x + p[0] + 3, ty = y + p[1];
@@ -905,10 +930,10 @@ var ART = (function () {
     }
   }
   var OCACHE = {};
-  function oasis(ot, animals, owned) {
+  function wild(ot, monsters, owned) {
     var key = ot + (owned ? 'o' : '');
     if (!OCACHE[key]) {
-      var g = new Grid(32, 32), t = OASIS_TYPES[ot], main = t.bonus[0][0];
+      var g = new Grid(32, 32), t = WILD_TYPES[ot], main = t.bonus[0][0];
       g.disc(16, 24, 11, 5, P.b); g.disc(16, 23, 9, 3, P.B); g.hline(11, 22, 4, P.l); g.hline(19, 24, 3, P.l);
       fieldSprite(g, main, 3, 4);
       if (t.bonus.length > 1) fieldSprite(g, 3, 16, 6);
@@ -919,8 +944,8 @@ var ART = (function () {
     }
     return OCACHE[key];
   }
-  function oasisBadge(ot) {
-    return '<span class="obadge">' + OASIS_TYPES[ot].bonus.map(function (b) { return '<i class="ob r' + b[0] + '"><svg viewBox="0 0 24 24"><use href="#i-' + RES[b[0]] + '"/></svg>' + b[1] + '</i>'; }).join('') + '</span>';
+  function wildBadge(ot) {
+    return '<span class="obadge">' + WILD_TYPES[ot].bonus.map(function (b) { return '<i class="ob r' + b[0] + '"><svg viewBox="0 0 24 24"><use href="#i-' + RES[b[0]] + '"/></svg>' + b[1] + '</i>'; }).join('') + '</span>';
   }
 
   // ---------- shared symbols (icons, fields, nav, map) replace the old drawn ones ----------
@@ -933,7 +958,7 @@ var ART = (function () {
   SYM['i-iron'] = iconGrid(function (g) { g.rect(3, 5, 6, 2, P.Y); g.rect(2, 7, 8, 3, P.X); g.hline(2, 9, 8, P.x); });
   SYM['i-crop'] = iconGrid(function (g) { for (var i = 0; i < 3; i++) { g.vline(3 + i * 3, 5, 6, P.y); g.rect(2 + i * 3, 1 + (i === 1 ? 0 : 1), 3, 4, P.Q); g.set(3 + i * 3, 1 + (i === 1 ? 0 : 1), P.q); } g.hline(2, 8, 8, P.D); });
   SYM['i-pop'] = iconGrid(mono('pop', '#5a6a8a'));
-  SYM['i-cp'] = iconGrid(mono('star', P.o));
+  SYM['i-renown'] = iconGrid(mono('star', P.o));
   SYM['i-star'] = iconGrid(mono('star', P.o));
   SYM['i-house'] = iconGrid(mono('house', P.C));
   SYM['i-tower'] = iconGrid(mono('tower', P.X));
@@ -954,22 +979,22 @@ var ART = (function () {
   SYM['m-town'] = (function () { var g = new Grid(32, 32); hut(g, 4, 22, P.p, P.r); hut(g, 18, 20, P.p, P.u); hut(g, 10, 13, P.p, P.r, 2); banner(g, 26, 8, P.o, 8); g.outline(P.k); return g; })();
   SYM['m-ruin'] = (function () { var g = new Grid(32, 32); hut(g, 6, 20, '#b8b0a0', '#7a6a52', 2); g.line(4, 28, 12, 24, P.x); g.outline(P.k); return g; })();
   SYM['m-fort'] = (function () { var g = new Grid(32, 32); g.rect(4, 12, 24, 16, P.Z); crenel(g, 4, 11, 24, P.Z); g.rect(2, 7, 6, 21, P.z); g.rect(24, 7, 6, 21, P.z); crenel(g, 2, 6, 6, P.z); crenel(g, 24, 6, 6, P.z); g.rect(13, 20, 6, 8, '#3a1a10'); g.rect(14, 22, 4, 6, '#e0702a'); banner(g, 15, 0, '#e0702a', 11); g.rect(4, 12, 2, 2, '#ffb347'); g.rect(26, 12, 2, 2, '#ffb347'); g.set(9, 15, '#e0702a'); g.set(22, 17, '#e0702a'); g.outline(P.k); return g; })();
-  SYM['m-wonder'] = (function () { var g = new Grid(32, 32); dawnspire(g); g.outline(P.k); return g; })();
+  SYM['m-dawnspire'] = (function () { var g = new Grid(32, 32); dawnspire(g); g.outline(P.k); return g; })();
   SYM['m-gem'] = (function () { var g = new Grid(32, 32); for (var j = 0; j < 8; j++) g.hline(16 - (8 - Math.abs(j - 3) * 2) + 4, 6 + j * 2, (8 - Math.abs(j - 3) * 2) * 2 - 8 + 8, 'currentColor'); g.rect(10, 8, 12, 4, 'currentColor'); g.rect(12, 12, 8, 6, 'currentColor'); g.rect(14, 18, 4, 4, 'currentColor'); g.rect(12, 9, 3, 2, '#ffffff99'); g.outline(P.k); return g; })();
-  SYM['m-oasis'] = (function () { var g = new Grid(32, 32); g.disc(16, 22, 11, 5, P.b); g.disc(16, 21, 9, 3, P.B); fieldSprite(g, 0, 8, 4); g.outline(P.k); return g; })();
+  SYM['m-wild'] = (function () { var g = new Grid(32, 32); g.disc(16, 22, 11, 5, P.b); g.disc(16, 21, 9, 3, P.B); fieldSprite(g, 0, 8, 4); g.outline(P.k); return g; })();
   // navigation (16x16)
   function nav(draw) { var g = new Grid(16, 16); draw(g); g.outline(P.k); return g; }
   SYM['n-fields'] = nav(function (g) { fieldSprite(g, 3, 0, 1); g.rect(0, 12, 16, 3, P.G); });
   SYM['n-village'] = nav(function (g) { hut(g, 1, 10, P.p, P.r); hut(g, 9, 8, P.p, P.u); g.rect(0, 14, 16, 1, P.G); });
   SYM['n-map'] = nav(function (g) { g.rect(1, 2, 14, 12, P.p); g.vline(5, 2, 12, P.s); g.vline(10, 2, 12, P.s); g.line(2, 11, 6, 6, P.B); g.line(6, 6, 9, 9, P.B); g.line(9, 9, 13, 4, P.B); g.set(13, 4, P.R); });
-  SYM['n-rally'] = nav(function (g) { g.vline(5, 1, 13, P.D); g.rect(6, 1, 7, 5, P.R); g.rect(6, 6, 5, 1, P.R); g.rect(2, 13, 12, 2, P.s); });
+  SYM['n-musterField'] = nav(function (g) { g.vline(5, 1, 13, P.D); g.rect(6, 1, 7, 5, P.R); g.rect(6, 6, 5, 1, P.R); g.rect(2, 13, 12, 2, P.s); });
   SYM['n-farm'] = nav(function (g) { g.line(2, 2, 13, 13, P.Y); g.line(13, 2, 2, 13, P.Y); g.rect(1, 12, 3, 3, P.D); g.rect(12, 12, 3, 3, P.D); g.rect(5, 9, 6, 6, P.S); g.hline(6, 8, 4, P.D); });
   SYM['n-quests'] = nav(function (g) { g.rect(3, 1, 10, 14, P.p); for (var i = 4; i < 13; i += 3) g.hline(5, i, 6, P.S); g.line(8, 11, 9, 13, P.n); g.line(9, 13, 13, 8, P.n); });
-  SYM['n-hero'] = nav(function (g) { // champion: helm with crimson plume over a gold-trimmed cloak
+  SYM['n-champion'] = nav(function (g) { // champion: helm with crimson plume over a gold-trimmed cloak
     g.rect(4, 4, 8, 7, P.f); g.rect(3, 1, 10, 4, P.Y); g.hline(3, 4, 10, P.X); g.rect(6, 0, 4, 1, P.R); g.set(10, 0, P.R); g.vline(8, 5, 4, P.Y); g.rect(3, 11, 10, 4, '#7a1f1a'); g.hline(3, 11, 10, P.o); g.set(6, 7, P.k); g.set(10, 7, P.k); });
-  SYM['n-culture'] = nav(function (g) { // renown: a war horn with a gold band
+  SYM['n-renown'] = nav(function (g) { // renown: a war horn with a gold band
     g.line(2, 4, 8, 11, P.p); g.line(3, 4, 9, 11, P.p); g.line(2, 5, 8, 12, P.s); g.rect(8, 10, 4, 3, P.s); g.rect(11, 8, 3, 6, P.p); g.vline(14, 8, 6, P.S); g.hline(5, 7, 3, P.o); g.set(6, 8, P.o); g.vline(10, 10, 3, P.o); g.vline(4, 13, 2, P.D); g.hline(4, 14, 8, P.D); });
-  SYM['n-arts'] = nav(function (g) { // a Crown Relic: gold crown with a glowing gem
+  SYM['n-relicsTab'] = nav(function (g) { // a Crown Relic: gold crown with a glowing gem
     g.rect(2, 8, 12, 4, P.o); g.hline(2, 11, 12, P.y); g.set(2, 5, P.o); g.rect(2, 6, 2, 2, P.o); g.rect(7, 4, 2, 4, P.o); g.set(7, 3, P.O); g.set(8, 3, P.O); g.set(13, 5, P.o); g.rect(12, 6, 2, 2, P.o);
     g.rect(7, 9, 2, 2, '#e0702a'); g.set(7, 9, '#ffd27a'); g.set(4, 9, P.R); g.set(11, 9, P.U); g.rect(3, 13, 10, 1, '#ffd27a'); });
   SYM['n-reports'] = nav(function (g) { g.rect(1, 3, 14, 10, P.p); g.line(1, 3, 8, 8, P.S); g.line(14, 3, 8, 8, P.S); g.disc(8, 10, 2, 2, P.R); });
@@ -983,7 +1008,7 @@ var ART = (function () {
   SYM['n-empire'] = nav(function (g) { glyph(g, 1, 4, 'crown', P.o, 2); g.rect(1, 3, 14, 1, P.o); });
   // fallback unit symbols
   ['inf', 'cav', 'scout', 'ram', 'cat', 'chief', 'settler'].forEach(function (k) {
-    var map = { inf: 'g1', cav: 'g4', scout: 'g3', ram: 'g7', cat: 'g8', chief: 'g9', settler: 'g10' };
+    var map = { inf: 'ew1', cav: 'ew4', scout: 'ew3', ram: 'ew7', cat: 'ew8', chief: 'ew9', settler: 'ew10' };
     SYM['u-' + k] = { symbol: function (id) { var g = drawUnit(map[k]); return g ? g.symbol(id) : ''; } };
   });
   function install() {
@@ -1028,15 +1053,15 @@ var ART = (function () {
   ];
   var LOOK = {
     // Highmarch: dark hair kept short, trimmed beard, crimson scarf, bright plate with gold trim, sun medallion
-    romans: { bg: '#2a1c1a', H: '#2a1a12', h: '#4a3020', B: '#2a1a12', b: '#4a3020', C: '#9a2a24', c: '#6a1a16', D: '#c4483a', A: '#9aa0a8', a: '#6a7078', Q: '#d0d6dc', T: '#6a3a22', G: '#e0b030', g: '#a87a1a', trim: 1, short: 1 },
+    highmarch: { bg: '#2a1c1a', H: '#2a1a12', h: '#4a3020', B: '#2a1a12', b: '#4a3020', C: '#9a2a24', c: '#6a1a16', D: '#c4483a', A: '#9aa0a8', a: '#6a7078', Q: '#d0d6dc', T: '#6a3a22', G: '#e0b030', g: '#a87a1a', trim: 1, short: 1 },
     // Stoneborn Clans: copper hair, long braided beard, fur mantle, dark iron plate, bronze medallion
-    teutons: { bg: '#1c2024', H: '#8a4a22', h: '#b0683a', B: '#8a4a22', b: '#b0683a', C: '#7a6a58', c: '#54483a', D: '#a8987e', A: '#4e5258', a: '#33363a', Q: '#7a8088', T: '#5a3a22', G: '#c08a40', g: '#8a5a22', fur: 1, longBeard: 1 },
+    stoneborn: { bg: '#1c2024', H: '#8a4a22', h: '#b0683a', B: '#8a4a22', b: '#b0683a', C: '#7a6a58', c: '#54483a', D: '#a8987e', A: '#4e5258', a: '#33363a', Q: '#7a8088', T: '#5a3a22', G: '#c08a40', g: '#8a5a22', fur: 1, longBeard: 1 },
     // Eldwood Kin: as in the artwork, dark brown hair, moss-green scarf, worn steel and leather, gold medallion
-    gauls: { bg: '#1e1a16', H: '#3e2616', h: '#6a4428', B: '#33201a', b: '#55362a', C: '#6a7a4a', c: '#48563a', D: '#8e9c66', A: '#5c5e62', a: '#3c3e42', Q: '#8c9096', T: '#6a3a22', G: '#d8a850', g: '#9a6a2a' }
+    eldwood: { bg: '#1e1a16', H: '#3e2616', h: '#6a4428', B: '#33201a', b: '#55362a', C: '#6a7a4a', c: '#48563a', D: '#8e9c66', A: '#5c5e62', a: '#3c3e42', Q: '#8c9096', T: '#6a3a22', G: '#d8a850', g: '#9a6a2a' }
   };
-  function hero(tribe) {
-    if (HCACHE[tribe]) return HCACHE[tribe];
-    var L = LOOK[tribe] || LOOK.gauls, g = new Grid(32, 32);
+  function champion(people) {
+    if (HCACHE[people]) return HCACHE[people];
+    var L = LOOK[people] || LOOK.eldwood, g = new Grid(32, 32);
     var skin = { S: '#c98a5e', s: '#a06a46', L: '#e2aa7c', E: '#e8dcc8', e: '#3a2418', K: '#2a1a12', M: '#7a3e2e' };
     g.rect(0, 0, 32, 32, L.bg); g.disc(15, 13, 13, 13, sh(L.bg, 0.06));
     // body: plate, pauldrons, straps
@@ -1072,8 +1097,8 @@ var ART = (function () {
       g.vline(13, 27, 3, L.b); g.vline(17, 27, 3, L.b); g.set(13, 30, L.G); g.set(17, 30, L.G);
       g.line(11, 22, 13, 26, L.b); g.line(19, 22, 18, 26, L.b);
     }
-    HCACHE[tribe] = g.svg('%CLS%');
-    return HCACHE[tribe];
+    HCACHE[people] = g.svg('%CLS%');
+    return HCACHE[people];
   }
 
   // ---------- champion items (16x16) ----------
@@ -1096,7 +1121,7 @@ var ART = (function () {
     }
   }
   function item(it, cls) {
-    var tribe = curTribe(), key = it.k + (it.uid || '') + tribe;
+    var people = curPeople(), key = it.k + (it.uid || '') + people;
     if (!ICACHE[key]) {
       var g = new Grid(16, 16), slot = ITEMS[it.k] ? ITEMS[it.k].slot : 'right';
       if (it.k === 'weapon') weaponIcon(g, (WEAPONS[it.uid] || [0, 'sword'])[1]);
@@ -1108,10 +1133,10 @@ var ART = (function () {
       else if (slot === 'left') { g.rect(3, 2, 10, 8, P.U); g.rect(4, 10, 8, 2, P.U); g.rect(6, 12, 4, 2, P.U); g.vline(8, 2, 12, P.o); g.hline(3, 6, 10, P.o); }
       else if (slot === 'shoes') { g.rect(4, 2, 4, 9, P.w); g.rect(4, 10, 9, 3, P.w); g.hline(4, 12, 9, P.D); g.hline(4, 4, 4, P.W); if (it.k === 'shoeSpurs') { g.set(2, 11, P.Y); g.set(3, 11, P.Y); } if (it.k === 'shoeRegen') g.set(6, 7, P.N); }
       else if (slot === 'horse') {
-        var mc = tribe === 'teutons' ? '#c8bfa8' : tribe === 'gauls' ? '#a8784a' : '#8a5a2b';
-        g.rect(5, 6, 6, 9, mc); g.rect(9, 4, 5, 5, mc); g.set(12, 5, P.k); g.vline(5, 6, 8, tribe === 'romans' ? P.h : mc);
-        if (tribe === 'teutons') { g.set(9, 3, P.x); g.set(8, 2, P.x); g.set(7, 3, P.x); g.set(13, 9, P.s); g.set(13, 10, P.s); }
-        else if (tribe === 'gauls') { g.set(9, 3, P.s); g.set(9, 2, P.s); g.set(8, 1, P.s); g.set(10, 1, P.s); g.set(11, 3, P.s); g.set(11, 2, P.s); g.set(12, 1, P.s); }
+        var mc = people === 'stoneborn' ? '#c8bfa8' : people === 'eldwood' ? '#a8784a' : '#8a5a2b';
+        g.rect(5, 6, 6, 9, mc); g.rect(9, 4, 5, 5, mc); g.set(12, 5, P.k); g.vline(5, 6, 8, people === 'highmarch' ? P.h : mc);
+        if (people === 'stoneborn') { g.set(9, 3, P.x); g.set(8, 2, P.x); g.set(7, 3, P.x); g.set(13, 9, P.s); g.set(13, 10, P.s); }
+        else if (people === 'eldwood') { g.set(9, 3, P.s); g.set(9, 2, P.s); g.set(8, 1, P.s); g.set(10, 1, P.s); g.set(11, 3, P.s); g.set(11, 2, P.s); g.set(12, 1, P.s); }
         else { g.set(9, 3, mc); g.hline(6, 8, 5, P.R); }
       }
       else { glyph(g, 4, 4, 'star', P.o); }
@@ -1121,26 +1146,26 @@ var ART = (function () {
   }
   // ---------- banners of the peoples (16x18 shields) ----------
   var ECACHE = {};
-  function emblem(tribe, cls) {
-    if (!ECACHE[tribe]) {
-      var g = new Grid(16, 18), F = { romans: '#a8322a', teutons: '#4a6a8a', gauls: '#4a7a3a', natars: '#3a3a40' }[tribe] || '#777';
+  function emblem(people, cls) {
+    if (!ECACHE[people]) {
+      var g = new Grid(16, 18), F = { highmarch: '#a8322a', stoneborn: '#4a6a8a', eldwood: '#4a7a3a', ashen: '#3a3a40' }[people] || '#777';
       g.rect(1, 1, 14, 11, F); g.rect(2, 12, 12, 2, F); g.rect(4, 14, 8, 2, F); g.rect(6, 16, 4, 1, F); // shield
-      if (tribe === 'romans') { // gold sun rising over a tower
+      if (people === 'highmarch') { // gold sun rising over a tower
         g.rect(6, 3, 4, 3, P.o); g.hline(7, 2, 2, P.o); g.hline(7, 6, 2, P.o); g.set(4, 4, P.o); g.set(11, 4, P.o); g.set(4, 1, P.o); g.set(11, 1, P.o);
         g.rect(5, 9, 6, 6, '#efe8d8'); g.set(5, 8, '#efe8d8'); g.set(7, 8, '#efe8d8'); g.set(8, 8, '#efe8d8'); g.set(10, 8, '#efe8d8'); g.rect(7, 12, 2, 3, P.D);
-      } else if (tribe === 'teutons') { // crossed hammers over a mountain
+      } else if (people === 'stoneborn') { // crossed hammers over a mountain
         g.line(2, 15, 8, 9, '#c4c9cf'); g.line(14, 15, 8, 9, '#c4c9cf'); g.line(3, 14, 13, 14, '#c4c9cf');
         g.line(3, 3, 11, 11, '#b07a3a'); g.line(13, 3, 5, 11, '#b07a3a'); g.rect(2, 2, 3, 2, P.A); g.rect(11, 2, 3, 2, P.A);
-      } else if (tribe === 'gauls') { // antlers framing a star
+      } else if (people === 'eldwood') { // antlers framing a star
         g.vline(4, 3, 6, P.s); g.vline(11, 3, 6, P.s); g.set(3, 4, P.s); g.set(2, 3, P.s); g.set(12, 4, P.s); g.set(13, 3, P.s); g.set(5, 8, P.s); g.set(10, 8, P.s);
         g.set(7, 4, P.Y); g.set(8, 4, P.Y); g.rect(6, 5, 4, 2, P.Y); g.set(7, 7, P.Y); g.set(8, 7, P.Y); g.set(5, 6, P.Y); g.set(10, 6, P.Y); g.vline(7, 3, 6, '#fff'); g.hline(5, 6, 6, '#fff');
       } else { // broken crown
         g.rect(3, 8, 10, 3, '#e0702a'); g.set(3, 6, '#e0702a'); g.set(3, 7, '#e0702a'); g.set(6, 5, '#e0702a'); g.set(6, 6, '#e0702a'); g.set(6, 7, '#e0702a');
         g.set(12, 6, '#e0702a'); g.set(12, 7, '#e0702a'); g.set(8, 8, F); g.set(9, 9, F); g.set(8, 10, F);
       }
-      g.outline(P.k); ECACHE[tribe] = g.svg('%CLS%');
+      g.outline(P.k); ECACHE[people] = g.svg('%CLS%');
     }
-    return ECACHE[tribe].replace('%CLS%', cls || 'emb');
+    return ECACHE[people].replace('%CLS%', cls || 'emb');
   }
-  return { hero: hero, building: building, unit: unit, village: village, oasis: oasis, oasisBadge: oasisBadge, shade: sh, emblem: emblem, item: item, curTribe: curTribe };
+  return { champion: champion, building: building, unit: unit, village: village, wild: wild, wildBadge: wildBadge, shade: sh, emblem: emblem, item: item, curPeople: curPeople };
 })();

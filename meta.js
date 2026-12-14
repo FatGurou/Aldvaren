@@ -5,10 +5,21 @@
 var PREF_KEY = 'aldvaren-prefs', WALLET_KEY = 'aldvaren-wallet', SLOT_KEY = 'aldvaren-slot', SAVE_SLOTS = 3;
 function loadJ(k, d) { try { var t = localStorage.getItem(k); return t ? JSON.parse(t) : d; } catch (e) { return d; } }
 function saveJ(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
-var PREFS = Object.assign({ music: 50, sfx: 60, dayNight: 'auto', anim: 'on', text: 'normal', skin: 'forest', frame: 'wood' }, loadJ(PREF_KEY, {}));
+var PREFS = Object.assign({ music: 50, sfx: 60, dayNight: 'auto', anim: 'on', text: 'normal', skin: 'forest', frame: 'wood', notify: 'off' }, loadJ(PREF_KEY, {}));
+// phone notifications while the game is in the background (setting, off by default)
+function notifyUser(text, tag) {
+  try {
+    if (PREFS.notify !== 'on' || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    var o = { body: text, icon: 'icon-192.png', tag: 'ald-' + (tag || 'x') + '-' + Date.now() };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function (r) { r.showNotification('Aldvaren', o); }).catch(function () { new Notification('Aldvaren', o); });
+    else new Notification('Aldvaren', o);
+  } catch (e) { }
+}
 var WALLET = Object.assign({ plat: 0, owned: {}, premium: false, at: 0 }, loadJ(WALLET_KEY, {}));
 var SLOT = Math.min(SAVE_SLOTS, Math.max(1, +(loadJ(SLOT_KEY, 1)) || 1));
-function slotKey(n) { return n > 1 ? 'dominion-solo-v1-' + n : 'dominion-solo-v1'; }
+function slotKey(n) { return n > 1 ? 'aldvaren-save-' + n : 'aldvaren-save'; }
+// Dec 13: saves moved to the game's own storage names (one-time move of Efraim's test realms)
+(function () { try { for (var n = 1; n <= 3; n++) { var old = n > 1 ? 'dominion-solo-v1-' + n : 'dominion-solo-v1', t = localStorage.getItem(old); if (t && !localStorage.getItem(slotKey(n))) localStorage.setItem(slotKey(n), t); if (t) localStorage.removeItem(old); } localStorage.removeItem('dominion-upd-seen'); } catch (e) { } })();
 function curKey() { return slotKey(SLOT); }
 function slotSfx(n) { return n > 1 ? '-s' + n : ''; }
 function savePrefs() { saveJ(PREF_KEY, PREFS); applyPrefs(); }
@@ -27,7 +38,8 @@ var SETTINGS = [
   { id: 'sfx', name: 'Sound effects', kind: 'range' },
   { id: 'dayNight', name: 'Day and night', kind: 'pick', opts: [['auto', 'Real time'], ['day', 'Always day']] },
   { id: 'anim', name: 'Animations (embers, torches, glow)', kind: 'pick', opts: [['on', 'On'], ['off', 'Off']] },
-  { id: 'text', name: 'Text size', kind: 'pick', opts: [['normal', 'Normal'], ['large', 'Large']] }
+  { id: 'text', name: 'Text size', kind: 'pick', opts: [['normal', 'Normal'], ['large', 'Large']] },
+  { id: 'notify', name: 'Notifications', kind: 'pick', opts: [['off', 'Off'], ['on', 'On']] }
 ];
 function settingLocked(s) { return s.premium && !WALLET.premium; }
 function applyPrefs() {
@@ -77,11 +89,11 @@ function overflowOf(v, amt, incoming) {
 function storeLevelFor(n) { for (var l = 0; l < STORE_CAP.length; l++) if (STORE_CAP[l] >= n) return l; return -1; }
 function storageNeed(v, cost) {
   var cap = capacity(v), wh = Math.max(cost[0], cost[1], cost[2]), gr = cost[3];
-  var part = function (name, need, have) { var l = storeLevelFor(need); var txt = l < 0 ? fmt(need) + ' (a Great ' + name + ': needs the Storage Masterplan relic, or a Dawnspire village)' : 'level ' + l; return '<span class="' + (have >= need ? 'ok' : 'err') + '">' + name + ' ' + txt + (have >= need ? ' ✓' : '') + '</span>'; };
+  var part = function (name, need, have) { var l = storeLevelFor(need); var txt = l < 0 ? fmt(need) + ' (a Great ' + name + ': needs the Stonewright\'s Codex relic, or a Dawnspire village)' : 'level ' + l; return '<span class="' + (have >= need ? 'ok' : 'err') + '">' + name + ' ' + txt + (have >= need ? ' ✓' : '') + '</span>'; };
   return '<p class="stneed"><small>Storage needed: ' + part('Storehouse', wh, cap[0]) + ' · ' + part('Granary', gr, cap[3]) + '</small></p>';
 }
 // ---------- player profile: the skill tree lives here and counts in every realm ----------
-function profLegacy() { if (S) return leg(); var a = loadLegacyLocal(), b2 = cloud.legacy; var L = a && b2 ? (b2.earned > a.earned ? b2 : a) : (a || b2 || { earned: 0, skills: {} }); if (!L.skills) L.skills = {}; return L; }
+function profLegacy() { if (S) return leg(); var a = loadLegacyLocal(), b2 = cloud.legacy; var L = a && b2 ? (b2.earned > a.earned ? b2 : a) : (a || b2 || { earned: 0, skills: {} }); if (!L.skills) L.skills = {}; if (a && b2) { var lo = L.lore || {}; [a.lore, b2.lore].forEach(function (o) { for (var k in (o || {})) lo[k] = lo[k] || o[k]; }); if (Object.keys(lo).length) L.lore = lo; } return L; }
 function withLegacy(fn) { // run skill code even when no realm is open
   if (S) return fn();
   var L = profLegacy(); S = { legacy: L }; try { return fn(); } finally { S = null; saveJ(LEGACY_KEY, L); }
@@ -179,9 +191,9 @@ document.addEventListener('click', function (e) { if (e.target.closest && e.targ
 
 // ---------- save slots ----------
 function slotInfo(n) {
-  var s = null; try { var t = localStorage.getItem(slotKey(n)); s = t ? JSON.parse(t) : null; } catch (e) { s = null; }
+  var s = null; try { var t = localStorage.getItem(slotKey(n)); s = t ? renameSave(JSON.parse(t)) : null; } catch (e) { s = null; }
   if (!s || !s.fresh2 || !s.villages) return null;
-  return { player: s.player, tribe: s.tribe, villages: s.villages.length, level: s.hero ? s.hero.level : 0, day: Math.floor(((s.savedAt || s.now) - s.created) / 86400000) + 1, at: s.savedAt || s.now, won: !!s.won };
+  return { player: s.player, people: s.people, villages: s.villages.length, level: s.champion ? s.champion.level : 0, day: Math.floor(((s.savedAt || s.now) - s.created) / 86400000) + 1, at: s.savedAt || s.now, won: !!s.won };
 }
 function useSlot(n) { // leave the current realm saved and open slot n (empty slots go to the people choice)
   if (S) saveLocal();
@@ -203,7 +215,7 @@ function wipeSlot(n) {
 
 // ---------- main menu screens ----------
 function menuChamps() {
-  return '<div class="mchamps">' + ['romans', 'teutons', 'gauls'].map(function (t) { return '<div class="mchamp">' + ART.hero(t).replace('%CLS%', 'hero-pic') + '<small>' + esc(TRIBES[t].name.replace(/^The /, '')) + '</small></div>'; }).join('') + '</div>';
+  return '<div class="mchamps">' + ['highmarch', 'stoneborn', 'eldwood'].map(function (t) { return '<div class="mchamp">' + ART.champion(t).replace('%CLS%', 'champion-pic') + '<small>' + esc(PEOPLES[t].name.replace(/^The /, '')) + '</small></div>'; }).join('') + '</div>';
 }
 function menuBack() { return '<button class="ghost mback" data-act="mpage" data-p="main">‹ Back</button>'; }
 function platPill() { return '<span class="pill platpill" title="Platinum">' + platIcon() + ' ' + fmt(WALLET.plat) + '</span>'; }
@@ -216,7 +228,7 @@ function renderMenu() {
     var info = slotInfo(SLOT);
     h = '<div class="mtitle"><h1>Aldvaren</h1><p>Age of Crowns</p></div>' + menuChamps() +
       '<div class="mbtns">' +
-      (S ? '<button data-act="mcontinue">Continue<small>' + esc(S.player) + ' · ' + esc(TRIBES[S.tribe].name) + (info ? ' · day ' + info.day : '') + '</small></button>' : '') +
+      (S ? '<button data-act="mcontinue">Continue<small>' + esc(S.player) + ' · ' + esc(PEOPLES[S.people].name) + (info ? ' · day ' + info.day : '') + '</small></button>' : '') +
       '<button data-act="mpage" data-p="new"' + (S ? ' class="ghost"' : '') + '>New game</button>' +
       '<button class="ghost" data-act="mpage" data-p="load">Load game</button>' +
       '<button class="ghost" data-act="mpage" data-p="profile">Profile' + (withLegacy(skillPointsFree) ? ' <span class="mbadge">' + withLegacy(skillPointsFree) + '</span>' : '') + '</button>' +
@@ -228,7 +240,7 @@ function renderMenu() {
     h = menuBack() + '<div class="card"><h2>' + (p === 'new' ? 'New game' : 'Load game') + '</h2><p class="muted">' + (p === 'new' ? 'Pick a slot for your new realm. Starting in a used slot replaces that realm.' : 'Pick a realm to play. Each realm keeps running while you are away and catches up when you open it.') + ' Your champion\'s skills are shared by every slot.</p><div class="slots">';
     for (var n = 1; n <= SAVE_SLOTS; n++) {
       var si = slotInfo(n);
-      h += '<div class="mslot' + (n === SLOT && S ? ' on' : '') + '"><div><b>Slot ' + n + '</b>' + (si ? ' ' + ART.emblem(si.tribe, 'emb') + '<br><small>' + esc(si.player) + ' of ' + esc(TRIBES[si.tribe] ? TRIBES[si.tribe].name.replace(/^The /, 'the ') : '') + ' · ' + si.villages + (si.villages === 1 ? ' village' : ' villages') + ' · champion level ' + si.level + ' · day ' + si.day + (si.won ? ' · Dawnspire raised' : '') + '<br>Last played ' + ago(si.at) + '</small>' : '<br><small class="muted">' + (slotOpen(n) ? 'Empty' : 'Locked: unlock for ' + SLOT_PRICE + ' platinum') + '</small>') + '</div><div class="row">' +
+      h += '<div class="mslot' + (n === SLOT && S ? ' on' : '') + '"><div><b>Slot ' + n + '</b>' + (si ? ' ' + ART.emblem(si.people, 'emb') + '<br><small>' + esc(si.player) + ' of ' + esc(PEOPLES[si.people] ? PEOPLES[si.people].name.replace(/^The /, 'the ') : '') + ' · ' + si.villages + (si.villages === 1 ? ' village' : ' villages') + ' · champion level ' + si.level + ' · day ' + si.day + (si.won ? ' · Dawnspire raised' : '') + '<br>Last played ' + ago(si.at) + '</small>' : '<br><small class="muted">' + (slotOpen(n) ? 'Empty' : 'Locked: unlock for ' + SLOT_PRICE + ' platinum') + '</small>') + '</div><div class="row">' +
         (!slotOpen(n) ? '<button class="ghost" data-act="mbuyslot" data-n="' + n + '">' + LOCK_ICON + ' Unlock ' + platIcon() + ' ' + SLOT_PRICE + '</button>' :
         p === 'load' ? (si ? '<button data-act="mplay" data-n="' + n + '">Play</button><button class="ghost" data-act="mdel" data-n="' + n + '">Delete</button>' : '') :
           '<button data-act="mnew" data-n="' + n + '"' + (si ? ' class="red"' : '') + '>' + (si ? 'Replace' : 'Start here') + '</button>') + '</div></div>';
@@ -240,7 +252,7 @@ function renderMenu() {
       if (s.kind === 'range') ctl = '<input type="range" min="0" max="100" step="5" value="' + PREFS[s.id] + '" data-pref="' + s.id + '"' + (lock ? ' disabled' : '') + ' aria-label="' + esc(s.name) + '"> <small class="num" id="pv-' + s.id + '">' + PREFS[s.id] + '%</small>';
       else ctl = '<div class="row">' + s.opts.map(function (o) { return '<button class="small ghost' + (PREFS[s.id] === o[0] ? ' on' : '') + '" data-act="mpref" data-id="' + s.id + '" data-v="' + o[0] + '"' + (lock ? ' disabled' : '') + '>' + esc(o[1]) + '</button>'; }).join('') + '</div>';
       return '<tr><td>' + esc(s.name) + (lock ? ' <small class="muted">(Royal Charter)</small>' : '') + '</td><td>' + ctl + '</td></tr>';
-    }).join('') + '</table><p class="muted"><small>Music and sounds start after your first tap, as browsers require.</small></p></div>';
+    }).join('') + '</table><p class="muted"><small>Music and sounds start after your first tap, as browsers require.' + (PREFS.notify === 'on' && 'Notification' in window && Notification.permission === 'denied' ? ' Notifications are blocked for this site: allow them in your browser settings.' : PREFS.notify === 'on' ? ' Notifications (construction ready, attack coming, champion home) come while the game is open in the background.' : ' Notifications tell you when a construction is ready, an attack is coming or your champion is home.') + '</small></p></div>' + (S && typeof realmSettingsHtml === 'function' ? realmSettingsHtml() : '') + msgHtml();
   } else if (p === 'looks') {
     var grid = function (kind) {
       return '<div class="looks">' + LOOKS.filter(function (l) { return l.kind === kind; }).map(function (l) {
@@ -252,7 +264,7 @@ function renderMenu() {
     h = menuBack() + '<div class="card"><h2>Aesthetics</h2><h3>Interface</h3>' + grid('skin') + '<h3>Champion portrait frame</h3>' + grid('frame') + '</div>';
   } else if (p === 'profile') {
     var L = profLegacy(), name = S ? S.player : (slotInfo(SLOT) || {}).player || 'Commander';
-    h = menuBack() + '<div class="card"><h2>Profile</h2><div class="row" style="gap:12px;align-items:center;flex-wrap:nowrap">' + ART.hero(S ? S.tribe : 'gauls').replace('%CLS%', 'hero-mini') + '<div><b>' + esc(name) + '</b><br><small>Realms founded: ' + fmt(L.games || 0) + ' · Dawnspires raised: ' + fmt(L.wins || 0) + ' · Skill points: ' + fmt(L.earned || 0) + '</small></div></div></div>' +
+    h = menuBack() + '<div class="card"><h2>Profile</h2><div class="row" style="gap:12px;align-items:center;flex-wrap:nowrap">' + ART.champion(S ? S.people : 'eldwood').replace('%CLS%', 'champion-mini') + '<div><b>' + esc(name) + '</b><br><small>Realms founded: ' + fmt(L.games || 0) + ' · Dawnspires raised: ' + fmt(L.wins || 0) + ' · Skill points: ' + fmt(L.earned || 0) + '</small></div></div></div>' +
       withLegacy(function () { return skillTree().replace(/data-act="learn"/g, 'data-act="mlearn"'); }) + msgHtml();
   } else if (p === 'store') {
     h = menuBack() + '<div class="card"><div class="row" style="justify-content:space-between"><h2>Store</h2>' + platPill() + '</div>' +
@@ -279,7 +291,7 @@ var MENU_ACTS = {
   mstore: function () { openMenu('store'); },
   mprofile: function () { openMenu('profile'); },
   mlearn: function (d) { var why = withLegacy(function () { return learnSkill(d.id); }); if (S) saveLocal(); if (why) flash(why); else { flash(null); sfx('chime'); } if (S) soonCloud(); render(); },
-  mbuycharter: function () { if (charter()) return; if (WALLET.plat < CHARTER_PRICE) { flash('Not enough platinum'); render(); return; } WALLET.plat -= CHARTER_PRICE; WALLET.premium = true; saveWallet(); sfx('coin'); flash('The Royal Charter is yours. Realm settings are unlocked in the Empire tab.', true); render(); },
+  mbuycharter: function () { if (charter()) return; if (WALLET.plat < CHARTER_PRICE) { flash('Not enough platinum'); render(); return; } WALLET.plat -= CHARTER_PRICE; WALLET.premium = true; saveWallet(); sfx('coin'); flash('The Royal Charter is yours. Realm settings are unlocked in Settings.', true); render(); },
   mbuyslot: function (d) { var n = +d.n; if (slotOpen(n)) return; if (WALLET.plat < SLOT_PRICE) { flash('Needs ' + SLOT_PRICE + ' platinum. Platinum opens with the Play Store version.'); UI.menuPage = 'store'; render(); return; } WALLET.plat -= SLOT_PRICE; WALLET.owned['slot' + n] = true; saveWallet(); sfx('coin'); flash('Save slot ' + n + ' unlocked.', true); render(); },
   mpage: function (d) { UI.menuPage = d.p; UI.msg = null; render(); window.scrollTo(0, 0); },
   mcontinue: function () { UI.menu = false; UI.tab = UI.tab || 'fields'; render(); musicUpdate(); },
@@ -293,7 +305,8 @@ var MENU_ACTS = {
   mnewgo: function (n) { if (S) saveLocal(); SLOT = n; saveJ(SLOT_KEY, n); cloud.slot = null; S = null; UI.menu = false; UI.booting = false; render(); window.scrollTo(0, 0); },
   mdel: function (d) { UI.modal = { kind: 'confirm', title: 'Delete slot ' + d.n + '?', text: 'This realm will be deleted from this device and your account. This cannot be undone. Your champion\'s skills are kept.', yes: 'Delete', act: 'mdelok', n: +d.n }; renderModal(); },
   mdelok: function () { var n = UI.modal && UI.modal.n; UI.modal = null; wipeSlot(n); render(); },
-  mpref: function (d) { PREFS[d.id] = d.v; savePrefs(); render(); },
+  mpref: function (d) { PREFS[d.id] = d.v; savePrefs(); if (d.id === 'notify' && d.v === 'on' && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission().then(function () { render(); }); } catch (e) { } } render(); },
+  msettings: function () { openMenu('settings'); },
   mlook: function (d) { var l = LOOKS.find(function (x) { return x.id === d.id; }); if (!l || !lookOwned(l)) return; PREFS[l.kind] = l.id === 'emberf' ? 'ember' : l.id; savePrefs(); render(); },
   mbuy: function (d) {
     var l = LOOKS.find(function (x) { return x.id === d.id; }); if (!l || lookOwned(l)) return;
