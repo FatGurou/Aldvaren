@@ -1116,6 +1116,9 @@ var ART = (function () {
       case 'pike': case 'spear': g.line(2, 15, 12, 3, kind === 'pike' ? P.w : H); g.line(12, 3, 14, 1, B); g.set(12, 2, B); g.set(13, 3, B); break;
       case 'lance': g.line(2, 15, 13, 2, P.W); g.rect(3, 11, 3, 3, P.x); g.set(13, 1, B); g.rect(9, 4, 2, 3, P.R); break;
       case 'sunblade': g.line(3, 13, 12, 4, P.O); g.line(4, 13, 13, 4, P.o); g.set(13, 2, '#fff6c0'); g.line(2, 10, 6, 14, P.o); g.line(1, 14, 3, 12, H); break;
+      case 'mace': g.line(3, 14, 9, 7, H); g.rect(8, 3, 5, 5, P.X); g.set(10, 2, B); g.set(13, 5, B); g.set(7, 5, B); g.set(10, 8, B); break;
+      case 'crossbow': g.line(3, 13, 12, 4, H); g.line(6, 3, 13, 10, P.W); g.set(5, 2, P.W); g.set(14, 11, P.W); g.line(6, 4, 12, 10, P.m); g.set(13, 3, B); break;
+      case 'seax': g.line(4, 12, 12, 4, B); g.line(5, 12, 13, 4, P.A); g.line(6, 12, 13, 5, P.A); g.line(2, 10, 6, 14, P.o); g.line(1, 14, 3, 12, H); break;
       case 'longsword': g.line(4, 12, 14, 2, B); g.line(5, 12, 14, 3, P.A); g.line(2, 9, 7, 14, P.o); g.line(1, 14, 3, 12, H); break;
       default: g.line(5, 11, 13, 3, B); g.line(6, 11, 13, 4, P.A); g.line(3, 9, 7, 13, P.o); g.line(2, 14, 4, 12, H);
     }
@@ -1124,14 +1127,27 @@ var ART = (function () {
     var people = curPeople(), key = it.k + (it.uid || '') + people;
     if (!ICACHE[key]) {
       var g = new Grid(16, 16), slot = ITEMS[it.k] ? ITEMS[it.k].slot : 'right';
-      if (it.k === 'weapon') weaponIcon(g, (WEAPONS[it.uid] || [0, 'sword'])[1]);
-      else if (slot === 'helmet') { g.rect(4, 5, 8, 7, P.Y); g.rect(5, 4, 6, 1, P.Y); g.hline(4, 9, 8, P.x); g.vline(8, 9, 4, P.x); g.rect(7, 1, 3, 3, it.k === 'helmXp' ? P.o : P.R); g.set(5, 6, '#fff'); }
-      else if (slot === 'body') { g.rect(3, 4, 10, 9, it.k === 'bodyScale' ? '#8a9a6a' : P.Y); g.rect(1, 4, 3, 4, P.X); g.rect(12, 4, 3, 4, P.X); g.rect(6, 3, 4, 2, P.f); g.vline(8, 5, 8, P.x); if (it.k === 'bodyScale') for (var sy = 6; sy < 12; sy += 2) for (var sx = 4; sx < 12; sx += 2) g.set(sx + (sy % 4 ? 1 : 0), sy, '#5a6a42'); if (it.k === 'bodyRegen') g.rect(7, 7, 3, 3, P.N); }
-      else if (it.k === 'leftMap') { g.rect(2, 3, 12, 10, P.p); g.vline(6, 3, 10, P.s); g.vline(10, 3, 10, P.s); g.line(3, 10, 7, 6, P.R); g.line(7, 6, 12, 9, P.R); g.set(12, 9, P.k); }
-      else if (it.k === 'leftPennant') { g.vline(3, 1, 14, P.D); g.rect(4, 2, 9, 3, P.R); g.rect(4, 5, 6, 2, P.R); g.set(5, 3, P.o); }
-      else if (it.k === 'leftHorn') { g.line(2, 4, 9, 12, P.p); g.line(3, 4, 10, 12, P.s); g.rect(9, 10, 5, 4, P.s); g.hline(5, 7, 3, '#e0702a'); }
-      else if (slot === 'left') { g.rect(3, 2, 10, 8, P.U); g.rect(4, 10, 8, 2, P.U); g.rect(6, 12, 4, 2, P.U); g.vline(8, 2, 12, P.o); g.hline(3, 6, 10, P.o); }
-      else if (slot === 'shoes') { g.rect(4, 2, 4, 9, P.w); g.rect(4, 10, 9, 3, P.w); g.hline(4, 12, 9, P.D); g.hline(4, 4, 4, P.W); if (it.k === 'shoeSpurs') { g.set(2, 11, P.Y); g.set(3, 11, P.Y); } if (it.k === 'shoeRegen') g.set(6, 7, P.N); }
+      if (slot === 'weapon') weaponIcon(g, (typeof weaponOf === 'function' ? weaponOf(it.k) : [0, 'sword'])[1]);
+      else if (slot === 'armour') {
+        var ac = it.k === 'arGambeson' ? '#b8a27a' : it.k === 'arBrig' ? '#6a4a3a' : P.Y;
+        g.rect(3, 4, 10, 9, ac); g.rect(1, 4, 3, 4, it.k === 'arPlate' ? P.X : ac); g.rect(12, 4, 3, 4, it.k === 'arPlate' ? P.X : ac); g.rect(6, 3, 4, 2, P.f); g.vline(8, 5, 8, P.x);
+        if (it.k === 'arGambeson') { g.hline(4, 7, 8, P.D); g.hline(4, 10, 8, P.D); }
+        if (it.k === 'arBrig') { g.set(5, 6, P.Y); g.set(10, 6, P.Y); g.set(5, 9, P.Y); g.set(10, 9, P.Y); g.set(7, 11, P.Y); }
+      }
+      else if (slot === 'cloak') {
+        var cc = it.k === 'clRider' ? '#3b4831' : it.k === 'clSurvey' ? '#5a4a32' : P.R;
+        g.rect(5, 2, 6, 2, cc); g.rect(4, 4, 8, 3, cc); g.rect(3, 7, 10, 4, cc); g.rect(2, 11, 12, 3, cc); g.set(8, 3, P.Y);
+        if (it.k === 'clHerald') { g.vline(8, 5, 8, P.o); g.hline(5, 8, 7, P.o); }
+        if (it.k === 'clSurvey') { g.line(4, 13, 11, 6, P.p); }
+      }
+      else if (slot === 'keep') {
+        if (it.k === 'kLaurel') { g.line(3, 4, 6, 12, P.N); g.line(13, 4, 10, 12, P.N); g.set(4, 6, P.N); g.set(12, 6, P.N); g.rect(7, 11, 3, 3, P.Y); }
+        else if (it.k === 'kJournal') { g.rect(3, 3, 10, 11, '#6a3a22'); g.rect(4, 4, 8, 9, P.p); g.vline(8, 4, 9, P.s); g.hline(5, 6, 2, P.s); g.hline(9, 6, 2, P.s); }
+        else if (it.k === 'kGoblet') { g.rect(4, 2, 8, 4, P.Y); g.rect(5, 6, 6, 2, P.Y); g.vline(8, 8, 4, P.Y); g.rect(5, 12, 7, 2, P.Y); g.hline(5, 3, 6, P.R); }
+        else if (it.k === 'kQuill') { g.line(4, 14, 12, 2, P.W); g.line(6, 11, 12, 3, P.p); g.line(7, 12, 13, 4, P.p); g.set(3, 15, P.k); }
+        else if (it.k === 'kPlumb') { g.vline(8, 1, 9, P.p); g.rect(6, 10, 5, 3, P.X); g.set(8, 13, P.X); g.hline(5, 1, 7, P.D); }
+        else { g.rect(4, 4, 8, 8, P.R); g.rect(5, 5, 6, 6, '#7a1c24'); g.vline(8, 6, 4, P.o); g.hline(6, 8, 5, P.o); g.set(8, 2, P.D); g.set(8, 3, P.D); }
+      }
       else if (slot === 'horse') {
         var mc = people === 'stoneborn' ? '#c8bfa8' : people === 'eldwood' ? '#a8784a' : '#8a5a2b';
         g.rect(5, 6, 6, 9, mc); g.rect(9, 4, 5, 5, mc); g.set(12, 5, P.k); g.vline(5, 6, 8, people === 'highmarch' ? P.h : mc);
