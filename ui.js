@@ -1996,9 +1996,10 @@ function renderStart() {
 }
 
 // ===== No-text design (Efraim, Dec 15-16): screens show the art, explanations sit behind an (i) popup =====
-// Building popups get a backdrop per people. Efraim sends img/bldbg-<people>.webp + .mp4 (10 s loop, like the champions);
-// add the people key here once its files are in img/. Until then a code-drawn placeholder backdrop shows.
-var BLDBG_READY = [];
+// Building popups get a backdrop per people: Efraim's animated img/bldbg-<people>.gif (640x360, used as sent, Dec 17);
+// img/bldbg-<people>.webp is its first frame, shown instead when the player asks for reduced motion.
+// A people not listed here gets the code-drawn placeholder backdrop.
+var BLDBG_READY = ['highmarch', 'stoneborn', 'eldwood'];
 function ntI(extra) { return '<button class="nti" data-act="nthelp" aria-label="More about this"' + (extra || '') + '>i</button>'; }
 function ntHelpBox(html) { return html ? '<div class="nthelp" hidden>' + html + '</div>' : ''; }
 // moves the explanation text of every card and window into its (i) popup, so the screen keeps only names, numbers, pictures and buttons
@@ -2024,8 +2025,7 @@ function ntOwn(host, sel) { return Array.prototype.find.call(host.querySelectorA
 function ntBg() {
   var p = S.people, ok = BLDBG_READY.indexOf(p) >= 0, still = false;
   try { still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
-  var media = !ok ? '<i class="ntfx"></i><i class="ntfx b"></i>' : still ? '<img src="img/bldbg-' + p + '.webp" alt="">' :
-    '<video src="img/bldbg-' + p + '.mp4" poster="img/bldbg-' + p + '.webp" autoplay muted loop playsinline preload="auto" onloadedmetadata="try{this.currentTime=(UI.bgT||0)%(this.duration||10)}catch(e){}" ontimeupdate="UI.bgT=this.currentTime"></video>';
+  var media = !ok ? '<i class="ntfx"></i><i class="ntfx b"></i>' : '<img src="img/bldbg-' + p + (still ? '.webp' : '.gif') + '" alt="" draggable="false">';
   return '<div class="ntbg ntbg-' + p + (ok ? ' art' : '') + '">' + media + '</div>';
 }
 function ntStage(art, title, lvl, help) {
