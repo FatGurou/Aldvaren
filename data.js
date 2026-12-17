@@ -50,7 +50,7 @@ var PEOPLES = {
   },
   stoneborn: {
     name: 'Stoneborn Clans', wall: 'dykeWall', merchantCap: 800, merchantSpeed: 13, mightPerPoint: 80, loyaltyHit: [20, 24], prodMul: 1, forgeMul: 1.5,
-    champ: 'smith', champText: 'Dwarf-forged: armour and weapons give the champion 20% more. Once their Dawnspire reaches level 80, contracts can also bring Runeforged items.',
+    champ: 'smith', champText: 'Dwarf-forged: armour, shields and weapons give the champion 20% more. Once their Dawnspire reaches level 80, contracts can also bring Runeforged items.',
     blurb: 'Dwarven clans. The strongest Forge (every level counts 1.5 times), cheap troops, but the slowest riders. The Earthen Dyke gives medium defence (+2.5% a level) and is the hardest wall to ram.',
     units: [
       U('sb1', 'Cudgeler', 40, 20, 10, 6, 40, [80, 65, 40, 35], 1, 750, 'barracks', 'inf'),
@@ -205,45 +205,41 @@ var MORALE_FADE = 10;       // per day while above 100
 var MORALE_HIT = 5, MORALE_HIT_DAY = 30; // a lost fight against hordes or the Ashen; at most 30 a day
 var BANNER_HOURS = 6;       // a planted banner must be held this long to take the village
 
-// champion items (Efraim, Dec 16: our own original set): v = value per tier (1..3); Runeforged (4) = Masterwork x1.4
-// slots: weapon, armour, cloak, two keepsakes (never two of the same kind), mount
+// champion items: v = value per tier (1..3)
 var ITEMS = {
-  wBlade: { slot: 'weapon', kind: 'blade', v: [10, 15, 20], d: function (x) { return '+' + x + '% champion strength in contract and patch fights'; } },
-  wHeavy: { slot: 'weapon', kind: 'heavy', v: [10, 15, 20], d: function (x) { return '+' + x + '% attack against the Ashen Host for the army he leads'; } },
-  wPole: { slot: 'weapon', kind: 'pole', v: [3, 4, 5], d: function (x) { return '+' + x + '% attack for the army he leads'; } },
-  wHunt: { slot: 'weapon', kind: 'hunt', v: [15, 25, 35], d: function (x) { return '+' + x + '% monster bounty and Honour from monster kills'; } },
-  arGambeson: { slot: 'armour', name: 'Quilted Gambeson', v: [10, 15, 20], d: function (x) { return '+' + x + ' health per day'; } },
-  arBrig: { slot: 'armour', name: 'Brigandine', v: [15, 25, 35], d: function (x) { return 'Loses ' + x + '% less health on contracts and kobold patches'; } },
-  arPlate: { slot: 'armour', name: 'Plate Harness', v: [500, 1000, 1500], d: function (x) { return '+' + x + ' fighting strength'; } },
-  clRider: { slot: 'cloak', name: 'Rider\'s Cloak', v: [10, 15, 20], d: function (x) { return 'Rides ' + x + '% faster to and from contracts'; } },
-  clSurvey: { slot: 'cloak', name: 'Surveyor\'s Mantle', v: [20, 30, 40], d: function (x) { return 'Clearing land takes ' + x + '% less time; outposts cost ' + Math.round(x / 2) + '% less Honour'; } },
-  clHerald: { slot: 'cloak', name: 'Herald\'s Tabard', v: [10, 15, 20], d: function (x) { return 'Troops guarding a banner he planted get +' + x + '% defence'; } },
-  kLaurel: { slot: 'keep', name: 'Victor\'s Laurel', v: [5, 10, 15], d: function (x) { return '+' + x + '% Honour from contracts'; } },
-  kJournal: { slot: 'keep', name: 'Campaign Journal', v: [10, 15, 20], d: function (x) { return '+' + x + '% champion experience'; } },
-  kGoblet: { slot: 'keep', name: 'Feast Goblet', v: [5, 10, 15], d: function (x) { return 'Feasts give ' + x + '% more morale'; } },
-  kQuill: { slot: 'keep', name: 'Lorekeeper\'s Quill', v: [5, 10, 15], d: function (x) { return x + '% chance of a Lore Book page on danger-2 contracts'; } },
-  kPlumb: { slot: 'keep', name: 'Mason\'s Plumb Line', v: [0.5, 1, 1.5], d: function (x) { return '+' + x + '% chance a contract is a Dawnspire contract (once the Ashen wake)'; } },
-  kWarden: { slot: 'keep', name: 'Warden\'s Seal', v: [5, 10, 15], d: function (x) { return 'Troops defending your Dawnspire against the Ashen get +' + x + '% defence'; } },
+  helmXp: { slot: 'helmet', name: 'Circlet of Insight', v: [15, 20, 25], d: function (x) { return '+' + x + '% experience'; } },
+  helmRegen: { slot: 'helmet', name: 'Helmet of Regeneration', v: [10, 15, 20], d: function (x) { return '+' + x + ' health per day'; } },
+  helmMerc: { slot: 'helmet', name: 'Helmet of the Mercenary', v: [10, 15, 20], d: function (x) { return 'Barracks train ' + x + '% faster where the champion stays'; } },
+  helmKnight: { slot: 'helmet', name: 'Helmet of the Knight', v: [10, 15, 20], d: function (x) { return 'Stables train ' + x + '% faster where the champion stays'; } },
+  bodyRegen: { slot: 'body', name: 'Armour of Regeneration', v: [20, 30, 40], d: function (x) { return '+' + x + ' health per day'; } },
+  bodyPlate: { slot: 'body', name: 'Breastplate', v: [500, 1000, 1500], d: function (x) { return '+' + x + ' fighting strength'; } },
+  bodyScale: { slot: 'body', name: 'Scale Armour', v: [4, 6, 8], d: function (x) { return 'Takes ' + x + ' less damage per fight'; } },
+  weapon: { slot: 'right', name: 'Weapon', v: [3, 4, 5], d: function (x, it) { return '+' + x + ' attack and defence for every ' + (UNIT[it.uid] ? UNIT[it.uid].name : 'unit') + ' with the champion'; } },
+  leftMap: { slot: 'left', name: 'Map', v: [30, 40, 50], d: function (x) { return 'Armies with the champion return ' + x + '% faster'; } },
+  leftPennant: { slot: 'left', name: 'Pennant', v: [30, 40, 50], d: function (x) { return x + '% faster between your own villages'; } },
+  leftShield: { slot: 'left', name: 'Shield', v: [500, 1000, 1500], d: function (x) { return '+' + x + ' fighting strength'; } },
+  leftHorn: { slot: 'left', name: 'Ashbane Horn', v: [20, 25, 30], d: function (x) { return '+' + x + '% attack against the Ashen Host'; } },
+  shoeRegen: { slot: 'shoes', name: 'Boots of Regeneration', v: [10, 15, 20], d: function (x) { return '+' + x + ' health per day'; } },
+  shoeSpurs: { slot: 'shoes', name: 'Spurs', v: [3, 4, 5], d: function (x) { return '+' + x + ' champion speed when riding'; } },
   horse: { slot: 'horse', name: 'Horse', v: [14, 17, 20], d: function (x) { return 'Champion rides at ' + x + ' fields per hour'; } }
 };
-var WEAPON_STR = [300, 600, 900]; // every weapon also adds this much fighting strength
 var ITEM_TIER = ['', 'Small', 'Fine', 'Masterwork', 'Runeforged']; // Runeforged: Stoneborn only, after their Dawnspire reaches level 80
 var HORSE_NAMES = ['', 'Palfrey', 'Courser', 'Destrier'];
 // each people rides its own mount: Highmarch horses, Stoneborn mountain goats, Eldwood stags
 var MOUNT_NAMES = { highmarch: HORSE_NAMES, stoneborn: ['', 'Mountain Goat', 'Ram Goat', 'Iron-horned Goat', 'Runeforged Goat'], eldwood: ['', 'Young Stag', 'Swift Stag', 'Great Stag'] };
-// every people has all four weapon kinds in its own style: [name, picture]
+// the champion's weapon for each troop type: [name, picture]
 var WEAPONS = {
-  highmarch: { wBlade: ['Longsword', 'longsword'], wHeavy: ['War Mace', 'mace'], wPole: ['Halberd', 'halberd'], wHunt: ['Crossbow', 'crossbow'] },
-  stoneborn: { wBlade: ['Broad Seax', 'seax'], wHeavy: ['Warhammer', 'hammer'], wPole: ['Pike', 'pike'], wHunt: ['Throwing Axes', 'axe'] },
-  eldwood: { wBlade: ['Leaf-bladed Sword', 'sword'], wHeavy: ['Thorn Maul', 'club'], wPole: ['Glaive', 'glaive'], wHunt: ['Longbow', 'bow'] }
+  hm1: ['Arming Sword', 'sword'], hm2: ['Halberd', 'halberd'], hm3: ['Longsword', 'longsword'], hm5: ['Knight\'s Lance', 'lance'], hm6: ['Sunblade', 'sunblade'],
+  sb1: ['Iron Cudgel', 'club'], sb2: ['Pike', 'pike'], sb3: ['War Axe', 'axe'], sb5: ['Horned Spear', 'spear'], sb6: ['Warhammer', 'hammer'],
+  ew1: ['Thorn Spear', 'spear'], ew2: ['Glaive', 'glaive'], ew4: ['Longbow', 'bow'], ew5: ['Oak Staff', 'staff'], ew6: ['Antler Lance', 'lance']
 };
-var SLOTS = [['weapon', 'Weapon'], ['armour', 'Armour'], ['cloak', 'Cloak'], ['keep1', 'Keepsake'], ['keep2', 'Keepsake'], ['horse', 'Mount']];
+var SLOTS = [['helmet', 'Helmet'], ['body', 'Armour'], ['right', 'Weapon'], ['left', 'Left hand'], ['shoes', 'Boots'], ['horse', 'Mount']];
 var CONSUMABLES = {
-  dressing: { name: 'Field Dressings', d: 'Heals 1% health each.' },
-  snare: { name: 'Beast Snare', d: 'Catches one wildland monster each when the champion attacks a wildland; caught monsters guard the village.' },
-  orders: { name: 'Sealed Orders', d: 'Raises one Common contract on the board to Rare, or a Rare one to Epic.' },
-  kit: { name: 'Barber-Surgeon\'s Kit', d: 'Halves the time left on a revive.' },
-  manual: { name: 'Old Master\'s Manual', d: 'Returns all attribute points so you can spend them again (skills stay).' }
+  ointment: { name: 'Ointment', d: 'Heals 1% health each.' },
+  cage: { name: 'Cage', d: 'Catches one wildland monster each when the champion attacks a wildland.' },
+  scroll: { name: 'Scroll', d: '+10 experience each.' },
+  bucket: { name: 'Bucket of Water', d: 'Revives a dead champion instantly.' },
+  book: { name: 'Book of Wisdom', d: 'Returns all attribute and skill points so you can spend them again.' }
 };
 
 // Relics (Efraim, Dec 13): found in parts on Legendary contracts, never taken from the Ashen.

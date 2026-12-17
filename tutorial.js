@@ -37,15 +37,15 @@ var TUT_TOPICS = [
     { tab: 'quests', sel: '.card.stash', t: 'Resource rewards go to your champion\'s resources, so full storage never wastes them. Move them into a village when you have room.' }
   ] },
   { id: 'champion', name: 'Champion', d: 'Attributes, items, health', steps: [
-    { tab: 'champion', pre: function () { UI.ctab = 'gear'; }, sel: '.ntchamp', t: 'Your champion. He gains experience from battles, contracts and quests, and each level gives full health and 4 points.' },
-    { tab: 'champion', pre: function () { UI.ctab = 'points'; }, sel: '[data-act=ptp]', t: 'Spend points here: Might makes him fight better, Command helps troops with him, Influence speeds up training where he stays, Stewardship adds resources.' },
-    { tab: 'champion', pre: function () { UI.ctab = 'gear'; }, sel: '.eqgrid', t: 'Equip the items he finds. Better gear, stronger champion.' }
+    { tab: 'champion', sel: '.championhead', t: 'Your champion. He gains experience from battles, contracts and quests, and each level gives full health and 4 points.' },
+    { tab: 'champion', sel: '[data-act=ptp]', t: 'Spend points here: Might makes him fight better, Command helps troops with him, Influence shortens banner holds, Stewardship adds resources.' },
+    { tab: 'champion', sel: '.eqgrid', t: 'Equip the items he finds. Better gear, stronger champion.' }
   ] },
   { id: 'contracts', name: 'Contracts', d: 'Notice Board, fliers, hordes', steps: [
-    { tab: 'village', pre: function () { UI.flier = null; var s = ntHallSlot(); UI.modal = s == null ? null : { kind: 'slot', s: s }; }, sel: '.ntboard .ntfl:not(.empty):not(.lockd), .ntboard', tap: 1, t: 'The Notice Board hangs in your Great Hall, one for the whole realm. The glow shows the rarity. New fliers get pinned over time; Common, Rare, Epic, Legendary and Dawnspire, better as your champion levels up. Tap a flier to read it.' },
-    { tab: 'village', pre: function () { if (!UI.flier) { var f = ctEmpire()[0]; if (f) UI.flier = f.id; } UI.modal = UI.flier ? { kind: 'flier' } : null; }, sel: '.ntflo .ntflog, .ntflo', t: 'Each flier shows the danger, where it is, the travel time and the reward. Your champion must be home in this village to take it.' },
-    { tab: 'village', pre: function () { if (!UI.flier) { var f = ctEmpire()[0]; if (f) UI.flier = f.id; } UI.modal = UI.flier ? { kind: 'flier' } : null; }, sel: '.ntflo [data-act=adv]', t: 'Take the contract and he rides out. He comes back with the reward and experience, even from a hard fight.' },
-    { tab: 'village', pre: function () { UI.flier = null; }, sel: '', t: 'Contracts pay Honour, resources, troops, items or experience. Leave a monster hunt too long and the monsters march on your village as a horde.' }
+    { tab: 'board', pre: function () { UI.flier = null; }, sel: '.nboard .flier:not(.empty), .nboard', tap: 1, t: 'One Notice Board for the whole realm. New fliers get pinned over time; Common, Rare, Epic, Legendary and Dawnspire, better as your champion levels up. Tap a flier to read it.' },
+    { tab: 'board', pre: function () { if (!UI.flier) { var f = ctEmpire()[0]; if (f) UI.flier = f.id; } }, sel: '.fopen .ftab, .fopen', t: 'Each flier shows the danger, where it is, the travel time and the reward. Your champion must be home in this village to take it.' },
+    { tab: 'board', pre: function () { if (!UI.flier) { var f = ctEmpire()[0]; if (f) UI.flier = f.id; } }, sel: '.fopen [data-act=adv]', t: 'Accept and he rides out. He comes back with the reward and experience, even from a hard fight.' },
+    { tab: 'board', pre: function () { UI.flier = null; }, sel: '', t: 'Contracts pay Honour, resources, troops, items or experience. Leave a monster hunt too long and the monsters march on your village as a horde.' }
   ] },
   { id: 'troops', name: 'Troops', d: 'Train and send them out', steps: [
     { tab: 'village', sel: '.vslot[title^="Barracks"], .vslot.empty', t: 'Build a Barracks, then tap it to train foot soldiers. Stables and the Siege Yard come later.' },
@@ -62,13 +62,13 @@ var TUT_TOPICS = [
     { tab: 'map', sel: '[data-act=mfilt]', t: 'Filters show only what you are looking for.' }
   ] },
   { id: 'renown', name: 'Honour and a second village', d: 'Grow into a kingdom', steps: [
-    { tab: 'champion', pre: function () { UI.ctab = 'honour'; }, sel: '.card.honour', t: 'Honour comes from quests, daily oaths, contracts and every monster or Ashen soldier you kill. You spend it on a Charter for each new village.' },
-    { tab: 'map', sel: '.tile.cur', t: 'Pick an empty valley on the map and tap Claim this land. Your champion must clear it first (it shows on the Notice Board in your Great Hall).' },
+    { tab: 'champion', sel: '.card.honour', t: 'Honour comes from quests, daily oaths, contracts and every monster or Ashen soldier you kill. You spend it on a Charter for each new village.' },
+    { tab: 'map', sel: '.tile.cur', t: 'Pick an empty valley on the map and tap Claim this land. Your champion must clear it first (it shows on the Notice Board).' },
     { tab: 'musterField', sel: '', t: 'Then build a Manor to level 10, train a settler wagon and send it to the claimed land. The Charter is paid when the village is founded.' }
   ] },
   { id: 'morale', name: 'Feasts and morale', d: 'Keep your relics awake', steps: [
-    { tab: 'champion', pre: function () { UI.ctab = 'honour'; }, sel: '.card.honour .mbar', t: 'Realm morale rests at 100. Only feasts in a Moot Hall push it higher, up to 200. Losing fights against hordes or the Ashen lowers it.' },
-    { tab: 'champion', pre: function () { UI.ctab = 'honour'; }, sel: '.card.honour', t: 'Relics only work while morale is above 150, so feast often once you have them. You get a warning an hour before it drops under 150.' }
+    { tab: 'champion', sel: '.card.honour .mbar', t: 'Realm morale rests at 100. Only feasts in a Moot Hall push it higher, up to 200. Losing fights against hordes or the Ashen lowers it.' },
+    { tab: 'champion', sel: '.card.honour', t: 'Relics only work while morale is above 150, so feast often once you have them. You get a warning an hour before it drops under 150.' }
   ] },
   { id: 'relics', name: 'Relics and the Dawnspire', d: 'The endgame', steps: [
     { tab: 'relicsTab', sel: '#main .card', t: 'Crown Relics are found in parts on Legendary contracts. 1 part is Small, 2 Great, 3 Unique. Put them in a Relic Vault (level 10, 15, 20).' },
