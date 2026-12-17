@@ -226,7 +226,7 @@ function renderMenu() {
   var p = UI.menuPage || 'main', h = '';
   if (p === 'main') {
     var info = slotInfo(SLOT);
-    h = '<div class="mtitle"><h1>Aldvaren</h1><p>Age of Crowns</p></div>' + menuChamps() +
+    h = '<div class="mkey"><img src="img/key-art.webp" alt="Aldvaren: The Defiance" draggable="false"></div>' +
       '<div class="mbtns">' +
       (S ? '<button data-act="mcontinue">Continue<small>' + esc(S.player) + ' · ' + esc(PEOPLES[S.people].name) + (info ? ' · day ' + info.day : '') + '</small></button>' : '') +
       '<button data-act="mpage" data-p="new"' + (S ? ' class="ghost"' : '') + '>New game</button>' +
