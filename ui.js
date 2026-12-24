@@ -117,14 +117,33 @@ async function connectCloud() {
   if (r === 'timeout' && UI.cloud === 'checking') UI.cloud = 'off';
   render();
 }
-function afterLoad() {
+function afterLoad() { var a = afterLoadStart(); advance(Date.now()); afterLoadEnd(a); }
+// the same work in short slices, so the loading screen can show progress while days of game time are caught up
+function afterLoadSliced(progress, done, fail) {
+  var a, from;
+  function step() {
+    try {
+      var T = Date.now(), t0 = performance.now();
+      while (S.events.length && S.events[0].t <= T && performance.now() - t0 < 80) advance(Math.min(T, S.events[Math.min(50, S.events.length) - 1].t));
+      if (S.events.length && S.events[0].t <= T) { progress((S.now - from) / (T - from)); setTimeout(step, 0); return; }
+      advance(T); afterLoadEnd(a);
+    } catch (e) { fail(e); return; }
+    done();
+  }
+  try { a = afterLoadStart(); from = S.now; } catch (e) { fail(e); return; }
+  step();
+}
+function afterLoadStart() {
   S = renameSave(S); UI.booting = true;
   var before = S.reports.length ? S.reports[0].id : 0, away = Date.now() - (S.now || Date.now());
   UI.awayBuilds = []; var res0 = S.villages.map(function (x) { return x.res.slice(); }), vids0 = S.villages.map(function (x) { return x.id; });
   mergeLegacy(loadLegacyLocal()); mergeLegacy(cloud.legacy);
   migrate(); enforceCharter();
   var fs0 = S.farmStat ? { sent: S.farmStat.sent, loot: S.farmStat.loot } : { sent: 0, loot: 0 };
-  advance(Date.now());
+  return { before: before, away: away, res0: res0, vids0: vids0, fs0: fs0 };
+}
+function afterLoadEnd(a) {
+  var before = a.before, away = a.away, res0 = a.res0, vids0 = a.vids0, fs0 = a.fs0;
   var fresh = S.reports.filter(function (r) { return r.id > before; });
   UI.booting = false;
   UI.vid = S.villages[0].id;
@@ -2662,7 +2681,7 @@ function swipeVillage(dir) {
 // ---------- clock ----------
 var lastLocal = 0;
 setInterval(function () {
-  if (!S) return;
+  if (!S || UI.booting) return;
   var n = advance(Date.now());
   var now = Date.now();
   document.querySelectorAll('.tm').forEach(function (el) { el.textContent = dur(+el.dataset.end - now); });
@@ -2675,7 +2694,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-16-02";
+var BUILD_V = "2026-12-24-01";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
@@ -2706,10 +2725,15 @@ setTimeout(checkVersion, 15000); setInterval(checkVersion, 5 * 60000);
 S = loadLocal();
 // one-time reset requested by the player: saves from before this version start over
 if (S && !S.fresh2) { S = null; try { localStorage.removeItem(curKey()); } catch (e) { } }
-if (S) afterLoad(); else UI.booting = false;
-UI.menu = true; UI.menuPage = 'main'; Object.assign(A, MENU_ACTS); applyPrefs();
-render();
-connectCloud();
+var BOOT = window.BOOT || { progress: function () { }, ready: function () { }, fail: function () { } }; // the loading screen in index.html
+function bootDone() {
+  UI.menu = true; UI.menuPage = 'main'; Object.assign(A, MENU_ACTS); applyPrefs();
+  render();
+  connectCloud();
+  BOOT.ready();
+}
+if (S) afterLoadSliced(BOOT.progress, bootDone, function (e) { console.error(e); BOOT.fail('Your saved game could not be opened (' + (e && e.message) + '). It is still on this device.'); });
+else { UI.booting = false; bootDone(); }
 // when hosted on its own (e.g. GitHub Pages) register the offline worker so it installs as an app
 try { if (window.top === window && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { }); } catch (e) { }
 }

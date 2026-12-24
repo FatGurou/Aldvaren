@@ -942,24 +942,77 @@ body[data-time=night] .embers i{box-shadow:0 0 8px 3px #e0702acc}
 <nav id="bnav" aria-label="Main"></nav><div id="sheet"></div>
 <div id="modal"></div>
 <div class="toast" id="toast"></div>
+<style>
+#boot{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#1e2e18;color:#efe1bb}
+#boot h2{margin:0;font-size:22px;color:#e8c25a}
+#boot p{margin:0;max-width:340px;min-height:3em}
+#boot .bbar{width:min(300px,80vw);height:16px;border:3px solid #2a1a0c;background:#0006}
+#boot .bbar i{display:block;height:100%;width:0;background:#e8c25a}
+#boot button{min-height:48px;min-width:180px}
+#boot [hidden]{display:none}
+</style>
+<div id="boot" role="status"><h2>Loading your realm</h2><div class="bbar"><i id="bootbar"></i></div><p id="bootmsg">Getting the game files</p><button id="bootplay" hidden>Play now</button><button id="bootretry" hidden>Try again</button></div>
 <script>
-// load the game files tagged with the current build, so a phone never keeps running an old copy
+// Loading screen: game files first (with retries), then the saved game, then every picture into the art cache.
+// Files are fetched as text and run in order, so a download that stalls can be dropped and tried again safely.
 (function () {
-  var files = ['data.js', 'engine.js', 'art.js', 'meta.js', 'ui.js', 'tutorial.js'];
-  function load(v) {
-    var i = 0;
-    (function next() {
-      if (i >= files.length) return;
-      var f = files[i++], s = document.createElement('script');
-      s.src = f + (v ? '?v=' + encodeURIComponent(v) : '');
-      s.onload = next;
-      s.onerror = function () { if (!v) return next(); var t = document.createElement('script'); t.src = f; t.onload = next; document.body.appendChild(t); };
-      document.body.appendChild(s);
-    })();
+  var FILES = ['data.js', 'engine.js', 'art.js', 'meta.js', 'ui.js', 'tutorial.js'], ART = 'aldvaren-art-';
+  var $ = function (id) { return document.getElementById(id); }, ver = null, closed = false;
+  function show(msg, frac) { if (closed) return; $('bootmsg').textContent = msg; $('bootbar').style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%'; }
+  function fail(msg) { show(msg, 0); $('bootplay').hidden = true; $('bootretry').hidden = false; }
+  function close() { if (closed) return; closed = true; $('boot').remove(); }
+  $('bootretry').onclick = function () { location.reload(); };
+  $('bootplay').onclick = close; // the pictures left keep downloading behind the game
+  // the whole reply, or a failure when nothing arrives for `wait` ms; tries it `tries` times
+  function get(url, opts, wait, tries) {
+    var ctl = new AbortController(), timer, beat = function () { clearTimeout(timer); timer = setTimeout(function () { ctl.abort(); }, wait); };
+    beat();
+    return fetch(url, Object.assign({ signal: ctl.signal }, opts)).then(function (r) {
+      if (!r.ok) throw new Error(url + ' ' + r.status);
+      if (!r.body) return r.blob().then(function (b) { return { r: r, blob: b }; });
+      var rd = r.body.getReader(), parts = [];
+      return (function next() { beat(); return rd.read().then(function (x) { if (x.done) return { r: r, blob: new Blob(parts, { type: r.headers.get('content-type') || '' }) }; parts.push(x.value); return next(); }); })();
+    }).then(function (x) { clearTimeout(timer); return x; }, function (e) { clearTimeout(timer); if (tries > 1) return get(url, opts, wait, tries - 1); throw e; });
   }
-  var started = false, go = function (v) { if (!started) { started = true; load(v); } };
-  setTimeout(function () { go(null); }, 2500);
-  try { fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { go(j && j.v); }).catch(function () { go(null); }); } catch (e) { go(null); }
+  function code(f) {
+    return get(f + (ver ? '?v=' + encodeURIComponent(ver) : ''), {}, 10000, 3).then(function (x) { return x.blob.text(); }).then(function (t) {
+      if (/^\s*</.test(t)) throw new Error(f + ' is not a script');
+      return t;
+    });
+  }
+  function art() {
+    var store = null, names = [], done = 0, at = 0;
+    var tick = function () { show('Getting the pictures: ' + done + ' of ' + names.length, 0.3 + 0.7 * done / (names.length || 1)); };
+    function one() {
+      if (at >= names.length) return Promise.resolve();
+      var url = 'img/' + names[at++];
+      return Promise.resolve(store && store.match(url)).then(function (hit) {
+        if (hit) return;
+        return get(url, { cache: 'no-cache' }, 10000, 2).then(function (x) { if (store) return store.put(url, new Response(x.blob, { headers: { 'content-type': x.blob.type } })); });
+      }).catch(function () { allOk = false; }).then(function () { done++; tick(); return one(); }); // a missing picture never blocks the game
+    }
+    var allOk = true;
+    setTimeout(function () { if (!closed) $('bootplay').hidden = false; }, 3000);
+    return Promise.resolve(window.caches ? caches.open(ART + ver).catch(function () { return null; }) : null).then(function (c) {
+      store = c; return get('img/list.json', { cache: 'no-cache' }, 10000, 2);
+    }).then(function (x) { return x.blob.text(); }).then(function (t) {
+      names = JSON.parse(t); tick();
+      return Promise.all([one(), one(), one(), one(), one(), one()]);
+    }).then(function () {
+      if (allOk && store) return caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return k.indexOf(ART) === 0 && k !== ART + ver ? caches.delete(k) : null; })); });
+    }).catch(function () { }).then(close);
+  }
+  window.BOOT = {
+    progress: function (f) { show('Catching up on what happened while you were away: ' + Math.floor(f * 100) + '%', f); },
+    ready: function () { if (ver) art(); else close(); }, // no version means offline: play with what is already saved
+    fail: fail
+  };
+  get('build.json?t=' + Date.now(), { cache: 'no-store' }, 4000, 2).then(function (x) { return x.blob.text(); }).then(function (t) { ver = JSON.parse(t).v || null; }).catch(function () { }).then(function () {
+    var n = 0;
+    return Promise.all(FILES.map(function (f) { return code(f).then(function (t) { n++; show('Getting the game files: ' + n + ' of ' + FILES.length, 0.3 * n / FILES.length); return t; }); }));
+  }).then(function (texts) {
+    texts.forEach(function (t, i) { var s = document.createElement('script'); s.text = t + '\n//# sourceURL=' + FILES[i]; document.body.appendChild(s); });
+  }).catch(function () { fail('The game could not be downloaded. Check your connection and try again.'); });
 })();
 </script>
 <style>
