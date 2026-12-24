@@ -117,14 +117,33 @@ async function connectCloud() {
   if (r === 'timeout' && UI.cloud === 'checking') UI.cloud = 'off';
   render();
 }
-function afterLoad() {
+function afterLoad() { var a = afterLoadStart(); advance(Date.now()); afterLoadEnd(a); }
+// the same work in short slices, so the loading screen can show progress while days of game time are caught up
+function afterLoadSliced(progress, done, fail) {
+  var a, from;
+  function step() {
+    try {
+      var T = Date.now(), t0 = performance.now();
+      while (S.events.length && S.events[0].t <= T && performance.now() - t0 < 80) advance(Math.min(T, S.events[Math.min(50, S.events.length) - 1].t));
+      if (S.events.length && S.events[0].t <= T) { progress((S.now - from) / (T - from)); setTimeout(step, 0); return; }
+      advance(T); afterLoadEnd(a);
+    } catch (e) { fail(e); return; }
+    done();
+  }
+  try { a = afterLoadStart(); from = S.now; } catch (e) { fail(e); return; }
+  step();
+}
+function afterLoadStart() {
   S = renameSave(S); UI.booting = true;
   var before = S.reports.length ? S.reports[0].id : 0, away = Date.now() - (S.now || Date.now());
   UI.awayBuilds = []; var res0 = S.villages.map(function (x) { return x.res.slice(); }), vids0 = S.villages.map(function (x) { return x.id; });
   mergeLegacy(loadLegacyLocal()); mergeLegacy(cloud.legacy);
   migrate(); enforceCharter();
   var fs0 = S.farmStat ? { sent: S.farmStat.sent, loot: S.farmStat.loot } : { sent: 0, loot: 0 };
-  advance(Date.now());
+  return { before: before, away: away, res0: res0, vids0: vids0, fs0: fs0 };
+}
+function afterLoadEnd(a) {
+  var before = a.before, away = a.away, res0 = a.res0, vids0 = a.vids0, fs0 = a.fs0;
   var fresh = S.reports.filter(function (r) { return r.id > before; });
   UI.booting = false;
   UI.vid = S.villages[0].id;
@@ -581,7 +600,8 @@ var PF_PATCH = (function () { var o = [], C = [540, 900];
 var PZ_FAR = 1.5, PZ_MAX = 4;
 function pzState(key) {
   UI.pz = UI.pz || (function () { try { return JSON.parse(localStorage.getItem('aldvaren-view') || '{}'); } catch (e) { return {}; } })();
-  if (!UI.pz[key]) UI.pz[key] = key === 'village' ? { s: 1.8, x: 0.5, y: 0.46 } : { s: 1.6, x: 0.5, y: 0.47 };
+  var o = UI.pz[key]; // a view saved by the old pinch bug can hold null/NaN: start that screen fresh
+  if (!o || !isFinite(o.s) || !isFinite(o.x) || !isFinite(o.y) || o.x === null || o.y === null || o.s === null) UI.pz[key] = key === 'village' ? { s: 1.8, x: 0.5, y: 0.46 } : { s: 1.6, x: 0.5, y: 0.47 };
   return UI.pz[key];
 }
 // The scene fills the whole screen area (Efraim, Dec 14: no frame). The picture covers it (keeps 9:16), so the screen shows
@@ -658,7 +678,7 @@ function viewFields(v) {
     if (!g || !pts[e.pointerId]) return; pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     var wrap = document.querySelector('.pzwrap[data-pz="' + g.key + '"]'); if (!wrap) return;
     var st = pzState(g.key), d = pic(wrap), ids = Object.keys(pts);
-    if (ids.length >= 2 && g.d0) { var a = pts[ids[0]], b = pts[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y); st.s = g.s0; st.x = g.x0; st.y = g.y0; zoomAt(wrap, g.mx, g.my, g.s0 * d / g.d0); var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; st.x -= (mx - g.mx) / d.w / st.s; st.y -= (my - g.my) / d.h / st.s; pzApply(wrap); return; }
+    if (ids.length >= 2 && g.d0) { var a = pts[ids[0]], b = pts[ids[1]], dist = Math.hypot(a.x - b.x, a.y - b.y); st.s = g.s0; st.x = g.x0; st.y = g.y0; zoomAt(wrap, g.mx, g.my, g.s0 * dist / g.d0); var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; st.x -= (mx - g.mx) / d.w / st.s; st.y -= (my - g.my) / d.h / st.s; pzApply(wrap); return; }
     var dx = e.clientX - g.sx, dy = e.clientY - g.sy; g.moved = Math.max(g.moved, Math.abs(dx) + Math.abs(dy));
     if (g.moved > 6) { st.x = g.x0 - dx / d.w / st.s; st.y = g.y0 - dy / d.h / st.s; pzApply(wrap); }
   });
@@ -668,7 +688,10 @@ function viewFields(v) {
     var wrap = document.querySelector('.pzwrap[data-pz="' + g.key + '"]'), st = pzState(g.key);
     if (g.moved > 6) { block = Date.now(); pzSave(); }
     else if (wrap && st.s < PZ_FAR && g.n === 1) { block = Date.now(); zoomAt(wrap, e.clientX, e.clientY, 2.4); }
-    if (!Object.keys(pts).length) g = null;
+    var left = Object.keys(pts);
+    if (!left.length) g = null;
+    // one finger lifted after a pinch: carry on as a drag from where the other finger is now, so the view doesn't jump back
+    else { var q = pts[left[0]]; g = { wrap: g.wrap, key: g.key, s0: st.s, x0: st.x, y0: st.y, moved: 99, n: left.length, sx: q.x, sy: q.y }; }
   }
   document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
   document.addEventListener('click', function (e) { if (Date.now() - block < 350 && e.target.closest && e.target.closest('.pzwrap')) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -2662,7 +2685,7 @@ function swipeVillage(dir) {
 // ---------- clock ----------
 var lastLocal = 0;
 setInterval(function () {
-  if (!S) return;
+  if (!S || UI.booting) return;
   var n = advance(Date.now());
   var now = Date.now();
   document.querySelectorAll('.tm').forEach(function (el) { el.textContent = dur(+el.dataset.end - now); });
@@ -2675,7 +2698,7 @@ setInterval(function () {
 window.addEventListener('pagehide', function () { if (S) { saveLocal(); saveCloud(); } });
 document.addEventListener('visibilitychange', function () { if (document.hidden && S) { saveLocal(); saveCloud(); } if (!document.hidden) checkVersion(); });
 // ---------- update check: compare the running build with the published one ----------
-var BUILD_V = "2026-12-16-02";
+var BUILD_V = "2026-12-24-01";
 function checkVersion() {
   try {
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
@@ -2706,10 +2729,15 @@ setTimeout(checkVersion, 15000); setInterval(checkVersion, 5 * 60000);
 S = loadLocal();
 // one-time reset requested by the player: saves from before this version start over
 if (S && !S.fresh2) { S = null; try { localStorage.removeItem(curKey()); } catch (e) { } }
-if (S) afterLoad(); else UI.booting = false;
-UI.menu = true; UI.menuPage = 'main'; Object.assign(A, MENU_ACTS); applyPrefs();
-render();
-connectCloud();
+var BOOT = window.BOOT || { progress: function () { }, ready: function () { }, fail: function () { } }; // the loading screen in index.html
+function bootDone() {
+  UI.menu = true; UI.menuPage = 'main'; Object.assign(A, MENU_ACTS); applyPrefs();
+  render();
+  connectCloud();
+  BOOT.ready();
+}
+if (S) afterLoadSliced(BOOT.progress, bootDone, function (e) { console.error(e); BOOT.fail('Your saved game could not be opened (' + (e && e.message) + '). It is still on this device.'); });
+else { UI.booting = false; bootDone(); }
 // when hosted on its own (e.g. GitHub Pages) register the offline worker so it installs as an app
 try { if (window.top === window && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { }); } catch (e) { }
 }

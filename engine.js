@@ -377,13 +377,16 @@ function ownedUnits(v) {
   return all;
 }
 function wildBonus(v) {
-  var b = [0, 0, 0, 0];
-  for (var k in S.tiles) {
-    var t = S.tiles[k];
+  var b = [0, 0, 0, 0], list = wildList || findWilds();
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
     if (t.t === 'wild' && t.owner === v.id) WILD_TYPES[t.ot].bonus.forEach(function (x) { b[x[0]] += x[1]; });
   }
   return b;
 }
+// advance() keeps this list while it runs: scanning the whole map for every village on every event made a long catch-up take minutes
+var wildList = null;
+function findWilds() { var a = []; for (var k in S.tiles) if (S.tiles[k].t === 'wild') a.push(S.tiles[k]); return a; }
 function production(v) {
   var base = VILLAGE_BASE.slice(); // flat village income (Dec 14); only built patches (level 1+) add their output
   for (var i = 0; i < 18; i++) if (v.ft[i] >= 0 && v.f[i] > 0) base[v.ft[i]] += FIELD_PROD[v.f[i]];
@@ -2157,16 +2160,19 @@ function handle(e) {
 }
 function advance(T) {
   var n = 0;
-  while (S.events.length && S.events[0].t <= T) {
-    var e = S.events.shift();
-    S.now = e.t;
-    updateAll(e.t);
-    handle(e);
-    n++;
-    if (n > 200000) break;
-  }
-  S.now = T;
-  updateAll(T);
+  wildList = findWilds();
+  try {
+    while (S.events.length && S.events[0].t <= T) {
+      var e = S.events.shift();
+      S.now = e.t;
+      updateAll(e.t);
+      handle(e);
+      n++;
+      if (n > 200000) break;
+    }
+    S.now = T;
+    updateAll(T);
+  } finally { wildList = null; }
   return n;
 }
 // #54 feast cooldowns removed (Efraim, Dec 12): the next feast can start as soon as the running one ends
